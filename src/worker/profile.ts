@@ -9,7 +9,7 @@ import { DEFAULT_SETTINGS, readSettings } from "../core/settings.ts";
 import { loadSnapshot } from "../core/snapshot.ts";
 import { hasNumericHost, parseSource } from "../core/source.ts";
 import {
-  ALL_IDS, buildManifest, catalogBody, checkSelection, defaultSelection, ID_PREFIX, infoCard, infoCodeOf, metaBody,
+  ALL_IDS, buildManifest, catalogBody, checkSelection, defaultSelection, ID_PREFIX, infoCard, infoCodeOf, MAX_HOME, metaBody,
   parseRoute, readRefs, refOf, type Route, search, SEARCH_ID, searchChannels, type SelectionProblem, streamBody, streamTarget, withShelves,
 } from "../core/stremio.ts";
 import { refId, hash53 } from "../core/text.ts";
@@ -33,6 +33,8 @@ export interface TestOk {
   account: Account;
   categories: CategoryInfo[];
   defaults: Selection;
+  /** Kategori kimliğine göre ilk kareler; kaydedilmemiş kaynağın görselleri başka yerden alınamaz. */
+  previews: Record<string, Tile[]>;
 }
 
 export interface Status {
@@ -69,10 +71,10 @@ interface SavedSource {
   known: string[];
 }
 
-/** Eşleşmelerin elle denetlenmesi için rastgele örnekler. */
-export interface Samples {
-  matched: { name: string; imdb: string; title: string }[];
-  unmatched: string[];
+/** Kurulum sayfasındaki televizyonda bir kare. */
+export interface Tile {
+  name: string;
+  image?: string;
 }
 
 /** Kurulum sayfasında gösterilen açılış kaydı. Adres içermez. */
@@ -165,8 +167,12 @@ const ITEMS_PER_PART = 2_000;
 const FIRST_ROUND_MS = 5_000;
 const NEXT_ROUND_MS = 20_000;
 const PAUSE_MS = 10 * 60_000;
-const MATCHED_SAMPLES = 30;
-const UNMATCHED_SAMPLES = 20;
+/** Her yapım adı bir katalog isteğidir; ücretsiz planda bir çalışma en çok 50 dış istek yapabilir. */
+const MAX_NAMES = 25;
+/** Televizyondaki bir satıra sığan kare sayısı. */
+const TILES = 10;
+/** Aynı filmin sürümleri satırda tek afiştir; kareler dolsun diye daha çok ada bakılır. */
+const TITLES_FOR_TILES = 100;
 
 /** Hesapla ilgisi belirsiz bir sorun ancak bu kadar sürerse satırda gösterilir. */
 const LONG_FAILURE_MS = 24 * 3_600_000;
@@ -234,11 +240,13 @@ const sourceInfo = (source: Source, active: boolean): SourceInfo => ({
 const sameServer = (a: Source | undefined, b: Source | undefined): boolean =>
   a?.kind === "xtream" && b?.kind === "xtream" && a.base === b.base;
 
-/** Rastgele en çok `count` öğe. */
-function sample<T>(items: T[], count: number): T[] {
-  const pool = [...items];
-  return Array.from({ length: Math.min(count, pool.length) }, () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]!);
-}
+const tile = (name: string, image: string | undefined): Tile => ({ name, ...(image ? { image } : {}) });
+const tilesOf = (metas: { name: string; poster?: string }[]): Tile[] => metas.slice(0, TILES).map(({ name, poster }) => tile(name, poster));
+const previewsOf = ({ categories, shelves }: Snapshot): Record<string, Tile[]> =>
+  Object.fromEntries([
+    ...categories.map(({ id, channels }) => [id, channels.slice(0, TILES).map(({ name, logo }) => tile(name, logo))]),
+    ...KINDS.flatMap((kind) => shelves[kind] ?? []).map(({ id, titles }) => [id, titles.slice(0, TILES).map(({ name, poster }) => tile(name, poster))]),
+  ]);
 
 /** Seçimden yalnızca listede bulunan kategoriler alınır; kimlik her zaman addan yeniden türetilir. */
 function pick(selection: unknown, known: CategoryRef[]): Selection {
@@ -297,6 +305,7 @@ export class Profile extends DurableObject<Env> {
         account: snapshot.account,
         categories,
         defaults: defaultSelection(categories, selection && { known, selection }),
+        previews: previewsOf(snapshot),
       };
     } catch (error) {
       return { error: codeOf(error) };
@@ -458,22 +467,39 @@ export class Profile extends DurableObject<Env> {
     else if (round.done.size + round.postponed.length < pending.length) await this.#matchIn(NEXT_ROUND_MS);
   }
 
-  async samples(): Promise<Samples> {
-    const titles = await this.#openTitles();
-    const imdbOf = this.#matcher.imdbOf(titles.map(({ key }) => key));
-    const waiting = new Set(this.#matcher.pending(titles, this.now()).map(({ key }) => key));
-    const matched = sample(titles.filter(({ key }) => imdbOf.has(key)), MATCHED_SAMPLES);
-    const unmatched = sample(titles.filter(({ key }) => !imdbOf.has(key) && !waiting.has(key)), UNMATCHED_SAMPLES);
-    return {
-      matched: await Promise.all(
-        matched.map(async ({ key, kind, title: { name } }) => {
-          const imdb = imdbOf.get(key)!;
-          const entry = await catalogEntry(kind, imdb, request).catch(() => undefined);
-          return { name, imdb, title: entry ? `${entry.name} (${entry.year})` : imdb };
-        }),
-      ),
-      unmatched: unmatched.map(({ title }) => title.name),
-    };
+  /** IMDb numarasına göre katalogdaki ad ve yıl. Yanıt vermeyen ya da bozuk kimlik atlanır. */
+  async titleNames(input: unknown): Promise<Record<string, string>> {
+    const asked = (Array.isArray(input) ? input : []).slice(0, MAX_NAMES) as ({ kind?: unknown; imdb?: unknown } | null)[];
+    const kinds = new Map<string, Kind>();
+    for (const one of asked) {
+      const kind = KINDS.find((known) => known === one?.kind);
+      if (kind && typeof one?.imdb === "string" && /^tt\d+$/.test(one.imdb)) kinds.set(one.imdb, kind);
+    }
+    const names = await Promise.all(
+      [...kinds].map(async ([imdb, kind]) => {
+        const entry = await catalogEntry(kind, imdb, request).catch(() => undefined);
+        return entry?.name ? [[imdb, entry.year ? `${entry.name} (${entry.year})` : entry.name]] : [];
+      }),
+    );
+    return Object.fromEntries(names.flat());
+  }
+
+  /** Verilen kategorilerin ilk kareleri, TV'deki satırla aynı sırada. */
+  async previews(input: unknown): Promise<Record<string, Tile[]>> {
+    const wanted = new Set(Array.isArray(input) ? input : []);
+    const infos = (await this.#secret<Index>("index"))?.categories.filter(({ id }) => wanted.has(id)).slice(0, MAX_HOME) ?? [];
+    const sealed = infos.map(({ id, kind }) => ({ id, kind, first: this.#parts(id)[0] }));
+    const key = await this.#vaultKey();
+    const now = this.now();
+    const rows = await Promise.all(
+      sealed.map(async ({ id, kind, first }): Promise<[string, Tile[]]> => {
+        if (!first) return [id, []];
+        if (!kind) return [id, tilesOf(catalogBody(await unseal<Channel[]>(key, first), 0).metas)];
+        const titles = (await unseal<Title[]>(key, first)).slice(0, TITLES_FOR_TILES);
+        return [id, tilesOf(titleRow(kind, this.#shown(titles.map((title) => Matcher.of(kind, title, now))), 0).metas)];
+      }),
+    );
+    return Object.fromEntries(rows);
   }
 
   async wipe(): Promise<void> {

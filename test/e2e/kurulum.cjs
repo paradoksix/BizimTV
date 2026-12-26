@@ -180,18 +180,80 @@ async function run() {
   await page.reload();
   await visible("Eşleşen: 2 / 3 · Bitti; 1 ad eşleşmedi");
   assert.equal(await page.getByText("Eşleştirme sürüyor").isVisible(), false);
-  await page.route("**/api/eslesmeler", (route) => route.fulfill({ json: {
-    matched: [{ name: "Yaşayan Ölülerin Gecesi (1968) [TR Dublaj]", imdb: "tt0063350", title: "Night of the Living Dead (1968)" }],
-    unmatched: ["<b>Köyün Traktörü</b>"],
-  } }));
+  // 25 eşleşen, 12 eşleşmeyen: liste sayfa sayfa gezilir, yapım adları sonradan dolar
+  const film = (i) => ({ kind: "movie", name: `Uydurma Film ${i} [TR Dublaj]`, state: "eslesti", imdb: `tt00${1000 + i}` });
+  await page.route("**/api/eslesme-listesi", (route) => route.fulfill({ json: { liste: [
+    ...Array.from({ length: 25 }, (_, i) => film(i + 1)),
+    ...Array.from({ length: 12 }, (_, i) => ({ kind: "movie", name: `<b>Köyün Traktörü ${i + 1}</b>`, state: i % 2 ? "bulunamadi" : "bilgi-yok" })),
+    { kind: "movie", name: "Sırada Bekleyen", state: "bekliyor" },
+  ] } }));
+  const asked = [];
+  await page.route("**/api/eslesmeler", (route) => {
+    const { yapimlar } = route.request().postDataJSON();
+    asked.push(yapimlar.length);
+    return route.fulfill({ json: { adlar: Object.fromEntries(yapimlar.map(({ imdb }) => [imdb, `Found ${imdb} (1968)`])) } });
+  });
+  const matched = page.locator("#eslesenler li");
+  const unmatched = page.locator("#eslesmeyenler li");
+  const pager = page.getByRole("navigation", { name: "Sayfalar" });
+  const [back, next] = ["Geri", "İleri"].map((name) => pager.getByRole("button", { name }));
+  const jump = pager.getByRole("combobox", { name: "Sayfa" });
+  const size = page.getByLabel("Sayfa başına");
+  const seenRows = async () => [await matched.count(), await unmatched.count(), await jump.locator("option:checked").innerText()];
   await page.getByRole("button", { name: "Eşleşmeleri denetle" }).click();
-  await visible("Night of the Living Dead (1968)");
-  assert.match(await page.locator("#eslesen-ornekler li").innerText(), /Gecesi \(1968\) \[TR Dublaj\]\s+Night of the Living Dead/);
-  assert.equal(await page.locator("#eslesen-ornekler a").getAttribute("href"), "https://www.imdb.com/title/tt0063350/");
-  await visible("<b>Köyün Traktörü</b>");
+  await visible("Found tt001001 (1968)");
+  assert.match(await matched.first().innerText(), /Uydurma Film 1 \[TR Dublaj\]\s+Found tt001001 \(1968\)/);
+  assert.equal(await matched.first().locator("a").getAttribute("href"), "https://www.imdb.com/title/tt001001/");
+  await visible("<b>Köyün Traktörü 1</b>");
+  assert.equal(await page.getByText("Sırada Bekleyen").count(), 0);
+  await visible("Eşleşenler (25)");
+  await visible("Eşleşmeyenler (12)");
+  assert.deepEqual(await seenRows(), [10, 10, "1 / 3"]);
+  assert.deepEqual([await back.isDisabled(), await next.isDisabled()], [true, false]);
+  // Sayfa değiştirici listeye ortalı, sayfa boyu sağa yaslıdır
+  for (const width of [340, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    const place = await page.evaluate(() => {
+      const [list, turner, sizer] = ["#eslesenler", "#sayfalar", "#sayfa-boyu"].map((id) => document.querySelector(id).getBoundingClientRect());
+      return [Math.abs((list.left + list.right) / 2 - (turner.left + turner.right) / 2), Math.abs(list.right - sizer.right), sizer.top - list.bottom];
+    });
+    assert.ok(place[0] <= 1 && place[1] <= 1 && place[2] > 0, `${width} genişlikte sayfa değiştirici kaymış: ${place}`);
+  }
+  await shot("6-eslesmeler-masaustu");
+  await page.setViewportSize({ width: 390, height: 844 });
   await shot("6-eslesmeler");
+  // Küçülür, büyür
+  const summary = page.locator("#ornekler summary");
+  await summary.click();
+  assert.deepEqual([await matched.first().isVisible(), await jump.isVisible()], [false, false]);
+  await summary.click();
+  assert.equal(await matched.first().isVisible(), true);
+  await next.click();
+  assert.deepEqual(await seenRows(), [10, 2, "2 / 3"]);
+  await jump.selectOption({ label: "3 / 3" });
+  assert.deepEqual(await seenRows(), [5, 0, "3 / 3"]);
+  await visible("Bu sayfada eşleşmeyen yok");
+  assert.equal(await next.isDisabled(), true);
+  await page.waitForFunction(() => {
+    const { top } = document.querySelector("#ornekler").getBoundingClientRect();
+    return top >= 0 && top < innerHeight / 2;
+  });
+  await visible("Found tt001025 (1968)");
+  await back.click();
+  assert.deepEqual(await seenRows(), [10, 2, "2 / 3"]);
+  // Sayfa boyu değişince bakılan yapım ekranda kalır
+  assert.deepEqual(await size.locator("option").allInnerTexts(), ["10", "20", "50", "100"]);
+  await jump.selectOption({ label: "3 / 3" });
+  await size.selectOption("20");
+  assert.deepEqual(await seenRows(), [5, 0, "2 / 2"]);
+  await size.selectOption("100");
+  assert.deepEqual(await seenRows(), [25, 12, "1 / 1"]);
+  assert.deepEqual([await back.isDisabled(), await next.isDisabled()], [true, true]);
+  assert.ok(asked.every((count) => count <= 25));
+  assert.equal(asked.reduce((sum, count) => sum + count, 0), 25); // gelen ad yeniden sorulmaz
   await page.unroute("**/api/durum");
   await page.unroute("**/api/eslesmeler");
+  await page.unroute("**/api/eslesme-listesi");
   await page.reload();
   await box("Spor", "Ana sayfada").waitFor();
 

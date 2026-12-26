@@ -199,15 +199,6 @@ test("saklanan veride film adı düz metin olarak bulunmaz", async () => {
   });
 });
 
-test("denetleme listesi sağlayıcının adıyla bulunan filmi yan yana verir", async () => {
-  const { stub } = await saved("kullanici", chosen);
-  await match(stub);
-  const { matched, unmatched } = await stub.samples();
-  expect(matched).toContainEqual({ name: "Yaşayan Ölülerin Gecesi (1968) [TR Dublaj]", imdb: "tt0063350", title: "Night of the Living Dead (1968)" });
-  expect(matched).toHaveLength(4);
-  expect(unmatched.sort()).toEqual(["Köy Günlükleri", "Köyün Traktörü"]);
-});
-
 const NOW = Date.UTC(2026, 11, 26);
 const f = (url: string) => fetch(url);
 const undated = (id: string) => Matcher.of("movie", { id, name: "Yılsız Film", added: 0 }, NOW);

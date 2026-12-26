@@ -142,13 +142,26 @@
         <button type="button" id="eslesme-indir">Tam listeyi indir</button>
       </div>
       <p class="durum" id="eslesme-durumu" role="status"></p>
-      <div id="ornekler" hidden>
-        <h3>Eşleşenlerden örnekler</h3>
+      <details id="ornekler" hidden open>
+        <summary>Eşleşme listesi</summary>
+        <h3 id="eslesen-basligi"></h3>
         <p class="kucuk">Üstte sizin listenizdeki ad, altta bulunan yapım.</p>
-        <ul id="eslesen-ornekler"></ul>
-        <h3>Eşleşmeyenlerden örnekler</h3>
-        <ul id="eslesmeyen-ornekler"></ul>
-      </div>
+        <ul id="eslesenler"></ul>
+        <p class="kucuk" id="eslesen-yok" hidden>Bu sayfada eşleşen yok.</p>
+        <h3 id="eslesmeyen-basligi"></h3>
+        <ul id="eslesmeyenler"></ul>
+        <p class="kucuk" id="eslesmeyen-yok" hidden>Bu sayfada eşleşmeyen yok.</p>
+        <div class="sayfalama">
+          <nav id="sayfalar" aria-label="Sayfalar">
+            <button type="button" id="sayfa-geri">Geri</button>
+            <select id="sayfa" aria-label="Sayfa"></select>
+            <button type="button" id="sayfa-ileri">İleri</button>
+          </nav>
+          <label class="tek-satir">Sayfa başına
+            <select id="sayfa-boyu"><option>10</option><option>20</option><option>50</option><option>100</option></select>
+          </label>
+        </div>
+      </details>
     </section>
 
     <section id="kur" hidden>

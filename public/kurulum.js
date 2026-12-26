@@ -273,22 +273,66 @@
     if (result.status !== 401) drawLibrary(result.ok ? result.data.library : before);
   }
 
-  function drawSamples({ matched, unmatched }) {
-    $("eslesen-ornekler").replaceChildren(...matched.map(({ name, imdb, title }) => {
+  // Eşleşme listesi. Bir kez alınır, burada sayfalanır.
+  let matches = { matched: [], unmatched: [] };
+  let page = 0;
+  /** IMDb numarasına göre bulunan yapımın adı. */
+  const titleNames = new Map();
+  const NAMES_AT_ONCE = 25;
+
+  function drawMatches() {
+    const size = Number($("sayfa-boyu").value);
+    const count = Math.max(1, Math.ceil(Math.max(matches.matched.length, matches.unmatched.length) / size));
+    page = Math.min(page, count - 1);
+    const [found, missing] = [matches.matched, matches.unmatched].map((all) => all.slice(page * size, (page + 1) * size));
+    $("eslesen-basligi").textContent = `Eşleşenler (${matches.matched.length.toLocaleString("tr-TR")})`;
+    $("eslesmeyen-basligi").textContent = `Eşleşmeyenler (${matches.unmatched.length.toLocaleString("tr-TR")})`;
+    $("eslesenler").replaceChildren(...found.map(({ name, imdb }) => {
       const row = document.createElement("li");
       const link = document.createElement("a");
       link.href = `https://www.imdb.com/title/${imdb}/`;
       link.target = "_blank";
       link.rel = "noreferrer";
-      link.textContent = title;
+      link.dataset.imdb = imdb;
+      link.textContent = titleNames.get(imdb) ?? imdb;
       row.append(name, link);
       return row;
     }));
-    $("eslesmeyen-ornekler").replaceChildren(...unmatched.map((name) => {
+    $("eslesmeyenler").replaceChildren(...missing.map(({ name }) => {
       const row = document.createElement("li");
       row.textContent = name;
       return row;
     }));
+    for (const [list, note, rows] of [["eslesenler", "eslesen-yok", found], ["eslesmeyenler", "eslesmeyen-yok", missing]]) {
+      show(list, rows.length > 0);
+      show(note, rows.length === 0);
+    }
+    if ($("sayfa").length !== count) {
+      $("sayfa").replaceChildren(...Array.from({ length: count }, (_, i) => new Option(`${i + 1} / ${count}`, String(i))));
+    }
+    $("sayfa").value = String(page);
+    $("sayfa-geri").disabled = page === 0;
+    $("sayfa-ileri").disabled = page === count - 1;
+    nameTitles(found);
+  }
+
+  /** Bulunan yapımların adlarını katalogdan küçük gruplarla doldurur; sayfa değişince bırakır. */
+  async function nameTitles(rows) {
+    const wanted = [...new Map(rows.filter(({ imdb }) => !titleNames.has(imdb)).map(({ kind, imdb }) => [imdb, { kind, imdb }])).values()];
+    const first = $("eslesenler").firstChild;
+    for (let i = 0; i < wanted.length; i += NAMES_AT_ONCE) {
+      const result = await call("eslesmeler", { yapimlar: wanted.slice(i, i + NAMES_AT_ONCE) });
+      if (!result.ok) return;
+      for (const [imdb, title] of Object.entries(result.data.adlar)) titleNames.set(imdb, title);
+      for (const link of $("eslesenler").querySelectorAll("a")) link.textContent = titleNames.get(link.dataset.imdb) ?? link.dataset.imdb;
+      if ($("eslesenler").firstChild !== first) return;
+    }
+  }
+
+  function turnTo(next) {
+    page = next;
+    drawMatches();
+    $("ornekler").scrollIntoView();
   }
 
   const FORMAT_NAMES = { m3u8: "HLS", ts: "TS" };
@@ -512,12 +556,29 @@
 
   $("eslesme-denetle").addEventListener("click", async () => {
     say("eslesme-durumu", "");
-    const result = await busy($("eslesme-denetle"), "Örnekler alınıyor…", () => call("eslesmeler", {}));
+    const result = await busy($("eslesme-denetle"), "Liste alınıyor…", () => call("eslesme-listesi", {}));
     if (!result.ok) return say("eslesme-durumu", result.text, "hata");
-    const { matched, unmatched } = result.data;
-    if (matched.length + unmatched.length === 0) return say("eslesme-durumu", "Henüz sorulan ad yok, birkaç dakika sonra yeniden deneyin.");
-    drawSamples(result.data);
+    const asked = result.data.liste.filter(({ state }) => state !== "bekliyor");
+    if (asked.length === 0) {
+      show("ornekler", false);
+      return say("eslesme-durumu", "Henüz sorulan ad yok, birkaç dakika sonra yeniden deneyin.");
+    }
+    matches = { matched: asked.filter(({ imdb }) => imdb), unmatched: asked.filter(({ imdb }) => !imdb) };
+    page = 0;
+    drawMatches();
     show("ornekler", true);
+    $("ornekler").open = true;
+  });
+
+  $("sayfa-geri").addEventListener("click", () => turnTo(page - 1));
+  $("sayfa-ileri").addEventListener("click", () => turnTo(page + 1));
+  $("sayfa").addEventListener("change", () => turnTo(Number($("sayfa").value)));
+  let pageSize = Number($("sayfa-boyu").value);
+  $("sayfa-boyu").addEventListener("change", () => {
+    // Ekrandaki ilk yapımın bulunduğu sayfada kalınır.
+    const first = page * pageSize;
+    pageSize = Number($("sayfa-boyu").value);
+    turnTo(Math.floor(first / pageSize));
   });
 
   const STATES = { eslesti: "Eşleşti", bulunamadi: "Katalogda bulunamadı", "bilgi-yok": "Sağlayıcı bilgi vermedi", bekliyor: "Henüz sorulmadı" };

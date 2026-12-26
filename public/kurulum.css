@@ -179,6 +179,19 @@ main ul small { display: block; color: var(--soluk); font-size: .875rem; }
 main ul a { display: block; width: fit-content; color: var(--visne); text-underline-offset: 3px; }
 #eslesme-sayisi { font-weight: 600; font-variant-numeric: tabular-nums; }
 
+/* Eşleşme listesi */
+#ornekler { margin-top: 20px; scroll-margin-top: 60px; }
+summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 10px 18px; border-radius: 8px; background: var(--alan); font-weight: 700; list-style: none; cursor: pointer; transition: background-color .15s; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; flex: none; width: 10px; height: 10px; margin-top: -5px; border: solid currentColor; border-width: 0 2.5px 2.5px 0; rotate: 45deg; transition: rotate .2s var(--cikis), margin .2s var(--cikis); }
+[open] > summary::after { margin-top: 5px; rotate: 225deg; }
+summary:hover { background: var(--cizgi); }
+.sayfalama { display: grid; gap: 14px; justify-items: center; }
+#sayfalar { display: flex; gap: 8px; }
+#sayfalar select { width: auto; min-width: 104px; font-variant-numeric: tabular-nums; }
+.sayfalama label { justify-self: end; margin: 0; }
+.sayfalama label select { width: auto; font-weight: 400; }
+
 /* Kategoriler */
 #kategoriler { padding-bottom: 0; }
 .liste { margin-top: 12px; }
@@ -238,6 +251,8 @@ dialog .yan-yana { justify-content: flex-end; margin-top: 20px; }
   td { width: 110px; }
   #bolum-cubugu a[href="#kaynak"] { display: none; }
   #bolum-cubugu a:nth-child(2) { margin-left: 32px; }
+  .sayfalama { grid-template-columns: 1fr auto 1fr; align-items: center; }
+  #sayfalar { grid-column: 2; }
   #giris { padding-top: 126px; }
   #giris form { width: 420px; }
   #bakim .tehlike { margin-left: auto; }

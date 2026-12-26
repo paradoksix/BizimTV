@@ -25,12 +25,18 @@ const CATEGORIES = [
   { category_id: "6", category_name: "Spor" },
 ];
 
-const LOGO = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ac/No_image_available.svg/200px-No_image_available.svg.png";
+/** Logolar da panelden gelir: 48 piksellik üç şekil. `yok.png` bulunamaz, `buyuk.png` sınırdan büyüktür. */
+const LOGOS = [
+  "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAMAAABg3Am1AAAACVBMVEUAAAD/0VwUMlovCEPIAAAAAXRSTlMAQObYZgAAAIZJREFUeNrtlkEOgDAIBLv8/9EmxouC0CG1J/fanZC0wHaMFdIlZJ6EFAjaM0RChFJRvyckRkiQoIDECAkSFPAnduqViO0REvrtpojI/E9iAWCWEnWBoETh9yV+YOZa8cPt7qWZ9sYDxEf0+63BF9mG3crXPQ8UHlk8FBuxy4O98XVofE4qHUldB63ynTecAAAAAElFTkSuQmCC",
+  "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAMAAABg3Am1AAAACVBMVEUAAAD/0VwUMlovCEPIAAAAAXRSTlMAQObYZgAAACZJREFUeNpjYBgFQxMwYgImBMCUHNUwqmFUw6iGUQ1DUsMoGBQAAC1TBybLSASXAAAAAElFTkSuQmCC",
+  "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAMAAABg3Am1AAAACVBMVEUAAAD/0VwUMlovCEPIAAAAAXRSTlMAQObYZgAAAKVJREFUeNrF1tEKhSAQRVGd///oCLM0Z8azIajntQk8XLul/PWYUc8KM1Y0b5X6WqnXitErxeyrUb87q9XnheezwvfxHpGPzir2fpF5r8j9usfOv89q7+dC8WOh+WcP1fez0v1VAD+8gvizYL4U6nuh+1YQfxbM33PIPt8j/skRH+8RXxvU+3vkVx/16x7y9S37eQ/9E0T8s4f+GaW+FeyvAPUfPgcAKwX6q2JzVAAAAABJRU5ErkJggg==",
+];
+const logo = (id: number) => `/logo/${id % LOGOS.length}.png`;
 const TRT = "https://tv-trt1.medya.trt.com.tr/master.m3u8";
 const MUX = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8";
 const APPLE = "http://devstreaming-cdn.apple.com/videos/streaming/examples";
 
-const channel = (stream_id: number, name: string, category_id: string, stream_icon = LOGO): Stream => ({
+const channel = (stream_id: number, name: string, category_id: string, stream_icon = logo(stream_id)): Stream => ({
   stream_id,
   name,
   category_id,
@@ -41,7 +47,7 @@ const channel = (stream_id: number, name: string, category_id: string, stream_ic
 
 const STREAMS = [
   channel(1, "TRT 1", "1"),
-  channel(2, "Deneme Kanalı", "1"),
+  channel(2, "Deneme Kanalı", "1", "/logo/yok.png"),
   channel(3, "Logosuz Kanal", "1", ""),
   channel(4, "ŞİMŞEK SPOR HD", "2"),
   channel(5, "Haber Denemesi", "3"),
@@ -157,9 +163,17 @@ function account(username: string): object {
   };
 }
 
+/** Gerçek panel logonun tam adresini verir. */
+const fullLogos = (origin: string, streams: Stream[]) => streams.map((s) => (s.stream_icon ? { ...s, stream_icon: origin + s.stream_icon } : s));
+
+function picture(name: string): Response {
+  const bytes = name === "buyuk" ? new Uint8Array(3 * 1024 * 1024) : LOGOS[Number(name)] && Uint8Array.from(atob(LOGOS[Number(name)]!), (c) => c.charCodeAt(0));
+  return bytes ? new Response(bytes, { headers: { "content-type": "image/png" } }) : new Response("", { status: 404 });
+}
+
 function playlist(origin: string, username: string, password: string): string {
   const lines = ["#EXTM3U"];
-  for (const stream of STREAMS) {
+  for (const stream of fullLogos(origin, STREAMS)) {
     const group = CATEGORIES.find((c) => c.category_id === stream.category_id)!.category_name;
     lines.push(
       `#EXTINF:-1 tvg-id="" tvg-name="${stream.name}" tvg-logo="${stream.stream_icon}" group-title="${group}",${stream.name}`,
@@ -185,6 +199,9 @@ export async function panel(request: Request): Promise<Response> {
     return Response.json(on);
   }
   if (failing.has(url.host)) return new Response("", { status: 500 });
+
+  const [, picked] = /^\/logo\/(\w+)\.png$/.exec(url.pathname) ?? [];
+  if (picked) return picture(picked);
 
   const [, live, liveUser, livePassword, file] = url.pathname.split("/");
   const stored = live === "movie" || live === "series";
@@ -222,7 +239,7 @@ export async function panel(request: Request): Promise<Response> {
       return Response.json(data.categories);
     case "get_live_streams":
       listRequests.set(url.host, (listRequests.get(url.host) ?? 0) + 1);
-      return Response.json(data.streams);
+      return Response.json(fullLogos(url.origin, data.streams));
     case "get_short_epg":
       return Response.json({ epg_listings: programmes().slice(2, 5) });
     case "get_simple_data_table":

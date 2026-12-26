@@ -2,6 +2,7 @@ import { ERROR_TEXT } from "../core/errors.ts";
 import { clientOf } from "../core/playback.ts";
 import { checkSelection, MANIFEST_BUDGET, manifestBytes, MAX_HOME, readRefs } from "../core/stremio.ts";
 import type { Selection } from "../core/types.ts";
+import { picture } from "./picture.ts";
 import type { Profile, SaveProblem } from "./profile.ts";
 import { checkSession, isReady, issueSession, passwordOk } from "./session.ts";
 
@@ -130,6 +131,7 @@ async function api(request: Request, url: URL, env: Env): Promise<Response> {
 
   const profile = profileOf(env);
   if (request.method === "GET" && action === "durum") return json(await profile.status());
+  if (request.method === "GET" && action === "gorsel") return (await picture(url.searchParams.get("adres"))) ?? refused(404, "gorsel");
   if (!post) return refused(404, "yok");
 
   const fields = await readFields(request);
@@ -142,7 +144,9 @@ async function api(request: Request, url: URL, env: Env): Promise<Response> {
     case "kaydet":
       return outcome(await profile.save({ source: fields.source, selection: fields.selection as Selection | undefined }));
     case "eslesmeler":
-      return json(await profile.samples());
+      return json({ adlar: await profile.titleNames(fields.yapimlar) });
+    case "onizleme":
+      return json({ previews: await profile.previews(fields.kategoriler) });
     case "eslesme-listesi":
       return json({ liste: await profile.matches() });
     case "kaynak":
