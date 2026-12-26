@@ -2,6 +2,8 @@
  * Uydurma IPTV sağlayıcısı. Testlerde, yerelde ve TV provasında aynı kod çalışır.
  * Davranışı kullanıcı adı belirler, şifre hep "parola"dır:
  *   kullanici, suresi-dolmus, kapali, yavas, bozuk, reddet, bos, buyuk, tek-kategori, html,
+ *   arsivsiz (canlı kanallar var, film ve dizi istekleri 500 döner), yarim-arsiv (yalnızca dizi istekleri 500 döner),
+ *   apisiz (API 404 döner, get.php çalışır), genis-arsiv (100 film, iki yayın hakkı),
  *   on-dakika (saat başından itibaren on dakika etkin, on dakika süresi dolmuş, sırayla)
  */
 
@@ -66,6 +68,57 @@ const html = () => ({
   streams: [channel(1, "TRT 1", "1")],
 });
 
+export const VIDEO = "https://raw.githubusercontent.com/mediaelement/mediaelement-files/master/big_buck_bunny.mp4";
+const POSTER = "https://images.metahub.space/poster/small/tt0063350/img";
+
+const film = (stream_id: number, name: string, category_id: string, added: number, extra: object = {}) => ({
+  stream_id, name, category_id, added: String(added), stream_type: "movie", stream_icon: POSTER, container_extension: "mp4", ...extra,
+});
+
+const ARCHIVE = {
+  get_vod_categories: [
+    { category_id: "10", category_name: "Klasikler" },
+    { category_id: "11", category_name: "Yerli" },
+    { category_id: "12", category_name: "Yetişkin Filmler" },
+    { category_id: "13", category_name: "Boş Raf" },
+  ],
+  get_vod_streams: [
+    film(1, "Yaşayan Ölülerin Gecesi (1968) [TR Dublaj]", "10", 100),
+    film(2, "Yaşayan Ölülerin Gecesi (1968) [Altyazılı]", "10", 200),
+    film(3, "Köyün Traktörü", "11", 300, { stream_icon: "/yok.png", container_extension: "mkv" }),
+    film(4, "Yılsız Film", "11", 400),
+    film(5, "Gece Filmi (2001)", "12", 500),
+  ],
+  get_series_categories: [{ category_id: "20", category_name: "Yerli" }],
+  get_series: [
+    { series_id: 1, name: "Pioneer One", category_id: "20", cover: "", releaseDate: "2010-06-16", last_modified: "100" },
+    { series_id: "2", name: "Köy Günlükleri", category_id: "20", cover: POSTER, releaseDate: "", last_modified: "200" },
+  ],
+};
+
+const FILM_INFO: Record<string, object> = {
+  "3": { plot: "Bir köy, bir traktör.", genre: "Komedi, Dram", cast: "Uydurma Oyuncu, Öteki Oyuncu", releasedate: "2016-03-01", tmdb_id: "", backdrop_path: [POSTER] },
+  "4": { releasedate: "1968-10-04", tmdb_id: "10331" },
+};
+
+const episode = (id: string, episode_num: number | string, title: string) => ({ id, episode_num, title, container_extension: "mp4" });
+const SERIES_INFO: Record<string, object> = {
+  "1": { info: { releaseDate: "2010-06-16" }, episodes: { "1": [episode("101", "1", "Earthfall"), episode("102", 2, "The Man From Mars")] } },
+  "2": { info: { plot: "Bir köyün günleri." }, episodes: [[{ ...episode("201", 1, "Sabah"), season: 1 }]] },
+};
+
+/** Arşiv yanıtı; bilinmeyen istekte undefined. */
+function archive(username: string, query: URLSearchParams): unknown {
+  const action = query.get("action") ?? "";
+  if (action === "get_vod_info") return { info: FILM_INFO[query.get("vod_id") ?? ""] ?? [], movie_data: {} };
+  if (action === "get_series_info") return SERIES_INFO[query.get("series_id") ?? ""] ?? [];
+  if (!(action in ARCHIVE)) return undefined;
+  if (username === "genis-arsiv" && action === "get_vod_streams") {
+    return Array.from({ length: 100 }, (_, i) => film(i + 1, `Uydurma Film ${i} (2001)`, "10", i));
+  }
+  return ["kullanici", "genis-arsiv", "yarim-arsiv"].includes(username) ? ARCHIVE[action as keyof typeof ARCHIVE] : [];
+}
+
 /** Sunucu adına göre tutulur: yan yana koşan test dosyaları birbirini etkilemesin. */
 const failing = new Set<string>();
 const listRequests = new Map<string, number>();
@@ -94,7 +147,7 @@ function account(username: string): object {
       username,
       status: expired ? "Expired" : username === "kapali" ? "Banned" : "Active",
       exp_date: String(expired ? now - day : timed ? (Math.floor(now / block) + 1) * block : now + 30 * day),
-      max_connections: "1",
+      max_connections: username === "genis-arsiv" ? "2" : "1",
       allowed_output_formats: ["m3u8", "ts", "rtmp"],
     },
     server_info: { url: "panel.example", port: "8080", server_protocol: "http" },
@@ -131,9 +184,12 @@ export async function panel(request: Request): Promise<Response> {
   if (failing.has(url.host)) return new Response("", { status: 500 });
 
   const [, live, liveUser, livePassword, file] = url.pathname.split("/");
-  const username = live === "live" ? decodeURIComponent(liveUser ?? "") : url.searchParams.get("username") ?? "";
-  const password = live === "live" ? decodeURIComponent(livePassword ?? "") : url.searchParams.get("password") ?? "";
+  const stored = live === "movie" || live === "series";
+  const inPath = live === "live" || stored;
+  const username = inPath ? decodeURIComponent(liveUser ?? "") : url.searchParams.get("username") ?? "";
+  const password = inPath ? decodeURIComponent(livePassword ?? "") : url.searchParams.get("password") ?? "";
 
+  if (username === "apisiz" && url.pathname === "/player_api.php") return new Response("", { status: 404 });
   if (username === "reddet") return new Response("", { status: 403 });
   if (username === "bozuk") return new Response("<html>bakımdayız</html>", { headers: { "content-type": "text/html" } });
   if (username === "yavas") {
@@ -145,6 +201,7 @@ export async function panel(request: Request): Promise<Response> {
   }
 
   if (live === "live" && file) return Response.redirect(playback(file), 302);
+  if (stored && file) return Response.redirect(VIDEO, 302);
   if (url.pathname === "/get.php") return new Response(playlist(url.origin, username, password));
   if (url.pathname !== "/player_api.php") return new Response("", { status: 404 });
 
@@ -165,7 +222,10 @@ export async function panel(request: Request): Promise<Response> {
       return Response.json(data.streams);
     case "get_short_epg":
       return Response.json({ epg_listings: programmes() });
-    default:
-      return Response.json([]);
+    default: {
+      const isSeries = /series/.test(url.searchParams.get("action") ?? "");
+      if (username === "arsivsiz" || (username === "yarim-arsiv" && isSeries)) return new Response("", { status: 500 });
+      return Response.json(archive(username, url.searchParams) ?? []);
+    }
   }
 }

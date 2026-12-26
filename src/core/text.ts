@@ -1,3 +1,5 @@
+import type { Kind } from "./types.ts";
+
 /** Karşılaştırma için yalın yazım: "ŞİMŞEK  TV" ve "simsek tv" aynı olur. */
 export function fold(text: string): string {
   return text
@@ -25,7 +27,14 @@ export function hash53(text: string): string {
 
 /** Kimlik addan türer; sağlayıcı değişse de aynı adlı kategorinin seçimi korunur. */
 export function categoryId(name: string): string {
-  return "c" + hash53(fold(name));
+  return refId(name);
+}
+
+const KIND_PREFIX = { movie: "f", series: "d" } as const;
+
+/** Aynı ad canlıda, filmde ve dizide ayrı kategoridir. */
+export function refId(name: string, kind?: Kind): string {
+  return (kind ? KIND_PREFIX[kind] : "c") + hash53(fold(name));
 }
 
 export function isAdultName(name: string): boolean {

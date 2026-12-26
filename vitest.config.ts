@@ -1,5 +1,6 @@
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
+import { cinemeta } from "./mock/cinemeta.ts";
 import { panel } from "./mock/panel.ts";
 
 export default defineConfig({
@@ -13,8 +14,9 @@ export default defineConfig({
             miniflare: {
               // Uydurma değerler; gerçek olanlar Cloudflare'de gizli değer olarak durur.
               bindings: { SETUP_PASSWORD: "deneme-parola", CONFIG_KEY: btoa("0123456789abcdef0123456789abcdef") },
-              // Eklentinin dışarı giden bütün istekleri uydurma sağlayıcıya düşer.
-              outboundService: (request: { url: string }) => panel(new Request(request.url)) as never,
+              // Eklentinin dışarı giden bütün istekleri uydurma sağlayıcıya ya da uydurma kataloğa düşer.
+              outboundService: ({ url }: { url: string }) =>
+                (new URL(url).hostname === "v3-cinemeta.strem.io" ? cinemeta : panel)(new Request(url)) as never,
             },
           }),
         ],

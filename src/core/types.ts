@@ -38,12 +38,40 @@ export interface Category {
   channels: Channel[];
 }
 
+/** Canlı yayın dışındaki içerik. Türü olmayan kategori canlıdır. */
+export type Kind = "movie" | "series";
+
+export interface Title {
+  /** Film "f12", dizi "d7". */
+  id: string;
+  name: string;
+  poster?: string;
+  /** Yalnızca filmde. */
+  ext?: string;
+  /** Yalnızca listesinde yıl olan dizilerde. */
+  year?: number;
+  added: number;
+}
+
+export interface Shelf {
+  id: string;
+  name: string;
+  adult: boolean;
+  kind: Kind;
+  /** Yeni eklenen başta. */
+  titles: Title[];
+}
+
+/** Türlerine göre raflar. Okunamayan tür bulunmaz; sağlayıcıda olmayan tür boştur. */
+export type Shelves = Partial<Record<Kind, Shelf[]>>;
+
 export interface Snapshot {
   version: 1;
   source: "xtream" | "m3u";
   fetchedAt: number;
   account: Account;
   categories: Category[];
+  shelves: Shelves;
 }
 
 /** Zamanlar milisaniyedir. */
@@ -56,6 +84,7 @@ export interface Programme {
 export interface CategoryRef {
   id: string;
   name: string;
+  kind?: Kind;
 }
 
 export interface Selection {

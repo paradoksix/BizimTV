@@ -2,15 +2,17 @@ import linter from "stremio-addon-linter";
 import { expect, test } from "vitest";
 import {
   buildManifest, catalogBody, checkSelection, defaultSelection, infoCard, infoCodeOf, MANIFEST_BUDGET, manifestBytes,
-  metaBody, parseRoute, searchChannels, streamBody, streamTarget,
+  metaBody, parseRoute, readRefs, searchChannels, streamBody, streamTarget,
 } from "../../src/core/stremio.ts";
-import { categoryId } from "../../src/core/text.ts";
-import type { Category, Channel } from "../../src/core/types.ts";
+import { categoryId, refId } from "../../src/core/text.ts";
+import type { Category, Channel, Kind } from "../../src/core/types.ts";
 import { xtream } from "./helpers.ts";
 
 const ref = (name: string) => ({ id: categoryId(name), name });
 const category = (name: string, channels: Channel[] = [], adult = false): Category => ({ ...ref(name), adult, channels });
 const selection = { home: [ref("Spor")], discover: [ref("Spor"), ref("Çocuk & Aile")] };
+const shelfRef = (kind: Kind, name: string) => ({ id: refId(name, kind), name, kind });
+const shelf = (kind: Kind, name: string, adult = false) => ({ ...shelfRef(kind, name), adult, titles: [] });
 
 test("tanım: ana sayfa satırları, sonra Tüm kanallar ve arama", () => {
   const manifest = buildManifest(selection, 3);
@@ -29,6 +31,59 @@ test("tanım Stremio denetleyicisinden geçer", () => {
   expect(linter.lintManifest(buildManifest(selection, 3))).toMatchObject({ valid: true, errors: [], warnings: [] });
 });
 
+test("film ve dizi seçilince tanım üç türü de sunar", () => {
+  const manifest = buildManifest({
+    home: [shelfRef("movie", "Yerli"), ref("Spor"), shelfRef("series", "Yerli")],
+    discover: [ref("Spor"), shelfRef("movie", "Yerli"), shelfRef("movie", "Dram"), shelfRef("series", "Yerli")],
+  }, 3);
+  expect(manifest.types).toEqual(["tv", "movie", "series"]);
+  expect(manifest.resources).toEqual([
+    "catalog",
+    { name: "meta", types: ["tv", "movie", "series"], idPrefixes: ["bizimtv:"] },
+    { name: "stream", types: ["tv", "movie", "series"], idPrefixes: ["bizimtv:", "tt"] },
+  ]);
+  expect(manifest.catalogs.map((c) => [c.type, c.id, c.name])).toEqual([
+    ["movie", refId("Yerli", "movie"), "Yerli"],
+    ["tv", categoryId("Spor"), "Spor"],
+    ["series", refId("Yerli", "series"), "Yerli"],
+    ["tv", "tum", "Tüm kanallar"],
+    ["tv", "ara", "Kanallar"],
+    ["movie", "filmler", "IPTV filmleri"],
+    ["movie", "ara", "IPTV filmleri"],
+    ["series", "diziler", "IPTV dizileri"],
+    ["series", "ara", "IPTV dizileri"],
+  ]);
+  expect(manifest.catalogs[5]!.extra[0]).toEqual({ name: "genre", isRequired: true, options: ["Yerli", "Dram"] });
+  expect(linter.lintManifest(manifest)).toMatchObject({ valid: true, errors: [], warnings: [] });
+});
+
+test("yalnızca seçilen türler sunulur, seçilmemişse tanım canlıdaki gibi kalır", () => {
+  expect(buildManifest({ home: [ref("Spor")], discover: [shelfRef("movie", "Dram")] }, 1).types).toEqual(["tv", "movie"]);
+  const plain = buildManifest(selection, 1);
+  expect([plain.resources, plain.types, plain.idPrefixes]).toEqual([["catalog", "meta", "stream"], ["tv"], ["bizimtv:"]]);
+});
+
+test("ana sayfa sınırı üç türün toplamıdır", () => {
+  const home = [...Array.from({ length: 10 }, (_, i) => ref(`K${i}`)), shelfRef("movie", "Dram")];
+  expect(checkSelection({ home, discover: [] })).toBe("home_many");
+});
+
+test("raflar Keşfet'te açık gelir, yetişkin raf kapalı; yer yetmezse canlı önce sığar", () => {
+  const lists = [category("Spor"), shelf("movie", "Dram"), shelf("movie", "Gece", true), shelf("series", "Dram")];
+  expect(defaultSelection(lists)).toEqual({ home: [], discover: [ref("Spor"), shelfRef("movie", "Dram"), shelfRef("series", "Dram")] });
+  const previous = { known: new Set([categoryId("Spor"), refId("Dram", "movie")]), selection: { home: [], discover: [ref("Spor")] } };
+  expect(defaultSelection(lists, previous).discover).toEqual([ref("Spor"), shelfRef("series", "Dram")]);
+  const many = Array.from({ length: 900 }, (_, i) => category(`Uzun Kategori Adı ${i}`));
+  expect(defaultSelection([...many, shelf("movie", "Dram")]).discover.some((c) => "kind" in c)).toBe(false);
+});
+
+test("sayfadan gelen seçimin kimliği addan ve türden yeniden türetilir", () => {
+  expect(readRefs([{ id: "uydurma", name: "Dram", kind: "movie" }, { name: "Dram" }, { name: "Dram", kind: "baska" }, null, 5])).toEqual([
+    shelfRef("movie", "Dram"), ref("Dram"), ref("Dram"), ref(""), ref(""),
+  ]);
+  expect(readRefs("x")).toEqual([]);
+});
+
 test("Keşfet'te kategori yoksa seçeneksiz katalog sunulmaz", () => {
   expect(buildManifest({ home: [ref("Spor")], discover: [] }, 1).catalogs.map((c) => c.id)).toEqual([categoryId("Spor"), "ara"]);
 });
@@ -36,6 +91,7 @@ test("Keşfet'te kategori yoksa seçeneksiz katalog sunulmaz", () => {
 test.each(["Çocuk & Aile", "TR/Spor", "%50 = HD", "A+B?#"])("özel karakterli kategori: %s", (name) => {
   expect(parseRoute(`/catalog/tv/tum/genre=${encodeURIComponent(name)}&skip=100.json`)).toEqual({
     kind: "catalog",
+    type: "tv",
     id: "tum",
     extra: { genre: name, skip: "100" },
   });
@@ -43,12 +99,14 @@ test.each(["Çocuk & Aile", "TR/Spor", "%50 = HD", "A+B?#"])("özel karakterli k
 
 test("diğer yollar", () => {
   expect(parseRoute("/manifest.json")).toEqual({ kind: "manifest" });
-  expect(parseRoute("/catalog/tv/c1.json")).toEqual({ kind: "catalog", id: "c1", extra: {} });
-  expect(parseRoute("/meta/tv/bizimtv%3Ax1.json")).toEqual({ kind: "meta", id: "bizimtv:x1" });
-  expect(parseRoute("/stream/tv/bizimtv:x1.json")).toEqual({ kind: "stream", id: "bizimtv:x1" });
+  expect(parseRoute("/catalog/tv/c1.json")).toEqual({ kind: "catalog", type: "tv", id: "c1", extra: {} });
+  expect(parseRoute("/meta/tv/bizimtv%3Ax1.json")).toEqual({ kind: "meta", type: "tv", id: "bizimtv:x1" });
+  expect(parseRoute("/stream/tv/bizimtv:x1.json")).toEqual({ kind: "stream", type: "tv", id: "bizimtv:x1" });
+  expect(parseRoute("/catalog/movie/filmler/genre=Aksiyon.json")).toEqual({ kind: "catalog", type: "movie", id: "filmler", extra: { genre: "Aksiyon" } });
+  expect(parseRoute("/stream/series/tt0903747%3A1%3A2.json")).toEqual({ kind: "stream", type: "series", id: "tt0903747:1:2" });
 });
 
-test.each(["/", "/catalog/movie/x.json", "/catalog/tv/%E0%A4%A.json", "/stream/tv/a/b.json", "/catalog/tv/a", "/x/tv/a.json"])(
+test.each(["/", "/catalog/music/x.json", "/catalog/tv/%E0%A4%A.json", "/stream/tv/a/b.json", "/catalog/tv/a", "/x/tv/a.json"])(
   "geçersiz yol %s",
   (path) => expect(parseRoute(path)).toBeNull(),
 );

@@ -4,9 +4,9 @@ import { getText, LIST_STALL_MS } from "./http.ts";
 import { webAddress } from "./text.ts";
 import type { Account, Category, Fetch, Format, Programme, XtreamSource } from "./types.ts";
 
-type Fields = Record<string, unknown>;
+export type Fields = Record<string, unknown>;
 
-async function api(
+export async function api(
   source: XtreamSource,
   f: Fetch,
   action?: string,
@@ -27,16 +27,16 @@ async function api(
   }
 }
 
-const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value);
+export const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Bazı paneller diziyi {"0": …, "1": …} biçiminde gönderir. */
-function rows(value: unknown): Fields[] {
+export function rows(value: unknown): Fields[] {
   if (Array.isArray(value)) return value.filter(isFields);
   if (isFields(value) && Object.keys(value).every((key) => /^\d+$/.test(key))) return Object.values(value).filter(isFields);
   throw new SourceError("bad_response");
 }
 
-const text = (value: unknown): string => (typeof value === "string" || typeof value === "number" ? String(value).trim() : "");
+export const text = (value: unknown): string => (typeof value === "string" || typeof value === "number" ? String(value).trim() : "");
 
 const isFormat = (value: unknown): value is Format => value === "m3u8" || value === "ts";
 

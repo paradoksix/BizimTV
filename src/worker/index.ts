@@ -1,8 +1,7 @@
 import { ERROR_TEXT } from "../core/errors.ts";
-import { clientOf, type GateFormat } from "../core/playback.ts";
-import { checkSelection, MANIFEST_BUDGET, manifestBytes, MAX_HOME } from "../core/stremio.ts";
-import { categoryId } from "../core/text.ts";
-import type { CategoryRef, Selection } from "../core/types.ts";
+import { clientOf } from "../core/playback.ts";
+import { checkSelection, MANIFEST_BUDGET, manifestBytes, MAX_HOME, readRefs } from "../core/stremio.ts";
+import type { Selection } from "../core/types.ts";
 import type { Profile, SaveProblem } from "./profile.ts";
 import { checkSession, isReady, issueSession, passwordOk } from "./session.ts";
 
@@ -18,6 +17,10 @@ const PROBLEM_TEXT: Record<SaveProblem, string> = {
   too_big: "Seçilen kategoriler Stremio'nun sınırını aşıyor, birkaçını kapatın",
   changed: "Kayıt sürerken ayarlar değişti, sayfayı yenileyip yeniden deneyin",
 };
+
+/** Kapının yolları: canlı kanal, sonra film ("f12") ve bölüm ("d7-99") dosyası. */
+const LIVE_PATH = /^\/yayin\/([xm][a-z0-9]+)\.(m3u8|ts|akis)$/;
+const FILE_PATH = /^\/yayin\/(f[a-z0-9]+|d[a-z0-9]+-[a-z0-9]+)\.([a-z0-9]{2,5})$/;
 
 type Fields = Record<string, unknown>;
 
@@ -43,8 +46,8 @@ async function addon(request: Request, url: URL, env: Env): Promise<Response> {
   const [, token, path] = /^\/([\w-]{43})(\/.+)$/.exec(url.pathname) ?? [];
   if (!token || !path || !/^(GET|HEAD)$/.test(request.method)) return json({ error: "not found" }, 404, CORS);
   if (path === "/configure") return Response.redirect(new URL("/", url).href, 302);
-  const [, id, format] = /^\/yayin\/([xm][a-z0-9]+)\.(m3u8|ts|akis)$/.exec(path) ?? [];
-  if (id && format) return playback(request, url, env, token, id, format as GateFormat);
+  const [, id, format] = LIVE_PATH.exec(path) ?? FILE_PATH.exec(path) ?? [];
+  if (id && format) return playback(request, url, env, token, id, format);
   const reply = await profileOf(env).addon(token, path, url.origin);
   return new Response(reply.body, {
     status: reply.status,
@@ -53,7 +56,7 @@ async function addon(request: Request, url: URL, env: Env): Promise<Response> {
 }
 
 /** Yayın kapısı: video buradan geçmez, yalnızca kimin nereye gideceği söylenir. */
-async function playback(request: Request, url: URL, env: Env, token: string, id: string, format: GateFormat): Promise<Response> {
+async function playback(request: Request, url: URL, env: Env, token: string, id: string, format: string): Promise<Response> {
   const agent = request.headers.get("user-agent");
   const opening = await profileOf(env).open(token, {
     id,
@@ -100,13 +103,8 @@ async function signIn(env: Env, fields: Fields): Promise<Response> {
 }
 
 function measure(input: unknown): Response {
-  const refs = (list: unknown): CategoryRef[] =>
-    (Array.isArray(list) ? list : []).map((ref) => {
-      const name = String((ref as CategoryRef | null)?.name ?? "");
-      return { id: categoryId(name), name };
-    });
   const { home, discover } = (input ?? {}) as Partial<Selection>;
-  const selection = { home: refs(home), discover: refs(discover) };
+  const selection = { home: readRefs(home), discover: readRefs(discover) };
   const problem = checkSelection(selection);
   return json({
     bytes: manifestBytes(selection),
@@ -143,6 +141,8 @@ async function api(request: Request, url: URL, env: Env): Promise<Response> {
       return measure(fields.selection);
     case "kaydet":
       return outcome(await profile.save({ source: fields.source, selection: fields.selection as Selection }));
+    case "eslesmeler":
+      return json(await profile.samples());
     case "yenile":
       return outcome(await profile.refreshNow());
     case "adres":

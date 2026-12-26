@@ -1,12 +1,14 @@
 import { SourceError } from "./errors.ts";
 import { getText, LIST_STALL_MS } from "./http.ts";
+import { fetchShelves } from "./library.ts";
 import { parseM3u } from "./m3u.ts";
 import type { Fetch, Snapshot, Source, XtreamSource } from "./types.ts";
 import { fetchAccount, fetchLive } from "./xtream.ts";
 
 async function fromXtream(source: XtreamSource, f: Fetch, now: number): Promise<Snapshot> {
   const account = await fetchAccount(source, f, now);
-  return { version: 1, source: "xtream", fetchedAt: now, account, categories: await fetchLive(source, f) };
+  const categories = await fetchLive(source, f);
+  return { version: 1, source: "xtream", fetchedAt: now, account, categories, shelves: await fetchShelves(source, f) };
 }
 
 async function fromM3u(url: string, f: Fetch, now: number): Promise<Snapshot> {
@@ -18,6 +20,7 @@ async function fromM3u(url: string, f: Fetch, now: number): Promise<Snapshot> {
     fetchedAt: now,
     account: { status: "unknown", formats: [] },
     categories: parseM3u(text),
+    shelves: { movie: [], series: [] },
   };
 }
 
@@ -28,9 +31,11 @@ async function read(source: Source, f: Fetch, now: number): Promise<Snapshot> {
   } catch (error) {
     const expired = error instanceof SourceError && error.code === "expired";
     if (!source.m3uUrl || expired) throw error;
-    return await fromM3u(source.m3uUrl, f, now).catch(() => {
+    const spare = await fromM3u(source.m3uUrl, f, now).catch(() => {
       throw error;
     });
+    // Arşiv yalnızca API'dedir ve o şu an kapalı; "arşiv yok" denirse kayıtlı raflar silinirdi.
+    return { ...spare, shelves: {} };
   }
 }
 

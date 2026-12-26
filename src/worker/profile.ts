@@ -1,17 +1,23 @@
 import { DurableObject } from "cloudflare:workers";
 import { type ErrorCode, SourceError } from "../core/errors.ts";
+import { type Episode, fetchFilmInfo, fetchSeriesInfo, fileUrl, type Info } from "../core/library.ts";
+import { catalogEntry } from "../core/match.ts";
 import {
   type Client, gateFormat, type GateFormat, type Opened, type OpenResult, REOPEN_WINDOW_MS, resumingPlaylist, standing, startingPlaylist,
 } from "../core/playback.ts";
 import { loadSnapshot } from "../core/snapshot.ts";
 import { hasNumericHost, parseSource } from "../core/source.ts";
 import {
-  buildManifest, catalogBody, checkSelection, defaultSelection, ID_PREFIX, infoCard, infoCodeOf, metaBody,
-  parseRoute, searchChannels, type SelectionProblem, streamBody, streamTarget,
+  ALL_IDS, buildManifest, catalogBody, checkSelection, defaultSelection, ID_PREFIX, infoCard, infoCodeOf, metaBody,
+  parseRoute, readRefs, refOf, type Route, search, SEARCH_ID, searchChannels, type SelectionProblem, streamBody, streamTarget, withShelves,
 } from "../core/stremio.ts";
-import { categoryId } from "../core/text.ts";
-import type { Account, Category, CategoryRef, Channel, Fetch, Programme, Selection, Snapshot, Source } from "../core/types.ts";
+import { refId } from "../core/text.ts";
+import { type FileOption, type Shown, titleMeta, titleRow, titleStreams } from "../core/titles.ts";
+import type {
+  Account, Category, CategoryRef, Channel, Fetch, Kind, Programme, Selection, Shelf, Snapshot, Source, Title,
+} from "../core/types.ts";
 import { fetchShortEpg } from "../core/xtream.ts";
+import { type Counts, Matcher, type Item } from "./matcher.ts";
 import { importKey, seal, type Sealed, unseal } from "./vault.ts";
 
 /** "changed": kayıt sürerken profil silindi ya da başka bir kayıt araya girdi. */
@@ -38,6 +44,14 @@ export interface Status {
   revision: number;
   token?: string;
   openings: OpeningLog[];
+  /** Eşleştirmenin ilerleyişi. Açık film ya da dizi rafı yoksa bulunmaz. */
+  library?: Counts;
+}
+
+/** Eşleşmelerin elle denetlenmesi için rastgele örnekler. */
+export interface Samples {
+  matched: { name: string; imdb: string; title: string }[];
+  unmatched: string[];
 }
 
 /** Kurulum sayfasında gösterilen açılış kaydı. Adres içermez. */
@@ -56,7 +70,8 @@ interface StoredOpening extends OpeningLog, Opened {
 
 export interface OpenRequest {
   id: string;
-  format: GateFormat;
+  /** Canlı yayında biçim, film ve bölümde dosya uzantısı. */
+  format: string;
   client: Client;
   /** Kendini yenileyen listenin oturumu; ilk istekte yoktur. */
   session?: string | undefined;
@@ -69,6 +84,26 @@ export interface OpenRequest {
 
 export type Opening = { kind: "redirect"; url: string } | { kind: "playlist"; body: string } | { kind: "refused" } | { kind: "missing" };
 
+type Detail = Info & { episodes?: Episode[] };
+type Page = Extract<Route, { kind: "meta" | "stream" }>;
+
+/** Kapının göstereceği yer. */
+interface Target {
+  name: string;
+  url: string;
+  /** Film ya da bölüm; canlı yayın değil. */
+  file: boolean;
+  /** Yalnızca canlı yayında. */
+  format?: GateFormat;
+}
+
+interface Change {
+  epoch: number;
+  snapshot?: Snapshot | undefined;
+  source?: Source | undefined;
+  selection?: Selection | undefined;
+}
+
 export interface Reply {
   status: 200 | 404;
   body: string;
@@ -77,7 +112,10 @@ export interface Reply {
 
 interface Index {
   account: Account;
+  /** Canlı kategoriler, sonra raflar. */
   categories: CategoryInfo[];
+  /** Rafları en az bir kez okunmuş türler. Film desteğinden önce kaydedilmiş profilde yoktur. */
+  read?: Kind[];
 }
 
 interface State {
@@ -97,8 +135,17 @@ const MAX_ATTEMPTS = 5;
 const STALE_MS = 6 * 3_600_000;
 const RETRY_MS = 60_000;
 const NO_EPG_MS = 10 * 60_000;
+/** Bölüm listesi ve film özeti seyrek değişir. */
+const INFO_MS = 6 * 3_600_000;
 /** Bir satır en çok 8 MB olabilir; çok kanallı kategori parçalara bölünür. */
-const CHANNELS_PER_PART = 2_000;
+const ITEMS_PER_PART = 2_000;
+
+/** Kayıttan hemen sonra TV satırları ister; eşleştirme onları bekletmesin. */
+const FIRST_ROUND_MS = 5_000;
+const NEXT_ROUND_MS = 20_000;
+const PAUSE_MS = 10 * 60_000;
+const MATCHED_SAMPLES = 30;
+const UNMATCHED_SAMPLES = 20;
 
 /** Hesapla ilgisi belirsiz bir sorun ancak bu kadar sürerse satırda gösterilir. */
 const LONG_FAILURE_MS = 24 * 3_600_000;
@@ -137,15 +184,33 @@ function cloudSource(input: unknown): Source {
   return source;
 }
 
-const infoOf = ({ id, name, adult, channels }: Category): CategoryInfo => ({ id, name, adult, count: channels.length });
+const channelsInfo = ({ id, name, adult, channels }: Category): CategoryInfo => ({ id, name, adult, count: channels.length });
+const shelfInfo = ({ id, name, adult, kind, titles }: Shelf): CategoryInfo => ({ id, name, adult, kind, count: titles.length });
+const KINDS: Kind[] = ["movie", "series"];
+/** Rafların `chunk` kimlikleri türün harfiyle başlar. */
+const CHUNK_PREFIX: Record<Kind, string> = { movie: "f", series: "d" };
+const infosOf = ({ categories, shelves }: Snapshot): CategoryInfo[] => [
+  ...categories.map(channelsInfo),
+  ...KINDS.flatMap((kind) => shelves[kind] ?? []).map(shelfInfo),
+];
+
+const isLive = ({ kind }: CategoryRef): boolean => kind === undefined;
+const openIds = ({ home, discover }: Selection): Set<string> => new Set([...home, ...discover].map(({ id }) => id));
+
+const sameServer = (a: Source | undefined, b: Source | undefined): boolean =>
+  a?.kind === "xtream" && b?.kind === "xtream" && a.base === b.base;
+
+/** Rastgele en çok `count` öğe. */
+function sample<T>(items: T[], count: number): T[] {
+  const pool = [...items];
+  return Array.from({ length: Math.min(count, pool.length) }, () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]!);
+}
 
 /** Seçimden yalnızca listede bulunan kategoriler alınır; kimlik her zaman addan yeniden türetilir. */
 function pick(selection: unknown, known: CategoryRef[]): Selection {
-  const byId = new Map(known.map(({ id, name }) => [id, { id, name }]));
-  const refs = (list: unknown): CategoryRef[] => {
-    const ids = (Array.isArray(list) ? list : []).map((ref) => categoryId(String((ref as CategoryRef | null)?.name ?? "")));
-    return [...new Set(ids)].flatMap((id) => byId.get(id) ?? []);
-  };
+  const byId = new Map(known.map((ref) => [ref.id, refOf(ref)]));
+  const refs = (list: unknown): CategoryRef[] =>
+    [...new Set(readRefs(list).map(({ id }) => id))].flatMap((id) => byId.get(id) ?? []);
   const { home, discover } = (selection ?? {}) as Partial<Selection>;
   return { home: refs(home), discover: refs(discover) };
 }
@@ -168,9 +233,13 @@ export class Profile extends DurableObject<Env> {
   /** Kaynak her değiştiğinde artar; eski kaynağın süren yenilemesi böylece yazılmaz. */
   #epoch = 0;
   readonly #epg = new Map<string, { until: number; list: Programme[] }>();
+  /** Süren bilgi istekleri; Stremio aynı bölümü art arda sorabilir. */
+  readonly #asking = new Map<string, Promise<Detail>>();
   /** En yenisi başta. */
   #openings: Promise<StoredOpening[]> | undefined;
   #openingsWrite: Promise<void> = Promise.resolve();
+  #storing: Promise<unknown> = Promise.resolve();
+  readonly #matcher: Matcher;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -178,17 +247,20 @@ export class Profile extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS chunk (cat TEXT, part INTEGER, iv BLOB, data BLOB, PRIMARY KEY (cat, part));
       CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, iv BLOB, data BLOB);
       CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT);
+      CREATE TABLE IF NOT EXISTS info (id TEXT PRIMARY KEY, until INTEGER, iv BLOB, data BLOB);
     `);
+    this.#matcher = new Matcher(ctx.storage.sql);
   }
 
   async probe(input: unknown): Promise<TestOk | { error: ErrorCode }> {
     try {
-      const { account, categories } = await loadSnapshot(cloudSource(input), request, this.now());
+      const snapshot = await loadSnapshot(cloudSource(input), request, this.now());
+      const categories = infosOf(snapshot);
       const selection = await this.#secret<Selection>("selection");
       const known = new Set((await this.#secret<Index>("index"))?.categories.map((c) => c.id));
       return {
-        account,
-        categories: categories.map(infoOf),
+        account: snapshot.account,
+        categories,
         defaults: defaultSelection(categories, selection && { known, selection }),
       };
     } catch (error) {
@@ -208,7 +280,7 @@ export class Profile extends DurableObject<Env> {
         return { error: codeOf(error) };
       }
     }
-    const known = snapshot?.categories ?? (await this.#secret<Index>("index"))?.categories;
+    const known = snapshot ? infosOf(snapshot) : (await this.#secret<Index>("index"))?.categories;
     if (!known) return { error: "invalid_input" };
     const selection = pick(input.selection, known);
     const problem = checkSelection(selection);
@@ -225,6 +297,7 @@ export class Profile extends DurableObject<Env> {
       await this.#secret<Index>("index"),
       await this.#secret<Selection>("selection"),
     ];
+    const titles = await this.#openTitles();
     return {
       ...(source
         ? {
@@ -245,6 +318,7 @@ export class Profile extends DurableObject<Env> {
       openings: (await this.#openingLog())
         .slice(0, SHOWN_OPENINGS)
         .map(({ at, channel, agent, client, result }) => ({ at, channel, agent, client, result })),
+      ...(titles.length > 0 ? { library: this.#matcher.counts(titles, this.now()) } : {}),
     };
   }
 
@@ -263,15 +337,55 @@ export class Profile extends DurableObject<Env> {
     return { token };
   }
 
+  /** Açık raflardaki adların bir bölümünü eşleştirir; iş bitene kadar kendini yeniden kurar. */
+  override async alarm(): Promise<void> {
+    const epoch = this.#epoch;
+    const source = await this.#secret<Source>("source");
+    const titles = await this.#openTitles();
+    if (source?.kind !== "xtream") return;
+    const pending = this.#matcher.pending(titles, this.now());
+    if (pending.length === 0) return;
+
+    const round = await this.#matcher.round(pending, request, (kind, id) =>
+      kind === "movie" ? fetchFilmInfo(source, id, request) : fetchSeriesInfo(source, id, request),
+    );
+    // Bu arada profil silindiyse yazılmaz; kaynak değiştiyse yeni kayıt kendi alarmını kurmuştur.
+    if (epoch !== this.#epoch) return;
+    this.#matcher.write(round, this.now());
+    if (round.failed) await this.#matchIn(PAUSE_MS);
+    else if (round.done.size + round.postponed.length < pending.length) await this.#matchIn(NEXT_ROUND_MS);
+  }
+
+  async samples(): Promise<Samples> {
+    const titles = await this.#openTitles();
+    const imdbOf = this.#matcher.imdbOf(titles.map(({ key }) => key));
+    const waiting = new Set(this.#matcher.pending(titles, this.now()).map(({ key }) => key));
+    const matched = sample(titles.filter(({ key }) => imdbOf.has(key)), MATCHED_SAMPLES);
+    const unmatched = sample(titles.filter(({ key }) => !imdbOf.has(key) && !waiting.has(key)), UNMATCHED_SAMPLES);
+    return {
+      matched: await Promise.all(
+        matched.map(async ({ key, kind, title: { name } }) => {
+          const imdb = imdbOf.get(key)!;
+          const entry = await catalogEntry(kind, imdb, request).catch(() => undefined);
+          return { name, imdb, title: entry ? `${entry.name} (${entry.year})` : imdb };
+        }),
+      ),
+      unmatched: unmatched.map(({ title }) => title.name),
+    };
+  }
+
   async wipe(): Promise<void> {
     this.#epoch++;
     this.#epg.clear();
+    this.#asking.clear();
     this.#openings = undefined;
     this.ctx.storage.transactionSync(() => {
-      this.ctx.storage.sql.exec("DELETE FROM chunk; DELETE FROM kv");
+      this.ctx.storage.sql.exec("DELETE FROM chunk; DELETE FROM kv; DELETE FROM info");
       // Parola kilidi kalır; silme, deneme hakkını tazelememelidir.
       this.ctx.storage.sql.exec("DELETE FROM state WHERE key NOT IN ('attempts', 'lockedUntil')");
+      this.#matcher.clear();
     });
+    await this.ctx.storage.deleteAlarm();
   }
 
   /** Kurulum parolası denemesini sayar. Kilitliyken doğru parola da kabul edilmez. */
@@ -293,9 +407,8 @@ export class Profile extends DurableObject<Env> {
     const epoch = this.#epoch;
     if (!(await this.#knows(token))) return { kind: "missing" };
     const source = await this.#secret<Source>("source");
-    const found = await this.#findChannel(ID_PREFIX + id);
-    const url = source && found && streamTarget(found.channel, source, format);
-    if (!url) return { kind: "missing" };
+    const target = source && (await this.#target(source, id, format));
+    if (!target) return { kind: "missing" };
     const connections = (await this.#secret<Index>("index"))?.account.maxConnections;
     const log = await this.#openingLog();
     if (epoch !== this.#epoch) return { kind: "missing" };
@@ -304,24 +417,41 @@ export class Profile extends DurableObject<Env> {
     const now = this.now();
     const device = agent.slice(0, MAX_AGENT);
     const note = (result: OpenResult) =>
-      this.#note(log, { at: now, id, channel: found.channel.name, agent: device, client, result, ...(session ? { session } : {}) });
+      this.#note(log, { at: now, id, channel: target.name, agent: device, client, result, ...(session ? { session } : {}) });
     const before = log.find((o) => o.id === id && o.client === client && (client === "probe" || (o.agent === device && o.session === session)));
     const since = before ? now - before.at : Infinity;
 
     if (client === "probe") {
+      // Film yavaş akan bir dosyadır; ikinci bağlantı ancak hesap izin veriyorsa görüntüyü kesmez.
+      if (target.file && (connections ?? 1) > 1) return { kind: "redirect", url: target.url };
       if (since >= REOPEN_WINDOW_MS) note("geri");
       return { kind: "refused" };
     }
-    const kind = found.channel.url ? gateFormat(found.channel.url) : format;
-    if (client === "mpv" && kind === "ts" && !segment) {
+    if (client === "mpv" && target.format === "ts" && !segment) {
       if (!session) return { kind: "playlist", body: startingPlaylist(path, crypto.randomUUID().slice(0, 8)) };
       const state = standing(log, session, now, connections);
       if (state !== "acik" && before?.result !== state) note(state);
       return { kind: "playlist", body: resumingPlaylist(path, session, now, state !== "acik") };
     }
-    const repeated = since < (kind === "m3u8" ? HLS_REPEAT_MS : session ? 0 : SAME_OPENING_MS);
+    // İleri sarmak dosyayı yeniden ister; açılış değildir.
+    if (target.file) {
+      if (!head && since >= REOPEN_WINDOW_MS) note("acildi");
+      return { kind: "redirect", url: target.url };
+    }
+    const repeated = since < (target.format === "m3u8" ? HLS_REPEAT_MS : session ? 0 : SAME_OPENING_MS);
     if (!head && !repeated) note(since < REOPEN_WINDOW_MS || (session && before) ? "yeniden" : "acildi");
-    return { kind: "redirect", url };
+    return { kind: "redirect", url: target.url };
+  }
+
+  /** Kapının göstereceği yer. Canlı yayının biçimi, adresinden anlaşılıyorsa oradan alınır. */
+  async #target(source: Source, id: string, format: string): Promise<Target | undefined> {
+    if (/^[fd]/.test(id)) {
+      const known = source.kind === "xtream" ? await this.#titleById(id.split("-")[0]!) : undefined;
+      return known && source.kind === "xtream" ? { name: known.title.name, url: fileUrl(source, id, format), file: true } : undefined;
+    }
+    const found = await this.#findChannel(ID_PREFIX + id);
+    const url = found && streamTarget(found.channel, source, format as GateFormat);
+    return url ? { name: found.channel.name, url, format: found.channel.url ? gateFormat(url) : (format as GateFormat), file: false } : undefined;
   }
 
   async addon(token: string, rawPath: string, origin: string): Promise<Reply> {
@@ -336,11 +466,11 @@ export class Profile extends DurableObject<Env> {
         return ok(buildManifest(selection, this.#get("revision") ?? 1), NEVER);
       case "catalog":
         this.#refreshIfStale(index);
-        return this.#catalog(route.id, route.extra, index, selection);
+        return this.#catalog(route, index, selection);
       case "meta":
-        return this.#meta(route.id);
+        return this.#meta(route);
       case "stream":
-        return this.#stream(route.id, index, `${origin}/${token}`);
+        return this.#stream(route, index, `${origin}/${token}`);
     }
   }
 
@@ -368,38 +498,112 @@ export class Profile extends DurableObject<Env> {
     this.ctx.waitUntil(this.#openingsWrite);
   }
 
-  async #catalog(id: string, extra: Record<string, string>, index: Index, selection: Selection): Promise<Reply> {
+  async #catalog({ type, id, extra }: Extract<Route, { kind: "catalog" }>, index: Index, selection: Selection): Promise<Reply> {
     const skip = Math.max(0, Number.parseInt(extra.skip ?? "0", 10) || 0);
-    if (id === "ara") {
-      const open = new Set([...selection.home, ...selection.discover].map((c) => c.id));
-      const categories = await this.#categories(index.categories.filter((c) => open.has(c.id)));
-      return ok(catalogBody(searchChannels(categories, extra.search ?? ""), 0), FRESH);
+    const kind = type === "tv" ? undefined : type;
+    const offered = index.categories.filter((c) => c.kind === kind);
+    if (id === SEARCH_ID) {
+      const open = openIds(selection);
+      const infos = offered.filter((c) => open.has(c.id));
+      const query = extra.search ?? "";
+      if (!kind) return ok(catalogBody(searchChannels(await this.#categories(infos), query), 0), FRESH);
+      return ok(titleRow(kind, this.#shown(search(await this.#items(infos), ({ title }) => title.name, query)), 0), FRESH);
     }
 
-    const wanted = id !== "tum" ? id : extra.genre ? categoryId(extra.genre) : selection.discover[0]?.id;
-    const info = index.categories.find((c) => c.id === wanted);
-    if (!info) return ok({ metas: skip === 0 ? [infoCard("category_gone")] : [] }, NEVER);
+    const wanted = !ALL_IDS.has(id) ? id : extra.genre ? refId(extra.genre, kind) : selection.discover.find((c) => c.kind === kind)?.id;
+    const info = offered.find((c) => c.id === wanted);
+    if (!info) return ok({ metas: skip === 0 ? [infoCard("category_gone", type)] : [] }, NEVER);
 
-    const [category] = await this.#categories([info]);
-    const page = catalogBody(category!.channels, skip, info.name);
+    const page = kind
+      ? titleRow(kind, this.#shown(await this.#items([info])), skip)
+      : catalogBody((await this.#categories([info]))[0]!.channels, skip, info.name);
     const problem = this.#visibleProblem(index);
     if (!problem) return ok(page, FRESH);
-    return ok({ metas: [...(skip === 0 ? [infoCard(problem)] : []), ...page.metas] }, NEVER);
+    return ok({ metas: [...(skip === 0 ? [infoCard(problem, type)] : []), ...page.metas] }, NEVER);
   }
 
-  async #meta(id: string): Promise<Reply> {
+  #shown(items: Item[]): Shown[] {
+    const imdbOf = this.#matcher.imdbOf(items.map(({ key }) => key));
+    return items.map(({ key, title, query }) => ({ title, name: query.text, imdb: imdbOf.get(key) }));
+  }
+
+  async #meta({ type, id }: Page): Promise<Reply> {
     const code = infoCodeOf(id);
-    if (code) return ok({ meta: infoCard(code) }, NEVER);
-    const found = await this.#findChannel(id);
-    if (!found) return NOT_FOUND;
-    return ok(metaBody(found.channel, found.category, await this.#programmes(found.channel), this.now()), SHORT);
+    if (code) return ok({ meta: infoCard(code, type) }, NEVER);
+    if (type === "tv") {
+      const found = await this.#findChannel(id);
+      if (!found) return NOT_FOUND;
+      return ok(metaBody(found.channel, found.category, await this.#programmes(found.channel), this.now()), SHORT);
+    }
+    const item = id.startsWith(ID_PREFIX) ? await this.#titleById(id.slice(ID_PREFIX.length)) : undefined;
+    if (item?.kind !== type) return NOT_FOUND;
+    const info = await this.#info(item).catch(() => undefined);
+    return ok(titleMeta(type, item.title, info), info ? FRESH : NEVER);
   }
 
-  async #stream(id: string, index: Index, gate: string): Promise<Reply> {
+  async #stream({ type, id }: Page, index: Index, gate: string): Promise<Reply> {
     if (infoCodeOf(id)) return ok({ streams: [] }, NEVER);
+    if (type !== "tv") return ok(titleStreams(await this.#files(type, id), gate), NEVER);
     const source = await this.#secret<Source>("source");
     const found = await this.#findChannel(id);
     return source && found ? ok(streamBody(found.channel, source, index.account.formats, gate), NEVER) : NOT_FOUND;
+  }
+
+  /** Bir filmin ya da bölümün açık raflardaki dosyaları. `id`: "tt…", "tt…:1:2", "bizimtv:f3" ya da "bizimtv:d2:1:1". */
+  async #files(kind: Kind, id: string): Promise<FileOption[]> {
+    const [, imdb, own, season, episode] = /^(?:(tt\d+)|bizimtv:([fd][a-z0-9]+))(?::(\d+):(\d+))?$/.exec(id) ?? [];
+    let items: Item[] = [];
+    if (own) {
+      const item = await this.#titleById(own);
+      if (item) items = [item];
+    } else if (imdb) {
+      // Çoğu film sağlayıcıda yoktur; rafları boşuna çözmeyelim.
+      const keys = this.#matcher.keysOf(imdb);
+      if (keys.size > 0) items = (await this.#openTitles()).filter(({ key }) => keys.has(key));
+    }
+    const mine = items.filter((item) => item.kind === kind);
+    if (kind === "movie") return mine.map(({ title: { id: file, name, ext = "mp4" } }) => ({ name, file, ext }));
+
+    const found = await Promise.all(
+      mine.map(async (item): Promise<FileOption[]> => {
+        const { episodes = [] } = await this.#info(item).catch((): Detail => ({}));
+        const match = episodes.find((e) => e.season === Number(season) && e.episode === Number(episode));
+        const { id: series, name } = item.title;
+        return match ? [{ name, file: `${series}-${match.id}`, ext: match.ext, group: `bizimtv-${series}` }] : [];
+      }),
+    );
+    return found.flat();
+  }
+
+  /** Sağlayıcının ayrıntısı. Bellek birkaç saniyede boşaldığı için saklanır; başarısız istek saklanmaz. */
+  #info(item: Item): Promise<Detail> {
+    const { id } = item.title;
+    const running = this.#asking.get(id);
+    if (running) return running;
+    const asking = this.#storedInfo(item).finally(() => {
+      if (this.#asking.get(id) === asking) this.#asking.delete(id);
+    });
+    this.#asking.set(id, asking);
+    return asking;
+  }
+
+  async #storedInfo({ kind, title: { id } }: Item): Promise<Detail> {
+    const epoch = this.#epoch;
+    const { sql } = this.ctx.storage;
+    const now = this.now();
+    const [stored] = sql.exec<{ iv: ArrayBuffer; data: ArrayBuffer }>("SELECT iv, data FROM info WHERE id = ? AND until > ?", id, now).toArray();
+    const known = stored && (await unseal<Detail>(await this.#vaultKey(), stored).catch(() => undefined));
+    if (known) return known;
+
+    const source = await this.#secret<Source>("source");
+    if (source?.kind !== "xtream") throw new SourceError("invalid_input");
+    const info = kind === "movie" ? await fetchFilmInfo(source, id, request) : await fetchSeriesInfo(source, id, request);
+    const { iv, data } = await seal(await this.#vaultKey(), info);
+    if (epoch === this.#epoch) {
+      sql.exec("DELETE FROM info WHERE until <= ?", now);
+      sql.exec("INSERT OR REPLACE INTO info VALUES (?, ?, ?, ?)", id, now + INFO_MS, iv, data);
+    }
+    return info;
   }
 
   async #programmes(channel: Channel): Promise<Programme[]> {
@@ -462,38 +666,66 @@ export class Profile extends DurableObject<Env> {
    * Yeni liste önce bütünüyle şifrelenir, sonra tek işlemde eskisinin yerine geçer.
    * Okuyanlar bu yüzden ya eski ya yeni listeyi görür, karışımını görmez.
    */
-  async #store(change: { epoch: number; snapshot?: Snapshot; source?: Source; selection?: Selection }): Promise<boolean> {
+  #store(change: Change): Promise<boolean> {
+    // Yazan, eski kayda da bakar; ikisi üst üste binerse biri ötekinin seçimini ezerdi.
+    const writing = this.#storing.then(() => this.#write(change));
+    this.#storing = writing.catch(() => undefined);
+    return writing;
+  }
+
+  async #write({ epoch, snapshot, ...change }: Change): Promise<boolean> {
     const key = await this.#vaultKey();
-    const { snapshot } = change;
+    const old = change.source ? undefined : await this.#secret<Index>("index");
+    const formerSource = change.source && (await this.#secret<Source>("source"));
+    let { selection } = change;
+    // Okunamayan türün eski rafları kalır.
+    const read = KINDS.filter((kind) => snapshot?.shelves[kind]);
+    const lists = snapshot ? [...snapshot.categories, ...read.flatMap((kind) => snapshot.shelves[kind]!)] : [];
     const parts: (Sealed & { cat: string; part: number })[] = [];
-    for (const { id, channels } of snapshot?.categories ?? []) {
-      for (let part = 0; part * CHANNELS_PER_PART < channels.length; part++) {
-        const slice = channels.slice(part * CHANNELS_PER_PART, (part + 1) * CHANNELS_PER_PART);
-        parts.push({ cat: id, part, ...(await seal(key, slice)) });
+    for (const list of lists) {
+      const items: unknown[] = "titles" in list ? list.titles : list.channels;
+      for (let part = 0; part * ITEMS_PER_PART < items.length; part++) {
+        parts.push({ cat: list.id, part, ...(await seal(key, items.slice(part * ITEMS_PER_PART, (part + 1) * ITEMS_PER_PART))) });
       }
     }
-    const index = snapshot && (await seal(key, { account: snapshot.account, categories: snapshot.categories.map(infoOf) } satisfies Index));
+    let index: Sealed | undefined;
+    if (snapshot) {
+      const shelves = KINDS.flatMap((kind) => snapshot.shelves[kind]?.map(shelfInfo) ?? old?.categories.filter((c) => c.kind === kind) ?? []);
+      const seen = new Set([...(old?.read ?? []), ...read]);
+      index = await seal(key, { account: snapshot.account, categories: [...snapshot.categories.map(channelsInfo), ...shelves], read: [...seen] } satisfies Index);
+      // İlk kez okunan türün rafları, kullanıcı seçmiş gibi Keşfet'te açılır.
+      const first = old ? read.filter((kind) => !old.read?.includes(kind)) : [];
+      const current = first.length > 0 && !selection ? await this.#secret<Selection>("selection") : undefined;
+      const wider = current && withShelves(current, shelves.filter((c) => c.kind && first.includes(c.kind)));
+      if (wider && wider.discover.length > current.discover.length) selection = wider;
+    }
     const source = change.source && (await seal(key, change.source));
-    const selection = change.selection && (await seal(key, change.selection));
+    const chosen = selection && (await seal(key, selection));
 
-    if (change.epoch !== this.#epoch) return false;
+    if (epoch !== this.#epoch) return false;
     if (source) this.#epoch++;
     this.ctx.storage.transactionSync(() => {
       const { sql } = this.ctx.storage;
       if (snapshot && index) {
         this.#epg.clear();
-        sql.exec("DELETE FROM chunk");
+        sql.exec("DELETE FROM info");
+        const replaced = source ? ["c", ...KINDS.map((kind) => CHUNK_PREFIX[kind])] : ["c", ...read.map((kind) => CHUNK_PREFIX[kind])];
+        for (const prefix of replaced) sql.exec("DELETE FROM chunk WHERE substr(cat, 1, 1) = ?", prefix);
         for (const { cat, part, iv, data } of parts) sql.exec("INSERT INTO chunk VALUES (?, ?, ?, ?)", cat, part, iv, data);
         this.#putSecret("index", index);
         this.#set({ fetchedAt: snapshot.fetchedAt });
         sql.exec("DELETE FROM state WHERE key IN ('failedAt', 'lastError')");
       }
-      if (source) this.#putSecret("source", source);
-      if (selection) {
-        this.#putSecret("selection", selection);
+      if (source) {
+        this.#putSecret("source", source);
+        if (!sameServer(formerSource, change.source)) this.#matcher.forgetUndated();
+      }
+      if (chosen) {
+        this.#putSecret("selection", chosen);
         this.#set({ token: this.#get("token") ?? newToken(), revision: (this.#get("revision") ?? 0) + 1 });
       }
     });
+    await this.#matchIn(FIRST_ROUND_MS);
     return true;
   }
 
@@ -511,6 +743,50 @@ export class Profile extends DurableObject<Env> {
     );
   }
 
+  async #shelves(infos: CategoryInfo[]): Promise<Shelf[]> {
+    const shelves = infos.flatMap(({ id, name, adult, kind }) => (kind ? [{ id, name, adult, kind, parts: this.#parts(id) }] : []));
+    const key = await this.#vaultKey();
+    return Promise.all(
+      shelves.map(async ({ parts, ...shelf }) => ({
+        ...shelf,
+        titles: (await Promise.all(parts.map((part) => unseal<Title[]>(key, part)))).flat(),
+      })),
+    );
+  }
+
+  /** Açık raflar. */
+  async #openShelves(): Promise<CategoryInfo[]> {
+    const index = await this.#secret<Index>("index");
+    const selection = await this.#secret<Selection>("selection");
+    if (!index || !selection) return [];
+    const open = openIds(selection);
+    return index.categories.filter((c) => !isLive(c) && open.has(c.id));
+  }
+
+  async #items(infos: CategoryInfo[]): Promise<Item[]> {
+    const now = this.now();
+    return (await this.#shelves(infos)).flatMap(({ kind, titles }) => titles.map((title) => Matcher.of(kind, title, now)));
+  }
+
+  /** Eşleştirilecek adlar. Yetişkin ve kapalı raflar burada elenir; adları kataloğa hiç gitmez. */
+  async #openTitles(): Promise<Item[]> {
+    return this.#items((await this.#openShelves()).filter(({ adult }) => !adult));
+  }
+
+  /** Açık raflardaki film ("f12") ya da dizi ("d7"). */
+  async #titleById(id: string): Promise<Item | undefined> {
+    const kind: Kind = id.startsWith("f") ? "movie" : "series";
+    for (const shelf of await this.#shelves((await this.#openShelves()).filter((c) => c.kind === kind))) {
+      const title = shelf.titles.find((t) => t.id === id);
+      if (title) return Matcher.of(kind, title, this.now());
+    }
+    return undefined;
+  }
+
+  #matchIn(ms: number): Promise<void> {
+    return this.ctx.storage.setAlarm(Date.now() + ms);
+  }
+
   #parts(cat: string): Sealed[] {
     return this.ctx.storage.sql
       .exec<{ iv: ArrayBuffer; data: ArrayBuffer }>("SELECT iv, data FROM chunk WHERE cat = ? ORDER BY part", cat)
@@ -520,7 +796,7 @@ export class Profile extends DurableObject<Env> {
   async #findChannel(id: string): Promise<{ channel: Channel; category: string } | undefined> {
     if (!id.startsWith(ID_PREFIX)) return undefined;
     const index = await this.#secret<Index>("index");
-    for (const category of await this.#categories(index?.categories ?? [])) {
+    for (const category of await this.#categories(index?.categories.filter(isLive) ?? [])) {
       const channel = category.channels.find((c) => ID_PREFIX + c.id === id);
       if (channel) return { channel, category: category.name };
     }
