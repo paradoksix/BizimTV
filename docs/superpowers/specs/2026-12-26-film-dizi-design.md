@@ -70,6 +70,8 @@ M3U kaynağındaki film ve diziler (yalnızca Xtream), indirme, sağlayıcı pua
 - Film sayfasında BizimTV yanıtı, eşleştirme hazırken 1 saniyenin altındadır.
 - Canlı kanallar eskisi gibi çalışır.
 
+**Deneme sonucu (2026-12-26):** Kullanıcı, TV denemesinin bütün adımlarının çalıştığını bildirdi. Hangi adımların gerçek hesapla yapıldığı yazılmadı; 10 film, 3 bölüm ve 30 eşleşme ölçütü gerçek hesapta ayrıca doğrulanmalıdır.
+
 ## Kullanıcıdan gereken
 
 Sağlayıcının film adlarını nasıl yazdığı (yıl var mı, dil eki nasıl). Bilgisayardaki `kayit` klasöründen birkaç satır yeter; deneme hesabının açık olması gerekmez.

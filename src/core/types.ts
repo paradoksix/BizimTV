@@ -74,6 +74,14 @@ export interface Snapshot {
   shelves: Shelves;
 }
 
+/** Kurulum sayfasındaki oynatma ayarları. */
+export interface Settings {
+  /** Sağlayıcı iki biçimi de veriyorsa önce gösterilen. */
+  order: "hls" | "ts";
+  /** Program saatlerine eklenen dakika. */
+  guideShiftMin: number;
+}
+
 /** Zamanlar milisaniyedir. */
 export interface Programme {
   title: string;

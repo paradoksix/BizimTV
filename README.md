@@ -5,6 +5,7 @@ Kendi Xtream ya da M3U kaynağınızdaki canlı kanalları, Xtream'de film ve di
 - Seçtiğiniz kategoriler ana sayfada birer satır olur, diğerleri Keşfet'te durur.
 - Kanallar Stremio aramasında çıkar. Xtream'de şu anki ve sonraki program yazar.
 - Bir film ya da dizi bölümü sağlayıcınızda varsa Stremio'daki sayfasında, öteki eklentilerin yanında IPTV seçeneği çıkar.
+- Yayın biçiminin sırası (HLS ya da TS) ve program saatlerinin kaydırılması kurulum sayfasından ayarlanır.
 - Sağlayıcı değişince TV'de yeniden kurulum gerekmez.
 
 Kanal ya da yayın sağlamaz; yalnızca sizin erişiminiz olan kaynağı gösterir.

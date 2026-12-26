@@ -119,6 +119,24 @@
       <p class="durum" id="adres-durumu" role="status"></p>
     </section>
 
+    <section id="oynatma" hidden>
+      <h2>Oynatma</h2>
+      <p>Kaydedince geçerli olur, TV’de eşitleme gerekmez. Açık kanaldan çıkıp yeniden girin.</p>
+      <form id="oynatma-formu">
+        <fieldset class="secenek" id="bicimler">
+          <legend>Kanallarda ilk sıradaki biçim</legend>
+          <label><input type="radio" name="bicim" value="hls"> HLS</label>
+          <label><input type="radio" name="bicim" value="ts"> TS</label>
+        </fieldset>
+        <p class="kucuk" id="bicim-notu"></p>
+        <label for="kaydirma">Program saatleri</label>
+        <select id="kaydirma"></select>
+        <p class="kucuk">Kanal sayfasındaki “Şimdi” ve “Sonra” saatleri yayına uymuyorsa kaydırın.</p>
+        <button>Oynatmayı kaydet</button>
+        <p class="durum" id="oynatma-durumu" role="status"></p>
+      </form>
+    </section>
+
     <section id="acilislar" hidden>
       <h2>Son açılışlar</h2>
       <p>Bir kanal açılmazsa ya da kesilirse nedenini burada arayın. Stremio’nun yan istekleri altyazı içindir; yayını kesmesin diye geri çevrilir.</p>

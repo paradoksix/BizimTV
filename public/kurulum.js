@@ -262,6 +262,29 @@
     }));
   }
 
+  const FORMAT_NAMES = { m3u8: "HLS", ts: "TS" };
+
+  /** 90 → "1 saat 30 dakika ileri" */
+  function shiftName(minutes) {
+    if (minutes === 0) return "Kaydırma yok";
+    const size = Math.abs(minutes);
+    const parts = [size >= 60 && `${Math.floor(size / 60)} saat`, size % 60 && `${size % 60} dakika`].filter(Boolean);
+    return `${parts.join(" ")} ${minutes > 0 ? "ileri" : "geri"}`;
+  }
+  for (let minutes = 12 * 60; minutes >= -12 * 60; minutes -= 30) $("kaydirma").add(new Option(shiftName(minutes), String(minutes)));
+
+  function openPlayback({ order, guideShiftMin }, formats) {
+    // Sağlayıcı biçim bildirmediyse ikisi de sunulur.
+    const only = formats.length === 1 ? FORMAT_NAMES[formats[0]] : undefined;
+    $("bicimler").disabled = Boolean(only);
+    $("bicim-notu").textContent = only
+      ? `Sağlayıcınız yalnızca ${only} veriyor.`
+      : "Kanallar sık takılıyorsa ötekini deneyin. İkisi de kanal sayfasında görünmeye devam eder.";
+    document.querySelector(`input[name=bicim][value=${order}]`).checked = true;
+    $("kaydirma").value = String(guideShiftMin);
+    say("oynatma-durumu", "");
+  }
+
   function openForm(open) {
     show("kaynak-formu", open);
     show("kaynak-ozeti", !open);
@@ -277,7 +300,7 @@
       }
       return;
     }
-    const { source, account, lastError, fetchedAt, categories: list, selection: chosen, token, openings, library } = result.data;
+    const { source, account, lastError, fetchedAt, categories: list, selection: chosen, token, openings, library, settings } = result.data;
     pendingSource = undefined;
     dirty = false;
     saved = source ? { list, chosen } : undefined;
@@ -286,6 +309,9 @@
     show("bakim", Boolean(source));
     show("kur", Boolean(source));
     show("kategoriler", Boolean(source));
+    // M3U listesinde tek adres vardır, program bilgisi yoktur.
+    show("oynatma", source?.kind === "xtream");
+    openPlayback(settings, account?.formats ?? []);
     drawOpenings(source ? openings : []);
     drawLibrary(source ? library : undefined);
     show("ornekler", false);
@@ -384,6 +410,15 @@
     await load();
     say("kayit-durumu", "Kaydedildi. Şimdi TV’de Addons → Sync addons’a basın.", "iyi");
     $("kur").scrollIntoView({ block: "nearest" });
+  });
+
+  $("oynatma-formu").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    say("oynatma-durumu", "");
+    const order = document.querySelector("input[name=bicim]:checked").value;
+    const result = await busy(event.submitter, "Kaydediliyor…", () => call("ayarlar", { order, guideShiftMin: Number($("kaydirma").value) }));
+    if (result.status === 401) return;
+    say("oynatma-durumu", result.ok ? "Oynatma ayarları kaydedildi." : result.text, result.ok ? "iyi" : "hata");
   });
 
   $("kopyala").addEventListener("click", async () => {
