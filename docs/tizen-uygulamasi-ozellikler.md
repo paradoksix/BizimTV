@@ -1,6 +1,6 @@
 # ViTV (Tizen uygulaması): özellik listesi
 
-Durum: kapsam kullanıcıyla konuşuldu; bekleyenler 5. bölümün sonunda. Tasarım ya da plan değildir. Hedef: Samsung U8000F, Tizen 9; sonra 2025 ve üzeri modeller.
+Durum: kapsam kullanıcıyla kararlaştırıldı (5. bölüm). Tasarım ya da plan değildir; sırada 4. bölümdeki TV denemeleri, sonra tasarım var. Hedef: Samsung U8000F, Tizen 9; sonra 2025 ve üzeri modeller.
 
 "Var" yazanların mantığı eklentide (`src/core`) hazırdır, uygulamada yeniden kullanılabilir. Film, dizi ve program bilgisi yalnızca Xtream için hazırdır; M3U'dan yalnızca kanallar gelir.
 
@@ -104,16 +104,12 @@ Kullanıcının verdikleri:
 - IPTV hesabı, en azından şifresi, uygulamanın çalıştığı cihazda şifreli saklanır.
 - Kurulum sitesi eklentiyle ortaktır ve aynı sunucuyu kullanır. İki ayrı sayfa olur: "eklenti kurulumu" ve "IPTV kurulumu ve ayarları".
 - Uygulama sıfırdan yazılır, `src/core` yeniden kullanılır. OpenIPTV yalnızca başvuru kaynağıdır.
-- Telefondan girilen hesap TV'ye kodla eşleştirilerek geçer. Sunucudaki geçici kopya, TV hesabı alınca silinir.
+- Telefondan girilen hesap TV'ye kodla eşleştirilerek geçer. Sunucudaki geçici kopya, TV hesabı alınca hemen, almazsa 10 dakika sonra silinir.
 - Numarayla kanal değiştirme olur. Kullanıcının kendi kumandasında sayı tuşu yok, onun için öncelikli değil.
 - Buffer kullanıcı tarafından ayarlanabilir.
 - Favoriler ve "izlemeye devam et" olur.
 - Canlı TV, film ve dizi ilk sürümde birlikte gelir.
 - Ses ve altyazı seçeneklerine renkli tuşlardan erişilir; atama 1. bölümdeki tablodur. Renk menüsü TV'de denenince kullanım değişebilir.
 - İzleyen profili olur; uygulama son kullanılan profille açılır. Ayrıntılar 1. bölümde.
-
-Bekleyenler:
-
-- Eşleştirme kaydının sunucuda en çok ne kadar duracağı (öneri: 10 dakika; TV hesabı alınca hemen silinir)
 
 SDK, sertifika ve TV'ye ilk deneme: `docs/tizen-kurulum.md`
