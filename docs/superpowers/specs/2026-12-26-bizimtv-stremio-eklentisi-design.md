@@ -8,7 +8,7 @@ IPTV kanalları, Samsung TV'deki Stremio'nun ana sayfasında torrentlerle yan ya
 
 **Neden eklenti:** Kendi Tizen uygulamamız ayrı bir torrent sunucusu gerektirirdi. Samsung'daki Stremio'da bu zaten var. Arayüzü değiştirmek bir hedef değil.
 
-**Bildiğimiz:** Beş herkese açık test yayını (canlı HLS, kayıtlı HLS, http üzerinden HLS ve doğrudan TS) hedef TV'de geçici bir eklentiyle açıldı. Gerçek bir IPTV sağlayıcısı henüz denenmedi.
+**Bildiğimiz:** Beş herkese açık test yayını (canlı HLS, kayıtlı HLS, http üzerinden HLS ve doğrudan TS) hedef TV'de geçici bir eklentiyle açıldı. Yayındaki eklenti de uydurma sağlayıcıyla TV'de denendi; kullanıcı prova maddelerinin hepsinin çalıştığını bildirdi (satırlar, program bilgisi, HLS, TS, arama, Keşfet, torrent, satır değiştirip eşitleme). Süre dolunca çıkan kart ve yayın rehberi TV'de denenmedi. Gerçek bir IPTV sağlayıcısı henüz denenmedi.
 
 ## Hedefler
 
