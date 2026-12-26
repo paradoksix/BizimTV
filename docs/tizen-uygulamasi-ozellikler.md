@@ -42,6 +42,13 @@ Canlı TV, film ve dizi birlikte gelir.
 - Şifreyi kayıtlarda ve tanılamada gizleme
 - Uygulama arka plana geçince yayını bırakma, dönünce yeniden açma
 
+**İzleyen profili**
+- Profile özel: favoriler, son izlenenler, izlemeye devam et, izlendi işaretleri, gizlenen kategoriler ve sıraları, ses ve altyazı dili
+- Ortak: IPTV hesabı ve bağlantı, buffer ayarı, kanal ve film listesi, tanılama
+- Uygulama son kullanılan profille açılır, profil ana ekrandan değiştirilir; "her açılışta sor" ayarı da bulunur
+- Profil bir ad ve renkten oluşur, en çok 5 tanedir. İlki kendiliğinden oluşur; tek profil varken profil ekranı çıkmaz
+- Profiller yalnızca TV'de durur, şifreleri yoktur
+
 **Renkli tuşlar**
 
 | Tuş | Oynatırken | Listelerde |
@@ -60,7 +67,7 @@ Canlı TV, film ve dizi birlikte gelir.
 - Tam yayın akışı (kanal × saat çizelgesi)
 - Birden çok hesap, yedek sunucu adresi
 - Geçmiş yayını izleme (sağlayıcı arşiv veriyorsa)
-- Ebeveyn PIN'i, yetişkin kategorileri PIN'le açma
+- Ebeveyn PIN'i, yetişkin kategorileri PIN'le açma, çocuk profili (PIN olmadan koruma sağlamaz)
 - Kanal başına biçim, ses ve görüntü oranı
 - Altyazı boyutu, rengi ve gecikmesi
 - Açılışta son kanal, favoriler ya da ana sayfa
@@ -103,11 +110,10 @@ Kullanıcının verdikleri:
 - Favoriler ve "izlemeye devam et" olur.
 - Canlı TV, film ve dizi ilk sürümde birlikte gelir.
 - Ses ve altyazı seçeneklerine renkli tuşlardan erişilir; atama 1. bölümdeki tablodur. Renk menüsü TV'de denenince kullanım değişebilir.
-- İzleyen profili olur. Ayrıntısı konuşulmadı; kullanıcı, sırası gelince hatırlatılmasını istedi.
+- İzleyen profili olur; uygulama son kullanılan profille açılır. Ayrıntılar 1. bölümde.
 
 Bekleyenler:
 
-- İzleyen profilinin ayrıntıları (hatırlat)
-- Eşleştirme kaydının sunucuda en çok ne kadar duracağı
+- Eşleştirme kaydının sunucuda en çok ne kadar duracağı (öneri: 10 dakika; TV hesabı alınca hemen silinir)
 
 SDK, sertifika ve TV'ye ilk deneme: `docs/tizen-kurulum.md`
