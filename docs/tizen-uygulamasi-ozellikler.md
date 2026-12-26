@@ -1,19 +1,22 @@
 # ViTV (Tizen uygulaması): özellik listesi
 
-Durum: taslak, kullanıcı onayı bekliyor. Tasarım ya da plan değildir. Hedef: Samsung U8000F, Tizen 9; sonra 2025 ve üzeri modeller.
+Durum: kapsam kullanıcıyla konuşuldu; bekleyenler 5. bölümün sonunda. Tasarım ya da plan değildir. Hedef: Samsung U8000F, Tizen 9; sonra 2025 ve üzeri modeller.
 
 "Var" yazanların mantığı eklentide (`src/core`) hazırdır, uygulamada yeniden kullanılabilir. Film, dizi ve program bilgisi yalnızca Xtream için hazırdır; M3U'dan yalnızca kanallar gelir.
 
 ## 1. İlk sürüm
 
+Canlı TV, film ve dizi birlikte gelir.
+
 **Kaynak**
 - Xtream hesabı ve M3U bağlantısı (var)
 - Bağlantıyı sınama, hesabın durumu, bitiş tarihi ve yayın hakkı (var)
-- Bilgileri telefondan girme; kumandayla girme yedek yol olur
+- Bilgileri telefondan girip TV'ye kodla aktarma; kumandayla girme yedek yol olur
+- Hesabı TV'den silme
 
 **Canlı TV**
 - Kategoriler, kanal listesi, arama (var)
-- Kategori gizleme ve sıralama (var)
+- Kategori gizleme ve sıralama (var); yetişkin kategorileri baştan gizli (tanıma var)
 - Favoriler, son izlenenler, son kanala dönme
 - CH tuşlarıyla ve numarayla kanal değiştirme
 - Oynatırken açılan kanal listesi ve bilgi çubuğu
@@ -26,36 +29,49 @@ Durum: taslak, kullanıcı onayı bekliyor. Tasarım ya da plan değildir. Hedef
 **Oynatma**
 - TS ve HLS; biri açılmazsa ötekine kendiliğinden geçme
 - Kopunca ya da görüntü donunca yeniden bağlanma, artan aralıklarla
-- Buffer profili: Hızlı, Dengeli, Kararlı
-- Ses ve altyazı seçimi, dil tercihi
+- Ayarlanabilir buffer (Samsung'un alt sınırı 4 saniye)
+- Ses ve altyazı seçimi, dil tercihi; renkli tuşlardan da açılır
 - Görüntü oranı
+- TV'nin çalamadığı ses (DTS) ve H.264 4K kare hızı için uyarı
+- İnternet kesilince uyarı, gelince devam
 - Anlaşılır hata iletileri
+- Basit tanılama ekranı: model, codec, çözünürlük, hata kodu
 
 **Ayar olmayan, hep geçerli kurallar**
 - Yeni yayından önce eskisini tam kapatma (tek bağlantılı hesaplar)
 - Şifreyi kayıtlarda ve tanılamada gizleme
 - Uygulama arka plana geçince yayını bırakma, dönünce yeniden açma
 
+**Renkli tuşlar** (öneri, kullanıcı onayı bekliyor)
+
+| Tuş | Oynatırken | Listelerde |
+|---|---|---|
+| Kırmızı | Ses | Kategoriyi gizle |
+| Yeşil | Altyazı | Sırala |
+| Sarı | Favoriye ekle ya da çıkar | Favoriye ekle ya da çıkar |
+| Mavi | Görüntü oranı | Ara |
+
+- İlk basış seçenekleri açar, aynı tuşa yeniden basmak sonrakine geçer ve hemen uygular. Kullanıcının kumandasında renkler ekrandaki menüden, yön tuşlarıyla basılıyor; menüyü kapatıp listede gezmek gerekmesin.
+- Tuşların görevi ekranda renkleriyle yazar.
+- Hepsine renkli tuş olmadan, yön tuşları ve Ok ile de ulaşılır (`docs/samsung/8-tasarim/input-methods.md`).
+
 ## 2. Sonraki sürümler
 
 - Tam yayın akışı (kanal × saat çizelgesi)
 - Birden çok hesap, yedek sunucu adresi
 - Geçmiş yayını izleme (sağlayıcı arşiv veriyorsa)
-- Ebeveyn PIN'i, yetişkin kategorileri kilitleme
+- Ebeveyn PIN'i, yetişkin kategorileri PIN'le açma
 - Kanal başına biçim, ses ve görüntü oranı
 - Altyazı boyutu, rengi ve gecikmesi
 - Açılışta son kanal, favoriler ya da ana sayfa
-- Renkli tuşlara görev atama
-- Tanılama ekranı: model, codec, çözünürlük, hata kodu
-- 4K H.264 uyarısı ve FHD önerisi
-- HLS kalite sınırı, özel User-Agent, zap gecikmesi
-- Performans profili (zayıf modeller)
-- Ayar ve favorileri yedekleme
+- HLS kalite sınırı, özel User-Agent
+- Ayar, favori ve kalınan yeri yedekleme; yeni sürüm kurulunca veri siliniyorsa ilk sürüme alınır
 
 ## 3. Olmayacaklar
 
 - Torrent: ayrı bir torrent sunucusu ister; Stremio bunun için kalır
 - 1,25x ve 1,5x hız, donanım/yazılım çözücü seçimi, deinterlace, otomatik kare hızı, 8K ayarı
+- Performans profili ve zap gecikmesi ayarı: uygulama baştan hafif yazılır, doğru gecikmeyi biz belirleriz
 - Kanal ya da içerik sağlama
 
 ## 4. Başlamadan sınanacaklar
@@ -68,6 +84,8 @@ Cihaz sınırlarına ve oynatıcıya ait bilgiler kullanıcının paylaştığı
 - En düşük buffer süresi, 4K ve ses codec sınırları
 - Uygulamanın sağlayıcıya TV'den doğrudan bağlanabilmesi
 - Büyük arşivin TV belleğinde hızlı gezilebilmesi
+- Renk menüsünün uygulamada açılması, tuşların uygulamaya ulaşması ve menünün art arda basışta açık kalması
+- Film içindeki SRT altyazısının görünmesi (Samsung'un listesinde yok)
 
 ## 5. Kararlar
 
@@ -83,12 +101,14 @@ Kullanıcının verdikleri:
 - Numarayla kanal değiştirme olur. Kullanıcının kendi kumandasında sayı tuşu yok, onun için öncelikli değil.
 - Buffer kullanıcı tarafından ayarlanabilir.
 - Favoriler ve "izlemeye devam et" olur.
+- Canlı TV, film ve dizi ilk sürümde birlikte gelir.
+- Ses ve altyazı seçeneklerine renkli tuşlardan erişilir.
 - İzleyen profili olur. Ayrıntısı konuşulmadı; kullanıcı, sırası gelince hatırlatılmasını istedi.
 
 Bekleyenler:
 
 - İzleyen profilinin ayrıntıları (hatırlat)
 - Eşleştirme kaydının sunucuda en çok ne kadar duracağı
-- 1. ve 2. bölümdeki özelliklerin son hâli; kullanıcıyla birlikte gözden geçiriliyor
+- Renkli tuşların ataması (1. bölümdeki tablo)
 
 SDK, sertifika ve TV'ye ilk deneme: `docs/tizen-kurulum.md`
