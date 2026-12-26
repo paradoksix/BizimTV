@@ -12,7 +12,7 @@ This topic describes how to configure a subtitle track to be displayed for video
 ### Related Info
 
 - [AVPlay API](avplay-api.md)
-- [Download API](https://developer.samsung.com/SmartTV/develop/api-references/tizen-web-device-api-references/download-api.html)
+- [Download API](download-api.md)
 - [Using AVPlay](using-avplay.md)
 - [Downloading Data](https://developer.samsung.com/SmartTV/develop/guides/data-handling/downloading-data.html)
 
@@ -45,7 +45,7 @@ To configure the subtitle file path:
 
   To set the external subtitle file path:
 
-1. If the subtitle file is located remotely, download it to local storage on the TV using the [Download API](https://developer.samsung.com/SmartTV/develop/api-references/tizen-web-device-api-references/download-api.html).
+1. If the subtitle file is located remotely, download it to local storage on the TV using the [Download API](download-api.md).
 
    **Note**: Downloading the subtitle file to the "wgt-private-tmp" virtual root (the application's private volatile storage) is recommended.
 2. While the `AVPlay` instance is in the IDLE state, set the external subtitle file path using the `setExternalSubtitlePath()` method.

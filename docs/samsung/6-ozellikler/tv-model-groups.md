@@ -10,7 +10,7 @@ The following table maps the Samsung Smart TV product year and lineup with the m
 **Note**:
 
 - The AV_BD model groups include Samsung Blu-ray Disc player products.
-- You can retrieve the specific TV model name using the `getModel()` method of the [ProductInfo API](https://developer.samsung.com/SmartTV/develop/api-references/samsung-product-api-references/productinfo-api.html).
+- You can retrieve the specific TV model name using the `getModel()` method of the [ProductInfo API](../5-uygulama-gelistirme/productinfo-api.md).
 
 | Year | TV Seller Office<br>Model Group | Lineup (TV Model Name) | Platform | Recommended<br>SDK |
 | --- | --- | --- | --- | --- |
