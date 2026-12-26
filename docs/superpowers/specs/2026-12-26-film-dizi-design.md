@@ -42,7 +42,8 @@ Sorun: Stremio filmi IMDb numarasıyla sorar (`tt0816692`), sağlayıcı ise yal
 ## Kurallar
 
 **Eşleştirme**
-- **Yanlış film göstermek, seçenek göstermemekten kötüdür.** Yalnızca ilk sonuca bakılır ve yılı aynı olmalıdır. Bir yıl fark, ancak sağlayıcının TMDB numarası aynı filmi gösteriyorsa kabul edilir (ölçüm planda).
+- **Yanlış film göstermek, seçenek göstermemekten kötüdür.** Yılı tutan ilk sonuç ile adı ve yılı birebir tutan sonuç güçlü adaydır; tek güçlü aday alınır, birden çoksa sağlayıcının TMDB numarası seçer. Yalnız yılı ya da bir yıl farkla adı tutan sonuç, ancak numara doğrularsa kabul edilir.
+- Kurallar değişince (`RULE`, `src/worker/matcher.ts`) bütün adlar arka planda bir kez yeniden sorulur; eski eşleşme, yenisi bulunana dek kalır.
 - Addan yıl, dil, kalite ve "Dublaj/Altyazılı" ekleri ayıklanıp aranır. Yıl adda yoksa sağlayıcının o içerik için verdiği bilgiye bakılır (tarih ya da TMDB numarası). Yine belirsizse içerik eşleşmemiş sayılır ve 3'teki gibi açılır. Yılı yazılmamış adaşların her biri ayrı sorulur. Sağlayıcı bilgi vermezse ad eşleşmemiş sayılmaz, 6 saat sonra yeniden sorulur.
 - Ücretsiz Cloudflare planı bir çalışmada en çok 50 dış isteğe izin veriyor. Bu yüzden iş 45'erlik parçalarla, ara vererek yürür. Yalnızca yeni adlar sorulur, eşleşmeyenler 30 günde bir yeniden denenir. Liste yenilenince eski eşleşmeler korunur.
 
