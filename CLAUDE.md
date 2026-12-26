@@ -18,4 +18,5 @@ Stremio için IPTV eklentisi. Xtream ya da M3U kaynağındaki canlı kanalları 
 
 - `npm run check`: tür denetimi, bütün testler ve sızıntı taraması. İş bitti demeden önce çalıştır.
 - `npm run e2e`: kurulum sayfası gerçek tarayıcıda. `public/`, `src/worker/` ya da `mock/` değişince çalıştır.
+- `npm run kopma`: kesilen canlı yayın gerçek oynatıcıyla (`mpv`, `ffmpeg` gerekir). `src/core/playback.ts` ya da yayın kapısı değişince çalıştır.
 - `npx vitest run --project core`: yalnızca çekirdek testleri.

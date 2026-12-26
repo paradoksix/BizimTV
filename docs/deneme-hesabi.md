@@ -38,6 +38,8 @@ Kurulum sayfasına uydurma sağlayıcının adresi, `kullanici` ve `parola` giri
 
 M3U bağlantısı için ayrı süre gerekmez: sağlayıcının `get.php` bağlantısı zaten Xtream olarak açılır, M3U yanıtını da kayıt aracı alır.
 
+Hesap tek yayın veriyorsa deneme boyunca başka uygulamada açmayın. Kesilen ya da açılmayan kanalda kurulum sayfasının **Son açılışlar** bölümüne bakın: hangi cihazın ne zaman bağlandığını gösterir.
+
 Her sorun için not alın: kanalın türü (HD, 4K, radyo…), HLS mi TS mi, ekrandaki hata yazısı.
 
 ## 4. Karar: bulut mu, karma mı?

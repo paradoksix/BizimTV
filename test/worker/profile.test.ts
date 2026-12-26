@@ -1,7 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterEach, expect, test, vi } from "vitest";
 import { importKey, seal, unseal } from "../../src/worker/vault.ts";
-import { account, advance, breakAccount, endAccount, fresh, HOUR, panelCount, panelFail, refs, row, saved, selection } from "./helpers.ts";
+import { account, advance, breakAccount, endAccount, fresh, HOUR, ORIGIN, panelCount, panelFail, refs, row, saved, selection } from "./helpers.ts";
 
 afterEach(() => panelFail(false));
 
@@ -60,8 +60,8 @@ test("program alınamazsa kanal sayfası yine açılır", async () => {
 
 test("yanlış anahtar, kurulmamış profil, bilinmeyen kanal ve yol 404", async () => {
   const { stub, get } = await saved();
-  expect((await stub.addon("x".repeat(43), "/manifest.json")).status).toBe(404);
-  expect((await fresh().addon("", "/manifest.json")).status).toBe(404);
+  expect((await stub.addon("x".repeat(43), "/manifest.json", ORIGIN)).status).toBe(404);
+  expect((await fresh().addon("", "/manifest.json", ORIGIN)).status).toBe(404);
   expect((await get("/meta/tv/bizimtv%3Ax999.json")).status).toBe(404);
   expect((await get("/baska.json")).status).toBe(404);
 });
@@ -200,7 +200,7 @@ test("sınama kategorileri ve varsayılan seçimi verir, hiçbir şey kaydetmez"
   expect(result.defaults.home).toEqual([]);
   expect(result.defaults.discover).toHaveLength(4);
   expect(result.account.status).toBe("active");
-  expect(await stub.status()).toEqual({ categories: [], revision: 0 });
+  expect(await stub.status()).toEqual({ categories: [], revision: 0, openings: [] });
 });
 
 test("sağlayıcı değişirken aynı adlı kategorilerin seçimi önerilir", async () => {
@@ -222,7 +222,7 @@ test("kaydedilirken silinen profil geri gelmez", async () => {
   const saving = stub.save({ source: account("buyuk"), selection: { home: refs("Büyük Kategori 1"), discover: [] } });
   await stub.wipe();
   expect(await saving).toEqual({ error: "changed" });
-  expect(await stub.status()).toEqual({ categories: [], revision: 0 });
+  expect(await stub.status()).toEqual({ categories: [], revision: 0, openings: [] });
 });
 
 test("sınama kayıtlı kaynağı bozmaz", async () => {
@@ -244,7 +244,7 @@ test("adres değişince eskisi ölür", async () => {
   const { token } = await stub.rotate();
   expect(token).toMatch(/^[\w-]{43}$/);
   expect((await get("/manifest.json")).status).toBe(404);
-  expect((await stub.addon(token, "/manifest.json")).status).toBe(200);
+  expect((await stub.addon(token, "/manifest.json", ORIGIN)).status).toBe(200);
 });
 
 test("diskte ve durumda açık bilgi yok", async () => {
@@ -270,6 +270,6 @@ test("diskte ve durumda açık bilgi yok", async () => {
 test("her şeyi sil", async () => {
   const { stub, get } = await saved();
   await stub.wipe();
-  expect(await stub.status()).toEqual({ categories: [], revision: 0 });
+  expect(await stub.status()).toEqual({ categories: [], revision: 0, openings: [] });
   expect((await get("/manifest.json")).status).toBe(404);
 });

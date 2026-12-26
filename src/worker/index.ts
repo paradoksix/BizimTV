@@ -1,4 +1,5 @@
 import { ERROR_TEXT } from "../core/errors.ts";
+import { clientOf, type GateFormat } from "../core/playback.ts";
 import { checkSelection, MANIFEST_BUDGET, manifestBytes, MAX_HOME } from "../core/stremio.ts";
 import { categoryId } from "../core/text.ts";
 import type { CategoryRef, Selection } from "../core/types.ts";
@@ -42,11 +43,37 @@ async function addon(request: Request, url: URL, env: Env): Promise<Response> {
   const [, token, path] = /^\/([\w-]{43})(\/.+)$/.exec(url.pathname) ?? [];
   if (!token || !path || !/^(GET|HEAD)$/.test(request.method)) return json({ error: "not found" }, 404, CORS);
   if (path === "/configure") return Response.redirect(new URL("/", url).href, 302);
-  const reply = await profileOf(env).addon(token, path);
+  const [, id, format] = /^\/yayin\/([xm][a-z0-9]+)\.(m3u8|ts|akis)$/.exec(path) ?? [];
+  if (id && format) return playback(request, url, env, token, id, format as GateFormat);
+  const reply = await profileOf(env).addon(token, path, url.origin);
   return new Response(reply.body, {
     status: reply.status,
     headers: { ...CORS, "content-type": "application/json; charset=utf-8", "cache-control": reply.cache },
   });
+}
+
+/** Yayın kapısı: video buradan geçmez, yalnızca kimin nereye gideceği söylenir. */
+async function playback(request: Request, url: URL, env: Env, token: string, id: string, format: GateFormat): Promise<Response> {
+  const agent = request.headers.get("user-agent");
+  const opening = await profileOf(env).open(token, {
+    id,
+    format,
+    client: clientOf(request.method, agent, request.headers.get("range")),
+    segment: url.searchParams.has("n"),
+    agent: agent ?? "",
+    path: url.pathname,
+  });
+  const headers = { ...CORS, "cache-control": "no-store" };
+  switch (opening.kind) {
+    case "redirect":
+      return new Response(null, { status: 302, headers: { ...headers, location: opening.url } });
+    case "playlist":
+      return new Response(opening.body, { headers: { ...headers, "content-type": "application/vnd.apple.mpegurl" } });
+    case "refused":
+      return new Response(null, { status: 403, headers });
+    case "missing":
+      return json({ error: "not found" }, 404, CORS);
+  }
 }
 
 async function readFields(request: Request): Promise<Fields | Response> {

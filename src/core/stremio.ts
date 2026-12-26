@@ -1,4 +1,5 @@
 import { ERROR_TEXT, type ErrorCode } from "./errors.ts";
+import { type GateFormat, gateFormat } from "./playback.ts";
 import { fold } from "./text.ts";
 import type { Category, Channel, Format, Programme, Selection, Source } from "./types.ts";
 import { liveUrl } from "./xtream.ts";
@@ -186,23 +187,29 @@ export function metaBody(channel: Channel, category: string, epg: Programme[], n
   return { meta: { ...preview(channel, category), description } };
 }
 
-export function streamBody(channel: Channel, source: Source, formats: Format[]): { streams: Stream[] } {
-  const stream = (description: string, url: string): Stream => ({
+/** Adresler yayın kapısını gösterir; sağlayıcının adresi yalnızca oynatma anında verilir. */
+export function streamBody(channel: Channel, source: Source, formats: Format[], gate: string): { streams: Stream[] } {
+  const stream = (description: string, format: GateFormat): Stream => ({
     name: "BizimTV",
     description,
-    url,
+    url: `${gate}/yayin/${channel.id}.${format}`,
     behaviorHints: { notWebReady: true },
   });
-  if (channel.url) return { streams: [stream("Yayın", channel.url)] };
+  if (channel.url) return { streams: [stream("Yayın", gateFormat(channel.url))] };
   if (source.kind !== "xtream") return { streams: [] };
   const hls = formats.length === 0 || formats.includes("m3u8");
   const ts = formats.length === 0 || formats.includes("ts");
   return {
     streams: [
-      ...(hls ? [stream("HLS", liveUrl(source, channel.id, "m3u8"))] : []),
-      ...(ts ? [stream(hls ? "TS (HLS açılmazsa)" : "TS", liveUrl(source, channel.id, "ts"))] : []),
+      ...(hls ? [stream("HLS", "m3u8")] : []),
+      ...(ts ? [stream(hls ? "TS (HLS açılmazsa)" : "TS", "ts")] : []),
     ],
   };
+}
+
+export function streamTarget(channel: Channel, source: Source, format: GateFormat): string | undefined {
+  if (channel.url) return channel.url;
+  return source.kind === "xtream" && format !== "akis" ? liveUrl(source, channel.id, format) : undefined;
 }
 
 export function infoCard(code: InfoCode): Meta {

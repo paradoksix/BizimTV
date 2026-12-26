@@ -37,6 +37,7 @@
       <div id="kaynak-ozeti" hidden>
         <p id="kaynak-adi"></p>
         <p id="kaynak-hesabi"></p>
+        <p class="kucuk" id="tek-baglanti" hidden>Bu hesap aynı anda tek yayın verir. Başka bir cihaz ya da IPTV uygulaması aynı hesabı kullanırsa buradaki yayın kesilir.</p>
         <button type="button" id="kaynak-degistir">Kaynağı değiştir</button>
       </div>
       <form id="kaynak-formu" hidden>
@@ -94,6 +95,13 @@
       </div>
       <p class="kucuk">Bu adresi bilen herkes kanallarınızı izleyebilir. Paylaşmayın.</p>
       <p class="durum" id="adres-durumu" role="status"></p>
+    </section>
+
+    <section id="acilislar" hidden>
+      <h2>Son açılışlar</h2>
+      <p>Bir kanal açılmazsa ya da kesilirse nedenini burada arayın. Stremio’nun yan istekleri altyazı içindir; yayını kesmesin diye geri çevrilir.</p>
+      <ul id="acilis-listesi"></ul>
+      <button type="button" id="acilis-guncelle">Güncelle</button>
     </section>
 
     <section id="bakim" hidden>

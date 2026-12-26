@@ -1,10 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
 import { type ErrorCode, SourceError } from "../core/errors.ts";
+import { type Client, gateFormat, type GateFormat, REOPEN_LIMIT, REOPEN_WINDOW_MS, resumingPlaylist } from "../core/playback.ts";
 import { loadSnapshot } from "../core/snapshot.ts";
 import { hasNumericHost, parseSource } from "../core/source.ts";
 import {
   buildManifest, catalogBody, checkSelection, defaultSelection, ID_PREFIX, infoCard, infoCodeOf, metaBody,
-  parseRoute, searchChannels, type SelectionProblem, streamBody,
+  parseRoute, searchChannels, type SelectionProblem, streamBody, streamTarget,
 } from "../core/stremio.ts";
 import { categoryId } from "../core/text.ts";
 import type { Account, Category, CategoryRef, Channel, Fetch, Programme, Selection, Snapshot, Source } from "../core/types.ts";
@@ -34,7 +35,30 @@ export interface Status {
   selection?: Selection;
   revision: number;
   token?: string;
+  openings: OpeningLog[];
 }
+
+/** Kurulum sayfasında gösterilen açılış kaydı. Adres içermez. */
+export interface OpeningLog {
+  at: number;
+  channel: string;
+  agent: string;
+  client: Client;
+  /** "geri": yan istek geri çevrildi. "durdu": çok sık kesildi, yeniden açma bırakıldı. */
+  result: "acildi" | "yeniden" | "geri" | "durdu";
+}
+
+export interface OpenRequest {
+  id: string;
+  format: GateFormat;
+  client: Client;
+  /** Kendini yenileyen listenin parçası mı istendi? */
+  segment: boolean;
+  agent: string;
+  path: string;
+}
+
+export type Opening = { kind: "redirect"; url: string } | { kind: "playlist"; body: string } | { kind: "refused" } | { kind: "missing" };
 
 export interface Reply {
   status: 200 | 404;
@@ -69,6 +93,9 @@ const CHANNELS_PER_PART = 2_000;
 
 /** Hesapla ilgisi belirsiz bir sorun ancak bu kadar sürerse satırda gösterilir. */
 const LONG_FAILURE_MS = 24 * 3_600_000;
+
+const MAX_OPENINGS = 30;
+const MAX_AGENT = 80;
 
 const FRESH = "max-age=300";
 const SHORT = "max-age=60";
@@ -126,6 +153,9 @@ export class Profile extends DurableObject<Env> {
   /** Kaynak her değiştiğinde artar; eski kaynağın süren yenilemesi böylece yazılmaz. */
   #epoch = 0;
   readonly #epg = new Map<string, { until: number; list: Programme[] }>();
+  /** En yenisi başta. */
+  #openings: Promise<OpeningLog[]> | undefined;
+  #openingsWrite: Promise<void> = Promise.resolve();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -197,6 +227,7 @@ export class Profile extends DurableObject<Env> {
       selection,
       revision: this.#get("revision") ?? 0,
       token: this.#get("token"),
+      openings: await this.#openingLog(),
     };
   }
 
@@ -218,6 +249,7 @@ export class Profile extends DurableObject<Env> {
   async wipe(): Promise<void> {
     this.#epoch++;
     this.#epg.clear();
+    this.#openings = undefined;
     this.ctx.storage.transactionSync(() => {
       this.ctx.storage.sql.exec("DELETE FROM chunk; DELETE FROM kv");
       // Parola kilidi kalır; silme, deneme hakkını tazelememelidir.
@@ -239,9 +271,37 @@ export class Profile extends DurableObject<Env> {
     return { allowed: false, retryAfterSec: 0 };
   }
 
-  async addon(token: string, rawPath: string): Promise<Reply> {
-    const expected = this.#get("token");
-    if (!expected || !(await sameText(token, expected))) return NOT_FOUND;
+  /** Yayın kapısı: isteği kimin yaptığına göre sağlayıcıya yönlendirir, liste verir ya da geri çevirir. */
+  async open(token: string, { id, format, client, segment, agent, path }: OpenRequest): Promise<Opening> {
+    if (!(await this.#knows(token))) return { kind: "missing" };
+    const source = await this.#secret<Source>("source");
+    const found = await this.#findChannel(ID_PREFIX + id);
+    const url = source && found && streamTarget(found.channel, source, format);
+    if (!url) return { kind: "missing" };
+
+    const log = await this.#openingLog();
+    // Buradan sonra beklenmez: aynı anda gelen istekler birbirinin kaydını silmesin.
+    const now = this.now();
+    const { name } = found.channel;
+    const recent = log.filter((o) => o.channel === name && o.client === client && now - o.at < REOPEN_WINDOW_MS);
+    const note = (result: OpeningLog["result"]) => this.#note(log, { at: now, channel: name, agent: agent.slice(0, MAX_AGENT), client, result });
+
+    if (client === "probe") {
+      if (recent.length === 0) note("geri");
+      return { kind: "refused" };
+    }
+    const endless = (found.channel.url ? gateFormat(found.channel.url) : format) === "ts";
+    if (client === "mpv" && endless && !segment) {
+      const closed = recent.filter((o) => o.result !== "durdu").length >= REOPEN_LIMIT;
+      if (closed && !recent.some((o) => o.result === "durdu")) note("durdu");
+      return { kind: "playlist", body: resumingPlaylist(path, now, closed) };
+    }
+    note(recent.length > 0 ? "yeniden" : "acildi");
+    return { kind: "redirect", url };
+  }
+
+  async addon(token: string, rawPath: string, origin: string): Promise<Reply> {
+    if (!(await this.#knows(token))) return NOT_FOUND;
     const route = parseRoute(rawPath);
     const index = await this.#secret<Index>("index");
     const selection = await this.#secret<Selection>("selection");
@@ -256,8 +316,32 @@ export class Profile extends DurableObject<Env> {
       case "meta":
         return this.#meta(route.id);
       case "stream":
-        return this.#stream(route.id, index);
+        return this.#stream(route.id, index, `${origin}/${token}`);
     }
+  }
+
+  async #knows(token: string): Promise<boolean> {
+    const expected = this.#get("token");
+    return expected !== undefined && (await sameText(token, expected));
+  }
+
+  #openingLog(): Promise<OpeningLog[]> {
+    return (this.#openings ??= this.#secret<OpeningLog[]>("openings").then((log) => log ?? []));
+  }
+
+  /** İzleme geçmişi sayılır, bu yüzden şifreli yazılır. Yayını bekletmez. */
+  #note(log: OpeningLog[], opening: OpeningLog): void {
+    log.unshift(opening);
+    log.length = Math.min(log.length, MAX_OPENINGS);
+    const epoch = this.#epoch;
+    this.#openingsWrite = this.#openingsWrite
+      .then(async () => {
+        const sealed = await seal(await this.#vaultKey(), log);
+        // Bu arada "Her şeyi sil" dendiyse geçmiş geri gelmesin.
+        if (epoch === this.#epoch) this.#putSecret("openings", sealed);
+      })
+      .catch(() => undefined);
+    this.ctx.waitUntil(this.#openingsWrite);
   }
 
   async #catalog(id: string, extra: Record<string, string>, index: Index, selection: Selection): Promise<Reply> {
@@ -287,11 +371,11 @@ export class Profile extends DurableObject<Env> {
     return ok(metaBody(found.channel, found.category, await this.#programmes(found.channel), this.now()), SHORT);
   }
 
-  async #stream(id: string, index: Index): Promise<Reply> {
+  async #stream(id: string, index: Index, gate: string): Promise<Reply> {
     if (infoCodeOf(id)) return ok({ streams: [] }, NEVER);
     const source = await this.#secret<Source>("source");
     const found = await this.#findChannel(id);
-    return source && found ? ok(streamBody(found.channel, source, index.account.formats), NEVER) : NOT_FOUND;
+    return source && found ? ok(streamBody(found.channel, source, index.account.formats, gate), NEVER) : NOT_FOUND;
   }
 
   async #programmes(channel: Channel): Promise<Programme[]> {
