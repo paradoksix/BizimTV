@@ -239,15 +239,21 @@ async function run() {
   assert.equal(await page.getByRole("radio", { name: "TS" }).isChecked(), true);
   assert.equal(await page.getByLabel("Program saatleri").inputValue(), "90");
   await shot("7-oynatma");
-  // Sağlayıcı tek biçim veriyorsa seçim kapalıdır
+  // Sağlayıcı tek biçim veriyorsa seçim kapalıdır ve o biçim seçili görünür; kayıtlı tercih değişmez
   await page.route("**/api/durum", async (route) => {
     const reply = await route.fetch();
     const body = await reply.json();
-    await route.fulfill({ response: reply, json: { ...body, account: { ...body.account, formats: ["ts"] } } });
+    await route.fulfill({ response: reply, json: { ...body, account: { ...body.account, formats: ["m3u8"] } } });
   });
   await page.reload();
-  await visible("Sağlayıcınız yalnızca TS veriyor");
+  await visible("Sağlayıcınız yalnızca HLS veriyor");
   assert.equal(await page.getByRole("radio", { name: "HLS" }).isDisabled(), true);
+  assert.equal(await page.getByRole("radio", { name: "HLS" }).isChecked(), true);
+  await page.locator("#oynatma").scrollIntoViewIfNeeded();
+  await shot("9-tek-bicim");
+  await page.getByRole("button", { name: "Oynatmayı kaydet" }).click();
+  await visible("Oynatma ayarları kaydedildi");
+  assert.equal(await firstStream(), "TS");
   await page.unroute("**/api/durum");
   await page.reload();
   await box("Spor", "Ana sayfada").waitFor();

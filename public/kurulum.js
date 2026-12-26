@@ -302,14 +302,18 @@
   }
   for (let minutes = 12 * 60; minutes >= -12 * 60; minutes -= 30) $("kaydirma").add(new Option(shiftName(minutes), String(minutes)));
 
+  // Kayıtlı biçim tercihi. Sağlayıcı tek biçim verirken ekranda o görünür, tercih olduğu gibi kalır.
+  let preferred;
+
   function openPlayback({ order, guideShiftMin }, formats) {
     // Sağlayıcı biçim bildirmediyse ikisi de sunulur.
     const only = formats.length === 1 ? FORMAT_NAMES[formats[0]] : undefined;
+    preferred = order;
     $("bicimler").disabled = Boolean(only);
     $("bicim-notu").textContent = only
       ? `Sağlayıcınız yalnızca ${only} veriyor.`
       : "Kanallar sık takılıyorsa ötekini deneyin. İkisi de kanal sayfasında görünmeye devam eder.";
-    document.querySelector(`input[name=bicim][value=${order}]`).checked = true;
+    document.querySelector(`input[name=bicim][value=${only?.toLowerCase() ?? order}]`).checked = true;
     $("kaydirma").value = String(guideShiftMin);
     say("oynatma-durumu", "");
   }
@@ -547,9 +551,10 @@
   $("oynatma-formu").addEventListener("submit", async (event) => {
     event.preventDefault();
     say("oynatma-durumu", "");
-    const order = document.querySelector("input[name=bicim]:checked").value;
+    const order = $("bicimler").disabled ? preferred : document.querySelector("input[name=bicim]:checked").value;
     const result = await busy(event.submitter, "Kaydediliyor…", () => call("ayarlar", { order, guideShiftMin: Number($("kaydirma").value) }));
     if (result.status === 401) return;
+    if (result.ok) preferred = order;
     say("oynatma-durumu", result.ok ? "Oynatma ayarları kaydedildi." : result.text, result.ok ? "iyi" : "hata");
   });
 

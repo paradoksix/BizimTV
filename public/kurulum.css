@@ -141,7 +141,8 @@ input[type=checkbox]:checked::before { scale: 1; }
 .dilimli label:hover { background: var(--cizgi); }
 .dilimli label:has(:checked) { background: light-dark(#0e6b63, #c9ebe5); color: light-dark(#ffffff, #0d3532); }
 .dilimli label:has(:focus-visible) { outline: 3px solid var(--odak); outline-offset: 2px; }
-.dilimli:disabled label { cursor: default; opacity: .55; }
+.dilimli:disabled :is(label, input) { cursor: default; }
+.dilimli:disabled label:not(:has(:checked)) { background: var(--alan); opacity: .55; }
 .duvar .dilimli label { background: var(--duvar-koyu); color: #fff; }
 .duvar .dilimli label:hover { background: #07403b; }
 .duvar .dilimli label:has(:checked) { background: #fff; color: #0d3532; }
