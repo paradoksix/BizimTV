@@ -1,6 +1,6 @@
 # Tizen SDK kurulumu ve TV'ye ilk deneme
 
-Durum: bulut ve Windows kurulumu bitti, ikisinde de deneme paketi üretildi. Yazar sertifikası alındı, TV'ye bağlanıldı. Dağıtıcı sertifikası ve uygulamanın TV'ye kurulması yapılmadı.
+Durum: kurulum bitti. Samsung sertifikalarıyla imzalanan boş ViTV uygulaması 2026-12-26'da TV'ye kuruldu ve açıldı.
 
 Bu depo herkese açık. Sertifika, sertifika parolası, DUID, seri numarası ve IP adresi buraya yazılmaz.
 
@@ -49,11 +49,8 @@ Bilgisayar TV ile aynı ağda olmalı. C: sürücüsünde 15 GB boş yer ve Node
 
 ## İlk deneme: uygulama TV'de kalıyor mu?
 
-Samsung'un belgesi, Tizen Studio ile kurulan uygulamanın TV kapanınca ya da bağlantı kesilince silindiğini yazar (`docs/samsung/7-sik-sorulanlar/application-testing.md`, soru 7). Bu TV'de henüz sınanmadı. Uygulama geliştirmeye başlamadan boş uygulamayla bakılacaklar:
+Samsung'un belgesi, Tizen Studio ile kurulan uygulamanın TV kapanınca ya da bağlantı kesilince silindiğini yazar (`docs/samsung/7-sik-sorulanlar/application-testing.md`, soru 7). Bu TV'de öyle olmadı: kullanıcı, TV kumandadan kapatılıp açıldıktan ve fişten çekilip takıldıktan sonra uygulamanın durduğunu bildirdi (2026-12-26).
 
-1. Bilgisayarın bağlantısını kes: uygulama duruyor mu, açılıyor mu?
-2. TV'yi kumandadan kapatıp aç.
-3. TV'yi fişten çek, bir dakika bekle, tak.
-4. Ertesi gün yeniden bak.
+Sınanmayanlar: ertesi gün durup durmadığı, geliştirici modu kapatılınca ne olduğu, sertifika süresi dolunca ne olduğu, üzerine yeni sürüm kurulunca kayıtlı verinin kalıp kalmadığı.
 
-Silinirse kendi TV'sinde kalıcı kullanım için başka yol gerekir; karar kullanıcıyla verilir.
+Kurulumda `RDS` ile başlayan "You cannot push files to this path" uyarısı çıkar; hızlı güncelleme özelliğine aittir, kurulumu engellemez.
