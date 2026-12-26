@@ -1,0 +1,125 @@
+import { expect, test } from "vitest";
+import { type ErrorCode, SourceError } from "../../src/core/errors.ts";
+import { getText, MAX_BYTES } from "../../src/core/http.ts";
+import type { Fetch } from "../../src/core/types.ts";
+import { fetchAccount, fetchLive, fetchShortEpg, liveUrl } from "../../src/core/xtream.ts";
+import { viaPanel, xtream } from "./helpers.ts";
+
+const reply = (body: unknown, status = 200): Fetch => async () => Response.json(body, { status });
+
+test("hesap bilgisi okunur", async () => {
+  const account = await fetchAccount(xtream(), viaPanel, Date.now());
+  expect(account).toMatchObject({ status: "active", maxConnections: 1, formats: ["m3u8", "ts"] });
+  expect(account.expiresAt).toBeGreaterThan(Date.now());
+});
+
+test("süresiz hesapta bitiş tarihi boştur", async () => {
+  const f = reply({ user_info: { auth: 1, status: "Active", exp_date: null, allowed_output_formats: ["ts", "rtmp"] } });
+  expect(await fetchAccount(xtream(), f, Date.now())).toEqual({ status: "active", formats: ["ts"] });
+});
+
+test.each<[string, ErrorCode]>([
+  ["suresi-dolmus", "expired"],
+  ["kapali", "disabled"],
+  ["bozuk", "bad_response"],
+  ["reddet", "refused"],
+])("%s hesabı: %s", async (username, code) => {
+  await expect(fetchAccount(xtream(username), viaPanel, Date.now())).rejects.toEqual(new SourceError(code));
+});
+
+test("yanlış şifre", async () => {
+  await expect(fetchAccount(xtream("kullanici", "x"), viaPanel, 0)).rejects.toEqual(new SourceError("auth"));
+});
+
+test("durumu etkin görünse de tarihi geçmiş hesap süresi dolmuş sayılır", async () => {
+  const f = reply({ user_info: { auth: 1, status: "Active", exp_date: "1700000000" } });
+  await expect(fetchAccount(xtream(), f, Date.now())).rejects.toEqual(new SourceError("expired"));
+});
+
+test.each<[number, ErrorCode]>([
+  [401, "auth"],
+  [403, "refused"],
+  [404, "bad_response"],
+  [500, "unreachable"],
+  [521, "unreachable"],
+])("HTTP %i: %s", async (status, code) => {
+  await expect(getText("http://panel.example/", reply("", status))).rejects.toEqual(new SourceError(code));
+});
+
+test("yanıt vermeyen sağlayıcı beklenmez", async () => {
+  const url = "http://panel.example:8080/player_api.php?username=yavas&password=parola";
+  await expect(getText(url, viaPanel, 50)).rejects.toEqual(new SourceError("unreachable"));
+});
+
+test("gövdesi yarıda duran sağlayıcı beklenmez", async () => {
+  const stuck: Fetch = async () => new Response(new ReadableStream({ start: (c) => c.enqueue(new Uint8Array(8)) }));
+  await expect(getText("http://panel.example/", stuck, 50)).rejects.toEqual(new SourceError("unreachable"));
+});
+
+test("ağ hatası", async () => {
+  const f: Fetch = async () => { throw new TypeError("http://panel.example/parola okunamadı"); };
+  await expect(getText("http://panel.example/", f)).rejects.toEqual(new SourceError("unreachable"));
+});
+
+test("24 MB'tan büyük yanıt", async () => {
+  const f: Fetch = async () => new Response("a".repeat(MAX_BYTES + 1));
+  await expect(getText("http://panel.example/l", f)).rejects.toEqual(new SourceError("too_large"));
+});
+
+test("aynı adlı kategoriler birleşir, sıra korunur", async () => {
+  const categories = await fetchLive(xtream(), viaPanel);
+  expect(categories.map((c) => c.name)).toEqual(["Ulusal Kanallar", "Spor", "Haber", "Çocuk & Aile", "Yetişkin"]);
+  expect(categories[0]!.channels[0]).toMatchObject({ id: "x1", name: "TRT 1" });
+  expect(categories[1]!.channels.length).toBeGreaterThan(1);
+  expect(categories[4]!.adult).toBe(true);
+});
+
+test("dizi yerine nesne ve sayı yerine metin gelirse de okunur", async () => {
+  const f: Fetch = async (url) =>
+    Response.json(
+      url.includes("get_live_categories")
+        ? [{ category_id: 7, category_name: "Spor" }]
+        : { "0": { stream_id: "9", name: "S", category_id: "7", stream_icon: null } },
+    );
+  expect((await fetchLive(xtream(), f))[0]!.channels).toEqual([{ id: "x9", name: "S" }]);
+});
+
+test("is_adult işaretli kanal kategoriyi yetişkin yapar, kategorisi bilinmeyen kanal Diğer'e gider", async () => {
+  const f: Fetch = async (url) =>
+    Response.json(
+      url.includes("get_live_categories")
+        ? [{ category_id: "1", category_name: "Gece" }]
+        : [
+            { stream_id: 1, name: "A", category_id: "1", is_adult: "1" },
+            { stream_id: 2, name: "B", category_id: "99" },
+            { stream_id: null, name: "C", category_id: "1" },
+          ],
+    );
+  const categories = await fetchLive(xtream(), f);
+  expect(categories.map((c) => [c.name, c.adult, c.channels.length])).toEqual([["Gece", true, 1], ["Diğer", false, 1]]);
+});
+
+test("liste yerine hata nesnesi gelirse anlaşılmayan yanıt", async () => {
+  await expect(fetchLive(xtream(), reply({ user_info: { auth: 0 } }))).rejects.toEqual(new SourceError("bad_response"));
+});
+
+test("program adları çözülür", async () => {
+  const [now, next] = await fetchShortEpg(xtream(), "x1", viaPanel);
+  expect(now!.title).toBe("Ana Haber");
+  expect(now!.start).toBeLessThanOrEqual(Date.now());
+  expect(now!.end).toBeGreaterThan(Date.now());
+  expect(next!.title).toBe("Yerli Dizi: Çığ");
+});
+
+test("programı olmayan kanalda boş liste", async () => {
+  expect(await fetchShortEpg(xtream(), "x1", reply([]))).toEqual([]);
+});
+
+test("yayın adresi kaçışlanır", () => {
+  expect(liveUrl(xtream("a/b", "p&?"), "x1", "ts")).toBe("http://panel.example:8080/live/a%2Fb/p%26%3F/1.ts");
+});
+
+test("hata iletisi adres ya da şifre içermez", async () => {
+  const error = await fetchAccount(xtream("reddet"), viaPanel, 0).catch((e: Error) => e);
+  expect(String((error as Error).stack)).not.toMatch(/parola|panel\.example/);
+});
