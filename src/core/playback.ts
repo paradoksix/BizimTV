@@ -11,10 +11,10 @@ export type GateFormat = Format | "akis";
 export type Client = "probe" | "mpv" | "player";
 
 /**
- * acildi, yeniden: yayın açıldı. geri: yan istek geri çevrildi.
+ * acildi, yeniden: yayın açıldı. geri: yan istek geri çevrildi, izin: sağlayıcıya geçti.
  * durdu: çok sık kesildi. devretti: hakkı sonradan açan cihaz aldı.
  */
-export type OpenResult = "acildi" | "yeniden" | "geri" | "durdu" | "devretti";
+export type OpenResult = "acildi" | "yeniden" | "geri" | "izin" | "durdu" | "devretti";
 
 export interface Opened {
   at: number;

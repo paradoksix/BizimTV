@@ -278,7 +278,7 @@
     say("adres-durumu", "");
   }
 
-  const RESULTS = { acildi: "Açıldı", yeniden: "Yeniden bağlandı", geri: "Geri çevrildi", durdu: "Çok sık kesildi, bırakıldı", devretti: "Başka cihaz açtı, bırakıldı" };
+  const RESULTS = { acildi: "Açıldı", yeniden: "Yeniden bağlandı", geri: "Geri çevrildi", izin: "İzin verildi", durdu: "Çok sık kesildi, bırakıldı", devretti: "Başka cihaz açtı, bırakıldı" };
 
   function deviceOf({ client, agent }) {
     if (client === "probe") return "Stremio yan isteği";
@@ -398,7 +398,7 @@
   // Kayıtlı biçim tercihi. Sağlayıcı tek biçim verirken ekranda o görünür, tercih olduğu gibi kalır.
   let preferred;
 
-  function openPlayback({ order, guideShiftMin }, formats) {
+  function openPlayback({ order, guideShiftMin, fileSubtitles }, formats) {
     // Sağlayıcı biçim bildirmediyse ikisi de sunulur.
     const only = formats.length === 1 ? FORMAT_NAMES[formats[0]] : undefined;
     preferred = order;
@@ -408,6 +408,7 @@
       : "Kanallar sık takılıyorsa ötekini deneyin. İkisi de kanal sayfasında görünmeye devam eder.";
     document.querySelector(`input[name=bicim][value=${only?.toLowerCase() ?? order}]`).checked = true;
     $("kaydirma").value = String(guideShiftMin);
+    $("dosya-altyazisi").checked = fileSubtitles === true;
     say("oynatma-durumu", "");
   }
 
@@ -662,7 +663,9 @@
     event.preventDefault();
     say("oynatma-durumu", "");
     const order = $("bicimler").disabled ? preferred : document.querySelector("input[name=bicim]:checked").value;
-    const result = await busy(event.submitter, "Kaydediliyor…", () => call("ayarlar", { order, guideShiftMin: Number($("kaydirma").value) }));
+    const result = await busy(event.submitter, "Kaydediliyor…", () => call("ayarlar", {
+      order, guideShiftMin: Number($("kaydirma").value), fileSubtitles: $("dosya-altyazisi").checked,
+    }));
     if (result.status === 401) return;
     if (result.ok) preferred = order;
     say("oynatma-durumu", result.ok ? "Oynatma ayarları kaydedildi." : result.text, result.ok ? "iyi" : "hata");

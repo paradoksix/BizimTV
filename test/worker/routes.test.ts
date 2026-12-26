@@ -347,6 +347,16 @@ test("filmde yan istek yalnızca yayın hakkı birden çoksa geçer", async () =
   expect((await two.open("x1.ts", probe)).status).toBe(403);
 });
 
+test("altyazı ayarı açıkken filmde yan istek geçer, canlı yayında geçmez", async () => {
+  const one = await gate("kullanici", films);
+  const probe = { range: "bytes=0-65535" };
+  expect(await (await post("/api/ayarlar", { order: "hls", guideShiftMin: 0, fileSubtitles: true }, one.session)).json()).toEqual({ ok: true });
+  expect((await one.open("f1.mp4", probe)).headers.get("location")).toContain("/movie/kullanici/parola/1.mp4");
+  expect((await one.open("f1.mp4", probe)).status).toBe(302);
+  expect((await one.open("x1.ts", probe)).status).toBe(403);
+  expect(await results(one.status)).toEqual(["geri", "izin"]);
+});
+
 test("bulunan yapımların adları en çok 25'erli verilir, bozuk kimlik sorulmaz", async () => {
   const session = await login();
   const names = async (yapimlar: unknown) => (await (await post("/api/eslesmeler", { yapimlar }, session)).json<{ adlar: object }>()).adlar;
