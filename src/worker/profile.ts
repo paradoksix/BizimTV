@@ -7,7 +7,7 @@ import { loadSnapshot } from "../core/snapshot.ts";
 import { hasNumericHost, parseSource } from "../core/source.ts";
 import {
   buildManifest, catalogBody, checkSelection, defaultSelection, ID_PREFIX, infoCard, infoCodeOf, metaBody,
-  parseRoute, searchChannels, type SelectionProblem, streamBody, streamTarget,
+  parseRoute, readRefs, refOf, searchChannels, type SelectionProblem, streamBody, streamTarget,
 } from "../core/stremio.ts";
 import { categoryId } from "../core/text.ts";
 import type { Account, Category, CategoryRef, Channel, Fetch, Programme, Selection, Snapshot, Source } from "../core/types.ts";
@@ -141,11 +141,9 @@ const infoOf = ({ id, name, adult, channels }: Category): CategoryInfo => ({ id,
 
 /** Seçimden yalnızca listede bulunan kategoriler alınır; kimlik her zaman addan yeniden türetilir. */
 function pick(selection: unknown, known: CategoryRef[]): Selection {
-  const byId = new Map(known.map(({ id, name }) => [id, { id, name }]));
-  const refs = (list: unknown): CategoryRef[] => {
-    const ids = (Array.isArray(list) ? list : []).map((ref) => categoryId(String((ref as CategoryRef | null)?.name ?? "")));
-    return [...new Set(ids)].flatMap((id) => byId.get(id) ?? []);
-  };
+  const byId = new Map(known.map((ref) => [ref.id, refOf(ref)]));
+  const refs = (list: unknown): CategoryRef[] =>
+    [...new Set(readRefs(list).map(({ id }) => id))].flatMap((id) => byId.get(id) ?? []);
   const { home, discover } = (selection ?? {}) as Partial<Selection>;
   return { home: refs(home), discover: refs(discover) };
 }

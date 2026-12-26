@@ -1,8 +1,7 @@
 import { ERROR_TEXT } from "../core/errors.ts";
 import { clientOf, type GateFormat } from "../core/playback.ts";
-import { checkSelection, MANIFEST_BUDGET, manifestBytes, MAX_HOME } from "../core/stremio.ts";
-import { categoryId } from "../core/text.ts";
-import type { CategoryRef, Selection } from "../core/types.ts";
+import { checkSelection, MANIFEST_BUDGET, manifestBytes, MAX_HOME, readRefs } from "../core/stremio.ts";
+import type { Selection } from "../core/types.ts";
 import type { Profile, SaveProblem } from "./profile.ts";
 import { checkSession, isReady, issueSession, passwordOk } from "./session.ts";
 
@@ -100,13 +99,8 @@ async function signIn(env: Env, fields: Fields): Promise<Response> {
 }
 
 function measure(input: unknown): Response {
-  const refs = (list: unknown): CategoryRef[] =>
-    (Array.isArray(list) ? list : []).map((ref) => {
-      const name = String((ref as CategoryRef | null)?.name ?? "");
-      return { id: categoryId(name), name };
-    });
   const { home, discover } = (input ?? {}) as Partial<Selection>;
-  const selection = { home: refs(home), discover: refs(discover) };
+  const selection = { home: readRefs(home), discover: readRefs(discover) };
   const problem = checkSelection(selection);
   return json({
     bytes: manifestBytes(selection),

@@ -1,7 +1,7 @@
 import { ERROR_TEXT, type ErrorCode } from "./errors.ts";
 import { type GateFormat, gateFormat } from "./playback.ts";
-import { fold } from "./text.ts";
-import type { Category, Channel, Format, Programme, Selection, Source } from "./types.ts";
+import { fold, refId } from "./text.ts";
+import type { Category, CategoryRef, Channel, Format, Kind, Programme, Selection, Source } from "./types.ts";
 import { liveUrl } from "./xtream.ts";
 
 /** Stremio 8192 baytı aşan eklentiyi hesaba kaydetmez; kalanı adres ve bayraklar için paydır. */
@@ -17,6 +17,18 @@ const HOME_RESERVE = 1500;
 export type InfoCode = ErrorCode | "category_gone";
 const INFO_TEXT: Record<InfoCode, string> = { ...ERROR_TEXT, category_gone: "Bu kategori listede artık yok" };
 
+export type MediaType = "tv" | Kind;
+export const typeOf = ({ kind }: { kind?: Kind | undefined }): MediaType => kind ?? "tv";
+
+/** Her türün süzgeçli katalogu ve araması. */
+const GROUPS: { type: MediaType; all: string; title: string; search: string }[] = [
+  { type: "tv", all: "tum", title: "Tüm kanallar", search: "Kanallar" },
+  { type: "movie", all: "filmler", title: "IPTV filmleri", search: "IPTV filmleri" },
+  { type: "series", all: "diziler", title: "IPTV dizileri", search: "IPTV dizileri" },
+];
+export const ALL_IDS: ReadonlySet<string> = new Set(GROUPS.map(({ all }) => all));
+export const SEARCH_ID = "ara";
+
 interface Extra {
   name: string;
   isRequired?: boolean;
@@ -28,10 +40,10 @@ export interface Manifest {
   version: string;
   name: string;
   description: string;
-  resources: string[];
-  types: string[];
+  resources: (string | { name: string; types: MediaType[]; idPrefixes: string[] })[];
+  types: MediaType[];
   idPrefixes: string[];
-  catalogs: { type: "tv"; id: string; name: string; extra: Extra[] }[];
+  catalogs: { type: MediaType; id: string; name: string; extra: Extra[] }[];
   behaviorHints: { configurable: boolean };
 }
 
@@ -54,15 +66,16 @@ export interface Stream {
 
 export type Route =
   | { kind: "manifest" }
-  | { kind: "catalog"; id: string; extra: Record<string, string> }
-  | { kind: "meta" | "stream"; id: string };
+  | { kind: "catalog"; type: MediaType; id: string; extra: Record<string, string> }
+  | { kind: "meta" | "stream"; type: MediaType; id: string };
 
 /** `rawPath` çözülmemiş yoldur: kategori adındaki & ve / ancak bölündükten sonra çözülebilir. */
 export function parseRoute(rawPath: string): Route | null {
   if (rawPath === "/manifest.json") return { kind: "manifest" };
-  const match = /^\/(catalog|meta|stream)\/tv\/([^/]+?)(?:\/([^/]+))?\.json$/.exec(rawPath);
+  const match = /^\/(catalog|meta|stream)\/(tv|movie|series)\/([^/]+?)(?:\/([^/]+))?\.json$/.exec(rawPath);
   if (!match) return null;
-  const [, kind, rawId, rawExtra] = match;
+  const [, kind, rawType, rawId, rawExtra] = match;
+  const type = rawType as MediaType;
   try {
     const id = decodeURIComponent(rawId!);
     if (kind === "catalog") {
@@ -70,36 +83,48 @@ export function parseRoute(rawPath: string): Route | null {
         const cut = pair.indexOf("=");
         return cut < 0 ? [pair, ""] : [pair.slice(0, cut), pair.slice(cut + 1)];
       });
-      return { kind, id, extra: Object.fromEntries(pairs.map((pair) => pair.map(decodeURIComponent))) };
+      return { kind, type, id, extra: Object.fromEntries(pairs.map((pair) => pair.map(decodeURIComponent))) };
     }
-    return rawExtra === undefined ? { kind: kind as "meta" | "stream", id } : null;
+    return rawExtra === undefined ? { kind: kind as "meta" | "stream", type, id } : null;
   } catch {
     return null;
   }
 }
 
-export function buildManifest(selection: Selection, revision: number): Manifest {
-  const genres = selection.discover.map((c) => c.name);
+/** Sayfadan gelen seçimi okur; kimlik her zaman addan ve türden yeniden türetilir. */
+export function readRefs(list: unknown): CategoryRef[] {
+  return (Array.isArray(list) ? list : []).map((ref: Partial<CategoryRef> | null) => {
+    const name = String(ref?.name ?? "");
+    const kind = ref?.kind === "movie" || ref?.kind === "series" ? ref.kind : undefined;
+    return { id: refId(name, kind), name, ...(kind ? { kind } : {}) };
+  });
+}
+
+export function buildManifest({ home, discover }: Selection, revision: number): Manifest {
+  const groups = GROUPS.filter(({ type }) => type === "tv" || [...home, ...discover].some((ref) => typeOf(ref) === type));
+  const types = groups.map(({ type }) => type);
+  // Film ve dizi seçilmediyse Stremio torrent sayfalarında bu eklentiye hiç sormasın.
+  const onlyLive = types.length === 1;
   return {
     id: "tv.bizim.iptv",
     version: `1.0.${revision}`,
     name: "BizimTV",
-    description: "Kendi IPTV kaynağınızdaki canlı kanallar",
-    resources: ["catalog", "meta", "stream"],
-    types: ["tv"],
-    idPrefixes: [ID_PREFIX],
+    description: onlyLive ? "Kendi IPTV kaynağınızdaki canlı kanallar" : "Kendi IPTV kaynağınızdaki kanallar, filmler ve diziler",
+    resources: onlyLive
+      ? ["catalog", "meta", "stream"]
+      : ["catalog", { name: "meta", types, idPrefixes: [ID_PREFIX] }, { name: "stream", types, idPrefixes: [ID_PREFIX, "tt"] }],
+    types,
+    idPrefixes: onlyLive ? [ID_PREFIX] : [ID_PREFIX, "tt"],
     catalogs: [
-      ...selection.home.map(({ id, name }) => ({ type: "tv" as const, id, name, extra: [{ name: "skip" }] })),
-      // Seçeneği olmayan zorunlu bir süzgeç, Stremio'da hiç açılamayan bir katalog olurdu.
-      ...(genres.length > 0
-        ? [{
-            type: "tv" as const,
-            id: "tum",
-            name: "Tüm kanallar",
-            extra: [{ name: "genre", isRequired: true, options: genres }, { name: "skip" }],
-          }]
-        : []),
-      { type: "tv", id: "ara", name: "Kanallar", extra: [{ name: "search", isRequired: true }] },
+      ...home.map((ref) => ({ type: typeOf(ref), id: ref.id, name: ref.name, extra: [{ name: "skip" }] })),
+      ...groups.flatMap(({ type, all, title, search }) => {
+        const options = discover.filter((ref) => typeOf(ref) === type).map(({ name }) => name);
+        return [
+          // Seçeneği olmayan zorunlu bir süzgeç, Stremio'da hiç açılamayan bir katalog olurdu.
+          ...(options.length > 0 ? [{ type, id: all, name: title, extra: [{ name: "genre", isRequired: true, options }, { name: "skip" }] }] : []),
+          { type, id: SEARCH_ID, name: search, extra: [{ name: "search", isRequired: true }] },
+        ];
+      }),
     ],
     behaviorHints: { configurable: true },
   };
@@ -125,27 +150,33 @@ export interface PreviousChoice {
   selection: Selection;
 }
 
+/** Seçilebilecek kategori: canlı kategori ya da raf. */
+export type Listed = CategoryRef & { adult: boolean };
+
+export const refOf = ({ id, name, kind }: CategoryRef): CategoryRef => ({ id, name, ...(kind ? { kind } : {}) });
+
 /**
  * Keşfet dolu, ana sayfa boş gelir; yetişkin kategoriler kapalıdır. Önceki seçim verilirse
  * tanınan kategoriler durumunu korur, yalnızca yeni görülenler varsayılanı alır.
+ * Yer yetmezse `lists`te önce gelen sığar.
  */
-export function defaultSelection(categories: Category[], previous?: PreviousChoice): Selection {
-  const refs = new Map(categories.map(({ id, name }) => [id, { id, name }]));
+export function defaultSelection(lists: Listed[], previous?: PreviousChoice): Selection {
+  const refs = new Map(lists.map((ref) => [ref.id, refOf(ref)]));
   const home = (previous?.selection.home ?? []).flatMap(({ id }) => refs.get(id) ?? []);
   const kept = new Set(previous?.selection.discover.map(({ id }) => id));
 
-  const blank = [{ id: "", name: "" }];
+  const blank = [...new Set(lists.map(({ kind }) => kind))].map((kind) => refOf({ id: "", name: "", ...(kind ? { kind } : {}) }));
   let used = Math.max(manifestBytes({ home, discover: blank }), manifestBytes({ home: [], discover: blank }) + HOME_RESERVE);
   const open = new Set<string>();
-  const add = (wanted: Category[]) => {
+  const add = (wanted: Listed[]) => {
     for (const { id, name } of wanted) {
       used += bytes(name) + 1;
       if (used > MANIFEST_BUDGET) return;
       open.add(id);
     }
   };
-  add(categories.filter(({ id }) => kept.has(id)));
-  add(categories.filter(({ id, adult }) => !adult && !previous?.known.has(id)));
+  add(lists.filter(({ id }) => kept.has(id)));
+  add(lists.filter(({ id, adult }) => !adult && !previous?.known.has(id)));
   return { home, discover: [...refs.values()].filter(({ id }) => open.has(id)) };
 }
 
