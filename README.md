@@ -32,6 +32,6 @@ npm ci
 npm run check
 ```
 
-`npm run check` tür denetimini, bütün testleri ve sızıntı taramasını çalıştırır. `npm run e2e` kurulum sayfasını gerçek tarayıcıda dener; makinede Playwright kurulu olmalıdır.
+`npm run check` tür denetimini, bütün testleri ve sızıntı taramasını çalıştırır. `npm run e2e` kurulum sayfasını gerçek tarayıcıda dener; makinede Playwright kurulu olmalıdır. `npm run kopma` kesilen yayını gerçek oynatıcıyla dener; `mpv` ve `ffmpeg` gerekir.
 
 `mock/panel.ts` uydurma bir IPTV sağlayıcısıdır. `node mock/serve.ts` ile yerelde çalışır.

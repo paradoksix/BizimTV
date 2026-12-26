@@ -74,6 +74,8 @@
   const day = new Intl.DateTimeFormat("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric" });
   const moment = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
+  const second = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
   function describe(account) {
     if (account.status !== "active") return "Liste okundu";
     return [
@@ -186,6 +188,29 @@
     say("adres-durumu", "");
   }
 
+  const RESULTS = { acildi: "Açıldı", yeniden: "Yeniden bağlandı", geri: "Geri çevrildi", durdu: "Çok sık kesildi, bırakıldı" };
+
+  function deviceOf({ client, agent }) {
+    if (client === "probe") return "Stremio yan isteği";
+    if (client === "mpv") return "Bilgisayar";
+    return /tizen|smart-?tv|samsung/i.test(agent) ? "TV" : "Diğer";
+  }
+
+  function drawOpenings(openings) {
+    show("acilislar", openings.length > 0);
+    $("acilis-listesi").replaceChildren(...openings.map((opening) => {
+      const row = document.createElement("li");
+      const title = document.createElement("b");
+      title.textContent = opening.channel;
+      const what = document.createElement("small");
+      what.textContent = `${second.format(opening.at)} · ${deviceOf(opening)} · ${RESULTS[opening.result]}`;
+      const agent = document.createElement("small");
+      agent.textContent = opening.agent;
+      row.append(title, what, ...(opening.agent ? [agent] : []));
+      return row;
+    }));
+  }
+
   function openForm(open) {
     show("kaynak-formu", open);
     show("kaynak-ozeti", !open);
@@ -201,7 +226,7 @@
       }
       return;
     }
-    const { source, account, lastError, fetchedAt, categories: list, selection: chosen, token } = result.data;
+    const { source, account, lastError, fetchedAt, categories: list, selection: chosen, token, openings } = result.data;
     pendingSource = undefined;
     dirty = false;
     saved = source ? { list, chosen } : undefined;
@@ -210,6 +235,7 @@
     show("bakim", Boolean(source));
     show("kur", Boolean(source));
     show("kategoriler", Boolean(source));
+    drawOpenings(source ? openings : []);
     if (!source) {
       $("kaynak-adi").textContent = $("kaynak-hesabi").textContent = $("adres").value = "";
       return;
@@ -218,6 +244,7 @@
     $("kaynak-adi").textContent = [source.kind === "xtream" ? "Xtream" : "M3U", source.host, source.user].filter(Boolean).join(" · ");
     const read = `son yenileme ${moment.format(fetchedAt)}`;
     $("kaynak-hesabi").textContent = lastError ? `${ERRORS[lastError] ?? "Liste yenilenemedi"} · ${read}` : `${describe(account)} · ${read}`;
+    show("tek-baglanti", account?.maxConnections === 1);
     openAddress(token);
     openCategories(list, chosen);
   }
@@ -247,6 +274,12 @@
   }
 
   $("goster").addEventListener("change", () => { $("sifre").type = $("goster").checked ? "text" : "password"; });
+
+  $("acilis-guncelle").addEventListener("click", async () => {
+    // Yalnızca bu bölüm yenilenir; kaydedilmemiş seçim silinmez.
+    const result = await busy($("acilis-guncelle"), "Alınıyor…", () => call("durum"));
+    if (result.ok) drawOpenings(result.data.openings);
+  });
 
   $("kaynak-degistir").addEventListener("click", () => openForm(true));
 

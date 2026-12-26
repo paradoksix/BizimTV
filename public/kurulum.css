@@ -49,6 +49,9 @@ button:disabled { opacity: .5; cursor: default; }
 .durum { min-height: 1.55em; margin: 12px 0 0; font-weight: 600; }
 .durum[data-tur=hata] { color: var(--vurgu); }
 .durum[data-tur=iyi] { color: var(--iyi); }
+#acilislar ul { margin: 0 0 18px; padding: 0; list-style: none; border-top: 1px solid var(--cizgi); }
+#acilislar li { margin: 0; padding: 10px 0; border-bottom: 1px solid var(--cizgi); overflow-wrap: anywhere; }
+#acilislar small { display: block; color: var(--soluk); }
 #kaynak-adi { margin-bottom: 2px; font-weight: 600; overflow-wrap: anywhere; }
 
 #onizleme { margin: 18px 0; padding: 18px; background: #17151f; color: #f1eff6; border-radius: 12px; overflow: hidden; }

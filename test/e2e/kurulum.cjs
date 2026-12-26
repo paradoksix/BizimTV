@@ -133,6 +133,26 @@ async function run() {
   assert.doesNotMatch(await page.locator("body").innerText(), /kullanici/);
   assert.deepEqual(await page.locator("#sunucu, #kullanici, #sifre, #liste").evaluateAll((all) => all.map((i) => i.value)), ["", "", "", ""]);
 
+  // Tek bağlantı uyarısı ve son açılışlar
+  await visible("Bu hesap aynı anda tek yayın verir");
+  assert.equal(await page.getByRole("heading", { name: "Son açılışlar" }).isVisible(), false);
+  const open = (file, headers) => fetch(address.replace("manifest.json", `yayin/${file}`), { headers, redirect: "manual" });
+  await open("x1.ts", { "user-agent": "Mozilla/5.0 (SMART-TV; Linux; Tizen 9.0)" });
+  await open("x4.ts?n=1", { "user-agent": "libmpv" });
+  await open("x4.ts", { "user-agent": "node-fetch/1.0", range: "bytes=0-0" });
+  await page.reload();
+  await page.getByRole("heading", { name: "Son açılışlar" }).waitFor();
+  const openings = () => page.locator("#acilislar li").allInnerTexts();
+  const seen = await openings();
+  assert.equal(seen.length, 3);
+  assert.match(seen[0], /ŞİMŞEK SPOR HD[^]*Stremio yan isteği · Geri çevrildi/);
+  assert.match(seen[1], /ŞİMŞEK SPOR HD[^]*Bilgisayar · Açıldı[^]*libmpv/);
+  assert.match(seen[2], /TRT 1[^]*TV · Açıldı[^]*Tizen 9\.0/);
+  await open("x4.ts?n=2", { "user-agent": "libmpv" });
+  await page.getByRole("button", { name: "Güncelle" }).click();
+  await visible("Yeniden bağlandı");
+  await shot("5-acilislar");
+
   // Yalnızca seçim değişikliği
   await box("Çocuk & Aile", "Ana sayfada").uncheck();
   await box("Haber", "Ana sayfada").check();
@@ -175,6 +195,7 @@ async function run() {
   await page.getByRole("button", { name: "Her şeyi sil" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Sil" }).click();
   await visible("Silindi");
+  assert.equal(await page.getByRole("heading", { name: "Son açılışlar" }).isVisible(), false);
   assert.equal(await page.getByRole("link", { name: "Stremio'da kur" }).isVisible(), false);
 
   // Yatay taşma yok, masaüstü
