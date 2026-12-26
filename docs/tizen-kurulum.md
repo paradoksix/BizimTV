@@ -1,6 +1,6 @@
 # Tizen SDK kurulumu ve TV'ye ilk deneme
 
-Durum: bulut kurulumu bitti. Windows kurulumu, sertifika ve TV denemesi yapılmadı.
+Durum: bulut ve Windows kurulumu bitti, ikisinde de deneme paketi üretildi. Sertifika ve TV denemesi yapılmadı.
 
 Bu depo herkese açık. Sertifika, sertifika parolası, DUID, seri numarası ve IP adresi buraya yazılmaz.
 
