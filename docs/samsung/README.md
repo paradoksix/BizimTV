@@ -1,6 +1,6 @@
 # Samsung Smart TV belgeleri (çevrimdışı)
 
-`developer.samsung.com` üzerindeki 33 belgenin tam metni ve 154 görseli. İndirilme: 2026-12-26. Metinler İngilizce aslıdır, değiştirilmedi; yalnızca biçim Markdown'a çevrildi. Her dosyanın başında asıl adresi (`kaynak`) yazar.
+`developer.samsung.com` üzerindeki 43 belgenin tam metni ve 156 görseli. İndirilme: 2026-12-26. Metinler İngilizce aslıdır, değiştirilmedi; yalnızca biçim Markdown'a çevrildi. Her dosyanın başında asıl adresi (`kaynak`) yazar.
 
 İçeriğin telif hakkı Samsung'a aittir ve bu depodaki kodun parçası değildir. Güncel sürüm için asıl adrese bak.
 
@@ -50,6 +50,17 @@
 | Tuş kaydetme başvurusu | [tvinputdevice-api](5-uygulama-gelistirme/tvinputdevice-api.md) |
 | Çoklu görev: arka plana geçme ve dönme | [multitasking](5-uygulama-gelistirme/multitasking.md) |
 | `config.xml`: izinler, ağ erişimi, üst veri | [configuring-tv-applications](5-uygulama-gelistirme/configuring-tv-applications.md) |
+| Uyarlamalı yayın (HLS, DASH), bit hızı seçimi | [adaptive-streaming](5-uygulama-gelistirme/adaptive-streaming.md) |
+| Altyazı: iç, dış, iz değiştirme, eşitleme | [subtitles](5-uygulama-gelistirme/subtitles.md) |
+| Ağ durumu: kopma ve geri gelme | [checking-network-status](5-uygulama-gelistirme/checking-network-status.md) |
+| Ekran koruyucuyu açma ve kapatma | [setting-screensaver](5-uygulama-gelistirme/setting-screensaver.md) |
+| Uygulamayı kapatma, Geri tuşu kuralı | [terminating-applications](5-uygulama-gelistirme/terminating-applications.md) |
+| **6. TV özellikleri** | |
+| Yıllara göre Tizen, web motoru, DRM; desteklenen HLS etiketleri | [general-specifications](6-ozellikler/general-specifications.md) |
+| Ses ve resim biçimleri, MSE/EME | [media-specifications](6-ozellikler/media-specifications.md) |
+| **2025 (Tizen 9) video ve ses codec'leri** | [2025-tv-video-specifications](6-ozellikler/2025-tv-video-specifications.md) (uzun; model grubunun başlığını aç) |
+| 2026 (Tizen 10) video ve ses codec'leri | [2026-tv-video-specifications](6-ozellikler/2026-tv-video-specifications.md) |
+| Model adından yıl ve grup bulma | [tv-model-groups](6-ozellikler/tv-model-groups.md) |
 
 ## BizimTV uygulaması için öne çıkanlar
 
@@ -71,6 +82,24 @@
 - **Gizlilik:** `onerrormsg` iletisi yayın adresini ve HTTP başlıklarını içerir. Xtream adresinde kullanıcı adı ve şifre bulunur; bu iletiyi olduğu gibi kaydetme ya da gösterme, yalnızca `error_code` al.
 - `onresourceconflicted` Tizen 10.0 ile geldi, Tizen 9'da ona güvenme.
 
+**Yayın biçimi ve codec (2025, Tizen 9)**
+- Önce `tv-model-groups` ile TV'nin grubunu bul, sonra codec tablosunda o grubun başlığına bak; sınırlar gruba göre değişir.
+- Hedef TV U8000F, `25TV_BASIC1` grubunda: H.264 4K'da 30, FHD'de 60 kare/sn; HEVC 4K'da 60 kare/sn; ikisi de en çok 50 Mbps. `U8000F_X22` ise `25TV_BASIC3` grubundadır ve sınırları farklıdır; kesin model kodunu TV'den doğrula.
+- TS içinde H.264, HEVC, MPEG-2 ve AV1 bütün 2025 gruplarında var. HEVC yalnızca MKV, MP4 ve TS kaplarında çalışır.
+- Ses: AAC, HE-AAC, AC3, DD+ ve MP3 var. **DTS yok**: DTS'li yayında başka ses izi seçilmeli. MP2 tabloda adıyla geçmiyor; TV'de sına.
+- MSE FHD ile sınırlıdır. 4K yayın için AVPlay kullan.
+- HLS v10 desteklenir ama `EXT-X-START`, `EXT-X-GAP`, `EXT-X-DEFINE` ve `EXT-X-INDEPENDENT-SEGMENTS` desteklenmez.
+- Kesintisiz geçiş yalnızca çözünürlük ve bit hızı değişince güvencelidir; kare hızı değişirse değil.
+- Canlıda geri sarma, sunucunun tuttuğu parçalarla sınırlıdır. Başlangıç kalitesi `ADAPTIVE_INFO` ile (`STARTBITRATE`) IDLE durumunda seçilir.
+
+**Altyazı**
+- Dış altyazı yalnızca TV'ye indirilmiş dosyadan açılır: `tizen.DownloadRequest` → `setExternalSubtitlePath`, `prepareAsync` öncesinde.
+- Belgedeki iz listeleme örneği hatalı: döngüde `totalTrackInfo[i]` olmalı, `[i]` unutulmuş.
+
+**Ağ ve ekran koruyucu**
+- Ağ için `addNetworkStateChangeListener` ve `http://developer.samsung.com/privilege/network.public` izni. Dinleyici ağ geçidini izler; internetin ya da sağlayıcının çalıştığını göstermez.
+- Ekran koruyucu: oynatma başlayınca `SCREEN_SAVER_OFF`, duraklayınca ya da durunca `SCREEN_SAVER_ON`. Yayımlanmak için ikisi de gerekir.
+
 **Arka plan ve dönüş**
 - `visibilitychange` olayında gizlenirken `suspend`, dönerken `restoreAsync`. Olay uygulama kapanırken de gelir.
 - Canlı yayında `restore`/`restoreAsync` için `resumeTime` 0, `bPrepare` true verilmemeli. Belgenin kendi örnekleri 0 geçiyor; kural metnine uy ve TV'de sına.
@@ -88,7 +117,7 @@
 - İlk sayfa en çok 10 saniyede açılmalı, hedef 5 saniye.
 - Ağ kopunca bildirim çıkmalı, ağ gelince uygulama toparlanmalı (CO-CN-01, CO-CN-02).
 - Çoklu görev zorunlu: arka plandan dönünce oynatma sürmeli ya da önceki sayfa görünmeli (CO-MT-01, CO-MT-03).
-- Geri tuşu: açılır pencereyi kapatır, önceki sayfaya döner, ana sayfada uygulamadan çıkar (CO-US-05).
+- Geri tuşu: açılır pencereyi kapatır, önceki sayfaya döner, ana sayfada uygulamadan çıkar (CO-US-05). `terminating-applications` ise ana sayfada önce kendi yaptığın bir çıkış onayı penceresi ister. İki belge çelişiyor; tasarımda karar ver, onay penceresi kılavuzun açık kuralıdır.
 - Video oynarken ekran koruyucu çıkmamalı.
 - Uygulama silinince hesap bilgisi dahil bütün veriler silinmeli (CO-PR-01).
 - Kullanılan izinler `config.xml` içinde bildirilmeli.
@@ -96,4 +125,4 @@
 **Dikkat**
 - `webapp-guide` örnekleri Tizen 8.0 içindir; hedefimiz Tizen 9.
 - `multitasking` model tablosu Tizen 8.0'da (2024) bitiyor, Tizen 9 yazmıyor; TV'de sına.
-- Burada olmayanlar: uyarlamalı yayın, altyazı, ağ durumu, ekran koruyucu, uygulamayı kapatma ve ortam (codec) özellikleri. Belgelerdeki bağlantıları Samsung sitesine gider.
+- Burada olmayanlar: Network, AppCommon, ProductInfo ve Download API başvuruları; 4K/8K kılavuzu; 2024 ve öncesinin codec tabloları. Belgelerdeki bağlantıları Samsung sitesine gider.

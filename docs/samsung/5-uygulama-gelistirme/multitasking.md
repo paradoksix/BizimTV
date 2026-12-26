@@ -40,7 +40,7 @@ Table 1. Samsung TV model groups supporting multitasking
 
 If you want to know more about TV Seller Office Model Groups, see device model groups.
 
-- [Smart TV model groups](https://developer.samsung.com/SmartTV/develop/specifications/tv-model-groups.html?device=tv)
+- [Smart TV model groups](../6-ozellikler/tv-model-groups.md)
 - [Hospitality display model groups](https://developer.samsung.com/SmartTV/develop/specifications/htv-model-groups.html?device=htv)
 - [Signage model groups](https://developer.samsung.com/SmartTV/develop/specifications/signage-model-groups.html?device=signage)
 
@@ -113,7 +113,7 @@ Some special scenarios can occur during multitasking. You must pay attention to 
   });
   ```
 
-  If the network is disconnected, you must stop jobs requiring a network connection, such as network media playback and server request sending. Return the user to the previous page, inform them of the disconnected status using a popup, and monitor for network reconnection. For more information, see [Checking Network Status](https://developer.samsung.com/SmartTV/develop/guides/fundamentals/checking-network-status.html).
+  If the network is disconnected, you must stop jobs requiring a network connection, such as network media playback and server request sending. Return the user to the previous page, inform them of the disconnected status using a popup, and monitor for network reconnection. For more information, see [Checking Network Status](checking-network-status.md).
 - Handling expired data
   If an application is hidden for a long time, stored runtime data can become invalid because of the service's security policy. You must check whether this data is still valid when the application is resumed. The following are examples of situations where you need to handle expired data:
 
