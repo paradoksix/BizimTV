@@ -2,7 +2,7 @@ import linter from "stremio-addon-linter";
 import { expect, test } from "vitest";
 import {
   buildManifest, catalogBody, checkSelection, defaultSelection, infoCard, infoCodeOf, MANIFEST_BUDGET, manifestBytes,
-  metaBody, parseRoute, searchChannels, streamBody,
+  metaBody, parseRoute, searchChannels, streamBody, streamTarget,
 } from "../../src/core/stremio.ts";
 import { categoryId } from "../../src/core/text.ts";
 import type { Category, Channel } from "../../src/core/types.ts";
@@ -139,22 +139,38 @@ test("arada program yoksa yalnızca sonraki yazar, hiç yoksa kategori kalır", 
   expect(metaBody(channel, "Ulusal", [news], evening + 5 * hour).meta.description).toBe("Ulusal");
 });
 
-test("Xtream yayınları: HLS önce", () => {
-  const { streams } = streamBody({ id: "x1", name: "A" }, xtream(), ["ts", "m3u8"]);
-  expect(streams.map((s) => [s.description, s.url.split("/").pop()])).toEqual([["HLS", "1.m3u8"], ["TS (HLS açılmazsa)", "1.ts"]]);
+const GATE = "https://b.example/k";
+
+test("Xtream yayınları kapıyı gösterir, HLS önce, adreste hesap bilgisi yok", () => {
+  const { streams } = streamBody({ id: "x1", name: "A" }, xtream(), ["ts", "m3u8"], GATE);
+  expect(streams.map((s) => [s.description, s.url])).toEqual([
+    ["HLS", `${GATE}/yayin/x1.m3u8`],
+    ["TS (HLS açılmazsa)", `${GATE}/yayin/x1.ts`],
+  ]);
 });
 
 test("sağlayıcı tek biçim veriyorsa o, hiç bildirmiyorsa ikisi sunulur", () => {
-  const count = (formats: ("m3u8" | "ts")[]) => streamBody({ id: "x1", name: "A" }, xtream(), formats).streams.map((s) => s.description);
+  const count = (formats: ("m3u8" | "ts")[]) => streamBody({ id: "x1", name: "A" }, xtream(), formats, GATE).streams.map((s) => s.description);
   expect(count(["ts"])).toEqual(["TS"]);
   expect(count([])).toEqual(["HLS", "TS (HLS açılmazsa)"]);
 });
 
-test("M3U adresi aynen verilir", () => {
-  const { streams } = streamBody({ id: "m1", name: "A", url: "http://p.example/k" }, { kind: "m3u", url: "http://p.example/" }, []);
-  expect(streams).toEqual([
-    { name: "BizimTV", description: "Yayın", url: "http://p.example/k", behaviorHints: { notWebReady: true } },
+test("M3U yayını da kapıyı gösterir, biçim adresten anlaşılır", () => {
+  const m3u = { kind: "m3u", url: "http://p.example/" } as const;
+  const streams = (url: string) => streamBody({ id: "m1", name: "A", url }, m3u, [], GATE).streams;
+  expect(streams("http://p.example/k?a=1")).toEqual([
+    { name: "BizimTV", description: "Yayın", url: `${GATE}/yayin/m1.akis`, behaviorHints: { notWebReady: true } },
   ]);
+  expect(streams("http://p.example/k.ts")[0]!.url).toBe(`${GATE}/yayin/m1.ts`);
+});
+
+test("kapının hedefi sağlayıcının adresidir", () => {
+  const m3u = { kind: "m3u", url: "http://p.example/" } as const;
+  const url = "http://p.example/k?a=1";
+  expect(streamTarget({ id: "x1", name: "A" }, xtream(), "ts")).toBe("http://panel.example:8080/live/kullanici/parola/1.ts");
+  expect(streamTarget({ id: "x1", name: "A" }, xtream(), "akis")).toBeUndefined();
+  expect(streamTarget({ id: "m1", name: "A", url }, m3u, "akis")).toBe(url);
+  expect(streamTarget({ id: "m1", name: "A" }, m3u, "ts")).toBeUndefined();
 });
 
 test("bilgi kartı", () => {
