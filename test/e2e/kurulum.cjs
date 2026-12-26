@@ -139,10 +139,14 @@ async function run() {
   const tiles = (row) => page.locator("#onizleme > div", { hasText: row }).locator("i");
   const loaded = (row, count) => page.waitForFunction(([name, wanted]) => {
     const line = [...document.querySelectorAll("#onizleme > div")].find((one) => one.querySelector("span").textContent === name);
-    return line && [...line.querySelectorAll("img")].filter((image) => image.naturalWidth > 0).length === wanted;
+    return line && line.querySelectorAll("canvas").length === wanted;
   }, [row, count]);
   await loaded("Spor", 2);
-  assert.equal(await tiles("Spor").first().evaluate((tile) => tile.firstChild.offsetHeight <= tile.offsetHeight), true); // logo kesilmez
+  // Kırmızı zeminli dikey karttan yalnızca sarı logo kalır; kare de zeminsizdir, logo kesilmez
+  assert.deepEqual(await tiles("Spor").first().evaluate((tile) => {
+    const { width, height, offsetHeight } = tile.firstChild;
+    return [width, height, [...tile.firstChild.getContext("2d").getImageData(8, 4, 1, 1).data], getComputedStyle(tile).backgroundColor, offsetHeight <= tile.offsetHeight];
+  }), [16, 8, [255, 209, 92, 255], "rgba(0, 0, 0, 0)", true]);
   await box("Ulusal Kanallar", "Ana sayfada").check();
   await loaded("Ulusal Kanallar", 1);
   await page.waitForFunction(() => document.querySelector("#onizleme").innerText.includes("D"));

@@ -25,10 +25,10 @@ const CATEGORIES = [
   { category_id: "6", category_name: "Spor" },
 ];
 
-/** Logolar da panelden gelir: 48 piksellik üç şekil. `yok.png` bulunamaz, `buyuk.png` sınırdan büyüktür. */
+/** Logolar da panelden gelir: iki saydam şekil ve kırmızı zeminli dikey bir kart. `yok.png` bulunamaz, `buyuk.png` sınırdan büyüktür. */
 const LOGOS = [
   "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAMAAABg3Am1AAAACVBMVEUAAAD/0VwUMlovCEPIAAAAAXRSTlMAQObYZgAAAIZJREFUeNrtlkEOgDAIBLv8/9EmxouC0CG1J/fanZC0wHaMFdIlZJ6EFAjaM0RChFJRvyckRkiQoIDECAkSFPAnduqViO0REvrtpojI/E9iAWCWEnWBoETh9yV+YOZa8cPt7qWZ9sYDxEf0+63BF9mG3crXPQ8UHlk8FBuxy4O98XVofE4qHUldB63ynTecAAAAAElFTkSuQmCC",
-  "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAMAAABg3Am1AAAACVBMVEUAAAD/0VwUMlovCEPIAAAAAXRSTlMAQObYZgAAACZJREFUeNpjYBgFQxMwYgImBMCUHNUwqmFUw6iGUQ1DUsMoGBQAAC1TBybLSASXAAAAAElFTkSuQmCC",
+  "iVBORw0KGgoAAAANSUhEUgAAACAAAAAwCAMAAABHcohdAAAABlBMVEXIFCj/0VzsXE7pAAAAGklEQVR42mNgGAWjYJACRjQwUhWMglEwSAAAkj8AgbZs418AAAAASUVORK5CYII=",
   "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAMAAABg3Am1AAAACVBMVEUAAAD/0VwUMlovCEPIAAAAAXRSTlMAQObYZgAAAKVJREFUeNrF1tEKhSAQRVGd///oCLM0Z8azIajntQk8XLul/PWYUc8KM1Y0b5X6WqnXitErxeyrUb87q9XnheezwvfxHpGPzir2fpF5r8j9usfOv89q7+dC8WOh+WcP1fez0v1VAD+8gvizYL4U6nuh+1YQfxbM33PIPt8j/skRH+8RXxvU+3vkVx/16x7y9S37eQ/9E0T8s4f+GaW+FeyvAPUfPgcAKwX6q2JzVAAAAABJRU5ErkJggg==",
 ];
 const logo = (id: number) => `/logo/${id % LOGOS.length}.png`;
