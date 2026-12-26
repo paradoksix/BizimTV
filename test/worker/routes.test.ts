@@ -57,7 +57,7 @@ test("Stremio'daki Ayarla düğmesi kurulum sayfasına gider", async () => {
 
 test("oturumsuz istekler geri çevrilir", async () => {
   expect((await visit("/api/durum")).status).toBe(401);
-  for (const path of ["sina", "boyut", "kaydet", "yenile", "adres", "ayarlar", "unut", "kaynak", "eslesme-listesi", "sil"]) expect((await post(`/api/${path}`)).status).toBe(401);
+  for (const path of ["sina", "boyut", "kaydet", "yenile", "adres", "ayarlar", "unut", "kaynak", "eslesme-listesi", "eslesmeler", "onizleme", "sil"]) expect((await post(`/api/${path}`)).status).toBe(401);
 });
 
 test("doğru parola oturum açar", async () => {
@@ -357,13 +357,57 @@ test("altyazı ayarı açıkken filmde yan istek geçer, canlı yayında geçmez
   expect(await results(one.status)).toEqual(["geri", "izin"]);
 });
 
-test("eşleşme örnekleri yalnızca oturumla verilir", async () => {
-  expect((await post("/api/eslesmeler")).status).toBe(401);
-  const { session } = await gate("kullanici", films);
-  expect(await (await post("/api/eslesmeler", {}, session)).json()).toEqual({ matched: [], unmatched: [] });
+test("bulunan yapımların adları en çok 25'erli verilir, bozuk kimlik sorulmaz", async () => {
+  const session = await login();
+  const names = async (yapimlar: unknown) => (await (await post("/api/eslesmeler", { yapimlar }, session)).json<{ adlar: object }>()).adlar;
+  const film = { kind: "movie", imdb: "tt0063350" };
+  expect(await names([film, { kind: "series", imdb: "tt1748166" }, { kind: "movie", imdb: "tt404" }])).toEqual({
+    tt0063350: "Night of the Living Dead (1968)", tt1748166: "Pioneer One (2010-2011)",
+  });
+  for (const bad of [undefined, "tt0063350", [null], [{ kind: "tv", imdb: film.imdb }], [{ kind: "movie", imdb: "tt1/../x" }]]) expect(await names(bad)).toEqual({});
+  expect(await names([...Array.from({ length: 25 }, () => ({ kind: "movie", imdb: "tt0000006" })), film])).toEqual({ tt0000006: "Tarihsiz" });
+});
+
+test("önizleme satırları TV'deki sırayla ve görselleriyle gelir", async () => {
+  const { session, addon } = await install("kullanici", { ...selection, discover: [...selection.discover, ...films.discover] });
+  const rows = async (kategoriler: unknown) => (await (await post("/api/onizleme", { kategoriler }, session)).json<{ previews: Record<string, { name: string; image?: string }[]> }>()).previews;
+  const [live] = refs("Ulusal Kanallar");
+  const [old] = shelfRefs("movie", "Klasikler");
   await runDurableObjectAlarm(profile());
-  const reply = await (await post("/api/eslesmeler", {}, session)).json<{ matched: object[]; unmatched: string[] }>();
-  expect([reply.matched.length, reply.unmatched.length]).toEqual([4, 2]);
+  const got = await rows([live!.id, old!.id, "yok", 5]);
+  expect(Object.keys(got).sort()).toEqual([live!.id, old!.id].sort());
+  expect(got[live!.id]).toEqual([
+    { name: "TRT 1", image: "http://panel.example:8081/logo/1.png" }, { name: "Deneme Kanalı", image: "http://panel.example:8081/logo/yok.png" }, { name: "Logosuz Kanal" },
+  ]);
+  const { metas } = await addon(`/catalog/movie/${old!.id}.json`);
+  expect(got[old!.id]).toEqual(metas.map(({ name, poster }: { name: string; poster: string }) => ({ name, image: poster })));
+  expect(await rows("yok")).toEqual({});
+});
+
+test("önizleme en çok on satır ve on kare verir; sınanan kaynağınki sınama yanıtında gelir", async () => {
+  const names = Array.from({ length: 12 }, (_, i) => `Büyük Kategori ${i}`);
+  const { session } = await install("buyuk", { home: refs(names[0]!), discover: [] });
+  const { previews } = await (await post("/api/onizleme", { kategoriler: refs(...names).map(({ id }) => id) }, session)).json<{ previews: Record<string, object[]> }>();
+  expect(Object.values(previews).map((tiles) => tiles.length)).toEqual(Array(10).fill(10));
+  const probed = await (await post("/api/sina", { source: account("buyuk") }, session)).json<{ previews: Record<string, object[]> }>();
+  expect(Object.keys(probed.previews)).toHaveLength(200);
+  expect(probed.previews[refs(names[3]!)[0]!.id]).toEqual(previews[refs(names[3]!)[0]!.id]);
+});
+
+test("görsel yalnızca oturumla, yalnızca görselse ve sınırı aşmıyorsa verilir", async () => {
+  const picture = (adres: string, headers = {}) => visit(`/api/gorsel?adres=${encodeURIComponent(adres)}`, { headers });
+  const PANEL = "http://panel.example:8081";
+  expect((await picture(`${PANEL}/logo/1.png`)).status).toBe(401);
+  const session = await login();
+  const good = await picture(`${PANEL}/logo/1.png`, session);
+  expect([good.status, good.headers.get("content-type"), good.headers.get("cache-control"), good.headers.get("x-content-type-options"), good.headers.get("content-security-policy")])
+    .toEqual([200, "image/png", "private, max-age=86400", "nosniff", "default-src 'none'; sandbox"]);
+  expect(new Uint8Array(await good.arrayBuffer()).slice(1, 4)).toEqual(new TextEncoder().encode("PNG"));
+  for (const bad of ["", "javascript:1", "file:///etc/passwd", `${PANEL}/logo/yok.png`, `${PANEL}/logo/buyuk.png`, `${PANEL}/x?username=bozuk`]) {
+    const reply = await picture(bad, session);
+    expect(reply.status).toBe(404);
+    expect(await reply.text()).not.toContain("panel.example");
+  }
 });
 
 test("bilinmeyen kanal, bozuk ad ve geçersiz adres 404", async () => {

@@ -168,23 +168,70 @@
 
   const MAX_ROWS = 10;
   let onScreen;
+  // Kategori kimliğine göre kareler ve onlarla çizilen satırlar. Kaynak değişince ikisi de boşalır.
+  let tiles = new Map();
+  let drawn = new Map();
+
+  function forgetTiles(known = {}) {
+    tiles = new Map(Object.entries(known));
+    drawn = new Map();
+  }
+
+  function drawTile({ name, image }) {
+    const tile = document.createElement("i");
+    const letter = () => { tile.textContent = (/[\p{L}\p{N}]/u.exec(name)?.[0] ?? "").toLocaleUpperCase("tr"); };
+    if (!image) letter();
+    else {
+      const picture = document.createElement("img");
+      picture.alt = "";
+      picture.addEventListener("error", letter);
+      picture.src = `/api/gorsel?adres=${encodeURIComponent(image)}`;
+      tile.append(picture);
+    }
+    return tile;
+  }
+
+  /** Satır bir kez çizilir; her işarette görseller yeniden istenmesin. */
+  function rowOf({ id, name, kind }) {
+    if (!drawn.has(id)) {
+      const row = document.createElement("div");
+      const title = document.createElement("span");
+      title.textContent = kind ? `${name} – ${KINDS[kind].label}` : name;
+      const line = document.createElement("div");
+      line.className = kind ? "kareler afis" : "kareler";
+      row.append(title, line);
+      drawn.set(id, row);
+    }
+    const row = drawn.get(id);
+    if (tiles.has(id) && !row.lastChild.firstChild) row.lastChild.append(...tiles.get(id).map(drawTile));
+    return row;
+  }
 
   /** TV'deki satırlar. Yeni işaretlenen satırın ekranı yanarak açılır. */
   function drawScreen(rows) {
     const before = onScreen;
     onScreen = new Set(rows.map(({ id }) => id));
-    $("onizleme").replaceChildren(...rows.map(({ id, name, kind }) => {
-      const row = document.createElement("div");
-      if (before?.size && !before.has(id)) row.className = "yeni";
-      const title = document.createElement("span");
-      title.textContent = kind ? `${name} – ${KINDS[kind].label}` : name;
-      row.append(title, document.createElement("i"));
+    $("onizleme").replaceChildren(...rows.map((ref) => {
+      const row = rowOf(ref);
+      row.classList.toggle("yeni", Boolean(before?.size) && !before.has(ref.id));
       return row;
     }));
     // Çok satırda adlar karelerin yanına geçer; TV telefonda ekranı kaplamaz.
     $("onizleme").classList.toggle("sik", rows.length > 3);
     $("satir-sayisi").textContent = rows.length ? `Ana sayfada ${rows.length} / ${MAX_ROWS} satır` : "";
     $("satir-sayisi").dataset.tur = rows.length > MAX_ROWS ? "hata" : "";
+    fetchTiles(rows);
+  }
+
+  /** Eksik satırların karelerini alır. Alınamazsa satır boş karelerle kalır, sonraki işarette yeniden denenir. */
+  async function fetchTiles(rows) {
+    const missing = rows.slice(0, MAX_ROWS).filter(({ id }) => !tiles.has(id));
+    if (missing.length === 0) return;
+    const target = tiles;
+    const result = await call("onizleme", { kategoriler: missing.map(({ id }) => id) });
+    if (!result.ok || target !== tiles) return;
+    for (const [id, line] of Object.entries(result.data.previews)) if (!tiles.has(id)) tiles.set(id, line);
+    for (const ref of missing) rowOf(ref);
   }
 
   let measuring;
@@ -204,7 +251,9 @@
     }, 300);
   }
 
-  function openCategories(list, chosen) {
+  /** `previews`: kaydedilmemiş kaynağın kareleri. Kayıtlı kaynağınkiler gerektikçe istenir. */
+  function openCategories(list, chosen, previews) {
+    forgetTiles(previews);
     categories = list;
     home = chosen.home.map(({ id }) => id);
     discover = new Set(chosen.discover.map(({ id }) => id));
@@ -273,22 +322,66 @@
     if (result.status !== 401) drawLibrary(result.ok ? result.data.library : before);
   }
 
-  function drawSamples({ matched, unmatched }) {
-    $("eslesen-ornekler").replaceChildren(...matched.map(({ name, imdb, title }) => {
+  // Eşleşme listesi. Bir kez alınır, burada sayfalanır.
+  let matches = { matched: [], unmatched: [] };
+  let page = 0;
+  /** IMDb numarasına göre bulunan yapımın adı. */
+  const titleNames = new Map();
+  const NAMES_AT_ONCE = 25;
+
+  function drawMatches() {
+    const size = Number($("sayfa-boyu").value);
+    const count = Math.max(1, Math.ceil(Math.max(matches.matched.length, matches.unmatched.length) / size));
+    page = Math.min(page, count - 1);
+    const [found, missing] = [matches.matched, matches.unmatched].map((all) => all.slice(page * size, (page + 1) * size));
+    $("eslesen-basligi").textContent = `Eşleşenler (${matches.matched.length.toLocaleString("tr-TR")})`;
+    $("eslesmeyen-basligi").textContent = `Eşleşmeyenler (${matches.unmatched.length.toLocaleString("tr-TR")})`;
+    $("eslesenler").replaceChildren(...found.map(({ name, imdb }) => {
       const row = document.createElement("li");
       const link = document.createElement("a");
       link.href = `https://www.imdb.com/title/${imdb}/`;
       link.target = "_blank";
       link.rel = "noreferrer";
-      link.textContent = title;
+      link.dataset.imdb = imdb;
+      link.textContent = titleNames.get(imdb) ?? imdb;
       row.append(name, link);
       return row;
     }));
-    $("eslesmeyen-ornekler").replaceChildren(...unmatched.map((name) => {
+    $("eslesmeyenler").replaceChildren(...missing.map(({ name }) => {
       const row = document.createElement("li");
       row.textContent = name;
       return row;
     }));
+    for (const [list, note, rows] of [["eslesenler", "eslesen-yok", found], ["eslesmeyenler", "eslesmeyen-yok", missing]]) {
+      show(list, rows.length > 0);
+      show(note, rows.length === 0);
+    }
+    if ($("sayfa").length !== count) {
+      $("sayfa").replaceChildren(...Array.from({ length: count }, (_, i) => new Option(`${i + 1} / ${count}`, String(i))));
+    }
+    $("sayfa").value = String(page);
+    $("sayfa-geri").disabled = page === 0;
+    $("sayfa-ileri").disabled = page === count - 1;
+    nameTitles(found);
+  }
+
+  /** Bulunan yapımların adlarını katalogdan küçük gruplarla doldurur; sayfa değişince bırakır. */
+  async function nameTitles(rows) {
+    const wanted = [...new Map(rows.filter(({ imdb }) => !titleNames.has(imdb)).map(({ kind, imdb }) => [imdb, { kind, imdb }])).values()];
+    const first = $("eslesenler").firstChild;
+    for (let i = 0; i < wanted.length; i += NAMES_AT_ONCE) {
+      const result = await call("eslesmeler", { yapimlar: wanted.slice(i, i + NAMES_AT_ONCE) });
+      if (!result.ok) return;
+      for (const [imdb, title] of Object.entries(result.data.adlar)) titleNames.set(imdb, title);
+      for (const link of $("eslesenler").querySelectorAll("a")) link.textContent = titleNames.get(link.dataset.imdb) ?? link.dataset.imdb;
+      if ($("eslesenler").firstChild !== first) return;
+    }
+  }
+
+  function turnTo(next) {
+    page = next;
+    drawMatches();
+    $("ornekler").scrollIntoView();
   }
 
   const FORMAT_NAMES = { m3u8: "HLS", ts: "TS" };
@@ -302,14 +395,18 @@
   }
   for (let minutes = 12 * 60; minutes >= -12 * 60; minutes -= 30) $("kaydirma").add(new Option(shiftName(minutes), String(minutes)));
 
+  // Kayıtlı biçim tercihi. Sağlayıcı tek biçim verirken ekranda o görünür, tercih olduğu gibi kalır.
+  let preferred;
+
   function openPlayback({ order, guideShiftMin, fileSubtitles }, formats) {
     // Sağlayıcı biçim bildirmediyse ikisi de sunulur.
     const only = formats.length === 1 ? FORMAT_NAMES[formats[0]] : undefined;
+    preferred = order;
     $("bicimler").disabled = Boolean(only);
     $("bicim-notu").textContent = only
       ? `Sağlayıcınız yalnızca ${only} veriyor.`
       : "Kanallar sık takılıyorsa ötekini deneyin. İkisi de kanal sayfasında görünmeye devam eder.";
-    document.querySelector(`input[name=bicim][value=${order}]`).checked = true;
+    document.querySelector(`input[name=bicim][value=${only?.toLowerCase() ?? order}]`).checked = true;
     $("kaydirma").value = String(guideShiftMin);
     $("dosya-altyazisi").checked = fileSubtitles === true;
     say("oynatma-durumu", "");
@@ -495,7 +592,7 @@
     }
     pendingSource = source;
     say("kaynak-durumu", `${describe(result.data.account)}. Kategorileri seçip kaydedin.`, "iyi");
-    openCategories(result.data.categories, result.data.defaults);
+    openCategories(result.data.categories, result.data.defaults, result.data.previews);
   });
 
   $("ara").addEventListener("input", filter);
@@ -509,12 +606,29 @@
 
   $("eslesme-denetle").addEventListener("click", async () => {
     say("eslesme-durumu", "");
-    const result = await busy($("eslesme-denetle"), "Örnekler alınıyor…", () => call("eslesmeler", {}));
+    const result = await busy($("eslesme-denetle"), "Liste alınıyor…", () => call("eslesme-listesi", {}));
     if (!result.ok) return say("eslesme-durumu", result.text, "hata");
-    const { matched, unmatched } = result.data;
-    if (matched.length + unmatched.length === 0) return say("eslesme-durumu", "Henüz sorulan ad yok, birkaç dakika sonra yeniden deneyin.");
-    drawSamples(result.data);
+    const asked = result.data.liste.filter(({ state }) => state !== "bekliyor");
+    if (asked.length === 0) {
+      show("ornekler", false);
+      return say("eslesme-durumu", "Henüz sorulan ad yok, birkaç dakika sonra yeniden deneyin.");
+    }
+    matches = { matched: asked.filter(({ imdb }) => imdb), unmatched: asked.filter(({ imdb }) => !imdb) };
+    page = 0;
+    drawMatches();
     show("ornekler", true);
+    $("ornekler").open = true;
+  });
+
+  $("sayfa-geri").addEventListener("click", () => turnTo(page - 1));
+  $("sayfa-ileri").addEventListener("click", () => turnTo(page + 1));
+  $("sayfa").addEventListener("change", () => turnTo(Number($("sayfa").value)));
+  let pageSize = Number($("sayfa-boyu").value);
+  $("sayfa-boyu").addEventListener("change", () => {
+    // Ekrandaki ilk yapımın bulunduğu sayfada kalınır.
+    const first = page * pageSize;
+    pageSize = Number($("sayfa-boyu").value);
+    turnTo(Math.floor(first / pageSize));
   });
 
   const STATES = { eslesti: "Eşleşti", bulunamadi: "Katalogda bulunamadı", "bilgi-yok": "Sağlayıcı bilgi vermedi", bekliyor: "Henüz sorulmadı" };
@@ -548,11 +662,12 @@
   $("oynatma-formu").addEventListener("submit", async (event) => {
     event.preventDefault();
     say("oynatma-durumu", "");
-    const order = document.querySelector("input[name=bicim]:checked").value;
+    const order = $("bicimler").disabled ? preferred : document.querySelector("input[name=bicim]:checked").value;
     const result = await busy(event.submitter, "Kaydediliyor…", () => call("ayarlar", {
       order, guideShiftMin: Number($("kaydirma").value), fileSubtitles: $("dosya-altyazisi").checked,
     }));
     if (result.status === 401) return;
+    if (result.ok) preferred = order;
     say("oynatma-durumu", result.ok ? "Oynatma ayarları kaydedildi." : result.text, result.ok ? "iyi" : "hata");
   });
 
