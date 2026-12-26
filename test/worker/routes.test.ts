@@ -57,7 +57,7 @@ test("Stremio'daki Ayarla düğmesi kurulum sayfasına gider", async () => {
 
 test("oturumsuz istekler geri çevrilir", async () => {
   expect((await visit("/api/durum")).status).toBe(401);
-  for (const path of ["sina", "boyut", "kaydet", "yenile", "adres", "sil"]) expect((await post(`/api/${path}`)).status).toBe(401);
+  for (const path of ["sina", "boyut", "kaydet", "yenile", "adres", "ayarlar", "sil"]) expect((await post(`/api/${path}`)).status).toBe(401);
 });
 
 test("doğru parola oturum açar", async () => {
@@ -67,7 +67,7 @@ test("doğru parola oturum açar", async () => {
   expect(cookie).toMatch(/^oturum=\d+\.[\w-]{43}; Path=\/; Max-Age=43200; HttpOnly; Secure; SameSite=Strict$/);
   const status = await visit("/api/durum", { headers: cookieOf(cookie) });
   expect([status.status, status.headers.get("cache-control")]).toEqual([200, "no-store"]);
-  expect(await status.json()).toEqual({ categories: [], revision: 0, openings: [] });
+  expect(await status.json()).toEqual({ categories: [], revision: 0, openings: [], settings: { order: "hls", guideShiftMin: 0 } });
 });
 
 test("yanlış ya da biçimsiz parola", async () => {
@@ -88,6 +88,14 @@ test("bozuk JSON 400, çok büyük gövde 413, bilinmeyen adres 404", async () =
   expect((await post("/api/sina", { a: "x".repeat(70_000) }, session)).status).toBe(413);
   expect((await post("/api/baska", {}, session)).status).toBe(404);
   expect((await visit("/api/sil", { headers: session })).status).toBe(404);
+});
+
+test("oynatma ayarları sayfadan yazılır, geçersizi açıklamayla döner", async () => {
+  await install();
+  const session = await login();
+  expect(await (await post("/api/ayarlar", { order: "ts", guideShiftMin: 30 }, session)).json()).toEqual({ ok: true });
+  expect(await (await post("/api/ayarlar", { order: "ts", guideShiftMin: 7 }, session)).json()).toEqual({ hata: "invalid_input", metin: expect.any(String) });
+  expect(await (await visit("/api/durum", { headers: session })).json()).toMatchObject({ settings: { order: "ts", guideShiftMin: 30 } });
 });
 
 test("beş yanlış denemeden sonra giriş kilitlenir, eklenti çalışır, 15 dakika sonra açılır", async () => {

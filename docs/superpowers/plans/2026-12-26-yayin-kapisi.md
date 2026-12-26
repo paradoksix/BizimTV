@@ -230,6 +230,12 @@ Status.settings: Settings;
 - [ ] **Step 2:** `npx vitest run` → FAIL. **Step 3: Uygula.** Ayarlar şifreli `kv` kaydında `settings` adıyla durur. Sayfa kaydeder kaydetmez geçerlidir, TV'de eşitleme gerekmez. Hesap tek biçim veriyorsa biçim seçimi kapalıdır ve "Sağlayıcınız yalnızca TS veriyor" yazar.
 - [ ] **Step 4:** `npm run check` ve `npm run e2e` → PASS. **Step 5: Commit** `Add playback settings`
 
+**Uygularken alınan kararlar:**
+
+- Saat kaydırılmışsa sağlayıcının tam rehberi (`get_simple_data_table`) okunur. Kısa rehber sağlayıcının "şimdi"sinden başladığı için, ileri kaydırınca süren program onun dışında kalırdı. Tam rehber yoksa kısa rehbere dönülür. Bedeli: o sağlayıcıda ileri kaydırınca "Şimdi" boş kalabilir. Tam rehber gerçek sağlayıcıda denenmedi.
+- Bölüm yalnızca Xtream kaynağında görünür; M3U'da tek adres vardır, program bilgisi yoktur.
+- Ayar yazılırken kaynak değişir ya da her şey silinirse ayar yazılmaz, sayfa yeniden denemeyi söyler.
+
 ## Sonraki iş
 
 Film ve dizi: `docs/superpowers/specs/2026-12-26-film-dizi-design.md`. Oynatma kapıya dayandığı için bu plandan sonra gelir; onaylanınca kendi planı yazılır.

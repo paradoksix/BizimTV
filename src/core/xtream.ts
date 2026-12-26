@@ -94,15 +94,35 @@ const streamId = (channelId: string): string => channelId.slice(1);
 /** Kanal sayfası bunu bekler; bu yüzden listeden çok daha sabırsızdır. */
 const EPG_STALL_MS = 4_000;
 
-export async function fetchShortEpg(
+/** Süren program ve sonrakiler, sağlayıcının saatine göre. */
+export function fetchShortEpg(source: XtreamSource, channelId: string, f: Fetch, stallMs = EPG_STALL_MS): Promise<Programme[]> {
+  return listings(source, f, "get_short_epg", { stream_id: streamId(channelId), limit: "4" }, stallMs);
+}
+
+/** Saatleri kaydırılmış rehber; bitmiş programlar atılır. */
+export async function fetchGuide(source: XtreamSource, channelId: string, f: Fetch, now: number, shiftMin: number): Promise<Programme[]> {
+  if (shiftMin === 0) return fetchShortEpg(source, channelId, f);
+  // Kısa rehber sağlayıcının "şimdi"sinden başlar; kaydırılınca süren program onun dışında kalır.
+  const full = await listings(source, f, "get_simple_data_table", { stream_id: streamId(channelId) }, EPG_STALL_MS).catch(() => []);
+  const list = full.length > 0 ? full : await fetchShortEpg(source, channelId, f);
+  const shift = shiftMin * 60_000;
+  // Tam rehber günlerce uzayabilir; sayfa yalnızca ilk ikisini gösterir.
+  return list
+    .map(({ title, start, end }) => ({ title, start: start + shift, end: end + shift }))
+    .filter(({ end }) => end > now)
+    .slice(0, 4);
+}
+
+async function listings(
   source: XtreamSource,
-  channelId: string,
   f: Fetch,
-  stallMs = EPG_STALL_MS,
+  action: string,
+  query: Record<string, string>,
+  stallMs: number,
 ): Promise<Programme[]> {
-  const reply = await api(source, f, "get_short_epg", { stream_id: streamId(channelId), limit: "4" }, stallMs);
-  const listings = isFields(reply) && Array.isArray(reply.epg_listings) ? reply.epg_listings.filter(isFields) : [];
-  return listings
+  const reply = await api(source, f, action, query, stallMs);
+  const found = isFields(reply) && Array.isArray(reply.epg_listings) ? reply.epg_listings.filter(isFields) : [];
+  return found
     .map((row) => ({
       title: decodeTitle(row.title),
       start: Number(text(row.start_timestamp)) * 1000,

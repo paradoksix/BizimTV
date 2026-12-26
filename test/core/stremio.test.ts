@@ -213,6 +213,15 @@ test("sağlayıcı tek biçim veriyorsa o, hiç bildirmiyorsa ikisi sunulur", ()
   expect(count([])).toEqual(["HLS", "TS (HLS açılmazsa)"]);
 });
 
+test("TS istenirse önce o durur", () => {
+  const { streams } = streamBody({ id: "x1", name: "A" }, xtream(), ["m3u8", "ts"], GATE, "ts");
+  expect(streams.map((s) => [s.description, s.url])).toEqual([
+    ["TS", `${GATE}/yayin/x1.ts`],
+    ["HLS (TS açılmazsa)", `${GATE}/yayin/x1.m3u8`],
+  ]);
+  expect(streamBody({ id: "x1", name: "A" }, xtream(), ["m3u8"], GATE, "ts").streams.map((s) => s.description)).toEqual(["HLS"]);
+});
+
 test("M3U yayını da kapıyı gösterir, biçim adresten anlaşılır", () => {
   const m3u = { kind: "m3u", url: "http://p.example/" } as const;
   const streams = (url: string) => streamBody({ id: "m1", name: "A", url }, m3u, [], GATE).streams;

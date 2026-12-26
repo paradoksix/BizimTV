@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 import { type ErrorCode, SourceError } from "../../src/core/errors.ts";
 import { getText, MAX_BYTES } from "../../src/core/http.ts";
 import type { Fetch } from "../../src/core/types.ts";
-import { fetchAccount, fetchLive, fetchShortEpg, liveUrl } from "../../src/core/xtream.ts";
+import { fetchAccount, fetchGuide, fetchLive, fetchShortEpg, liveUrl } from "../../src/core/xtream.ts";
 import { viaPanel, xtream } from "./helpers.ts";
 
 const reply = (body: unknown, status = 200): Fetch => async () => Response.json(body, { status });
@@ -156,6 +156,25 @@ test("programı olmayan kanalda boş liste", async () => {
 
 test("program bilgisi gecikirse beklenmez", async () => {
   await expect(fetchShortEpg(xtream("yavas"), "x1", viaPanel, 50)).rejects.toEqual(new SourceError("unreachable"));
+});
+
+test.each([[0, "Ana Haber"], [60, "Sabah Haberleri"], [90, "Gece Filmi|Sabah Haberleri"], [-60, "Yerli Dizi: Çığ"], [-120, "Gece Kuşağı"]])(
+  "rehber %i dakika kaydırılınca süren program: %s",
+  async (shiftMin, titles) => {
+    const now = Date.now();
+    const list = await fetchGuide(xtream(), "x1", viaPanel, now, shiftMin);
+    expect(titles.split("|")).toContain(list[0]!.title);
+    expect(list[0]!.start).toBeLessThanOrEqual(now);
+    expect(list[0]!.end).toBeGreaterThan(now);
+  },
+);
+
+test("tam rehberi olmayan sağlayıcıda kısa rehber kaydırılır", async () => {
+  const now = Date.now();
+  const short: Fetch = (url, init) => (url.includes("get_simple_data_table") ? Promise.resolve(Response.json([])) : viaPanel(url, init));
+  const [raw] = await fetchShortEpg(xtream(), "x1", viaPanel);
+  const [first] = await fetchGuide(xtream(), "x1", short, now, 60);
+  expect(first).toEqual({ title: "Ana Haber", start: raw!.start + 3_600_000, end: raw!.end + 3_600_000 });
 });
 
 test("yayın adresi kaçışlanır", () => {

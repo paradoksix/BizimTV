@@ -125,10 +125,13 @@ const listRequests = new Map<string, number>();
 
 const base64 = (text: string) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
 
+/** Birer saatlik programlar; süren programın sırası 2'dir. */
+const PROGRAMMES = ["Gece Filmi", "Sabah Haberleri", "Ana Haber", "Yerli Dizi: Çığ", "Gece Kuşağı", "Belgesel"];
+
 function programmes(): object[] {
   const hour = 3600;
-  const start = Math.floor(Date.now() / 1000 / hour) * hour;
-  return ["Ana Haber", "Yerli Dizi: Çığ", "Gece Kuşağı"].map((title, i) => ({
+  const start = Math.floor(Date.now() / 1000 / hour - 2) * hour;
+  return PROGRAMMES.map((title, i) => ({
     title: base64(title),
     start_timestamp: String(start + i * hour),
     stop_timestamp: String(start + (i + 1) * hour),
@@ -221,6 +224,8 @@ export async function panel(request: Request): Promise<Response> {
       listRequests.set(url.host, (listRequests.get(url.host) ?? 0) + 1);
       return Response.json(data.streams);
     case "get_short_epg":
+      return Response.json({ epg_listings: programmes().slice(2, 5) });
+    case "get_simple_data_table":
       return Response.json({ epg_listings: programmes() });
     default: {
       const isSeries = /series/.test(url.searchParams.get("action") ?? "");

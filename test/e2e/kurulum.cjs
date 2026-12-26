@@ -94,7 +94,7 @@ async function run() {
   assert.equal(await kind("Film").isVisible(), false); // arşivi olmayan kaynak
   await fillSource("kullanici", "yanlis");
   await visible("Kullanıcı adı ya da şifre yanlış");
-  assert.equal(await page.getByRole("button", { name: "Kaydet" }).isVisible(), false);
+  assert.equal(await page.getByRole("button", { name: "Kaydet", exact: true }).isVisible(), false);
   await fillSource("kullanici", "parola");
   await visible("Hesap etkin");
   const box = (category, column) => page.getByRole("checkbox", { name: `${category}: ${column}`, exact: true });
@@ -103,7 +103,7 @@ async function run() {
   assert.equal(await box("Spor", "Ana sayfada").isChecked(), false);
 
   // Kategoriler
-  const save = page.getByRole("button", { name: "Kaydet" });
+  const save = page.getByRole("button", { name: "Kaydet", exact: true });
   assert.equal(await save.isDisabled(), true);
   await visible("Ana sayfa için en az bir kategori seçin");
   await box("Spor", "Ana sayfada").check();
@@ -208,6 +208,33 @@ async function run() {
   assert.deepEqual([changed.version, ...changed.catalogs.slice(0, 2).map((c) => c.name)], ["1.0.2", "Spor", "Yerli"]);
   assert.equal(changed.catalogs[2].name, "Haber");
 
+  // Oynatma ayarları
+  const firstStream = async () => (await (await fetch(address.replace("manifest.json", "stream/tv/bizimtv%3Ax1.json"))).json()).streams[0].description;
+  assert.equal(await firstStream(), "HLS");
+  assert.equal(await page.getByLabel("Program saatleri").inputValue(), "0");
+  await page.getByRole("radio", { name: "TS" }).check();
+  await page.getByLabel("Program saatleri").selectOption({ label: "1 saat 30 dakika ileri" });
+  await page.getByRole("button", { name: "Oynatmayı kaydet" }).click();
+  await visible("Oynatma ayarları kaydedildi");
+  assert.equal(await firstStream(), "TS");
+  await page.reload();
+  await box("Spor", "Ana sayfada").waitFor();
+  assert.equal(await page.getByRole("radio", { name: "TS" }).isChecked(), true);
+  assert.equal(await page.getByLabel("Program saatleri").inputValue(), "90");
+  await shot("7-oynatma");
+  // Sağlayıcı tek biçim veriyorsa seçim kapalıdır
+  await page.route("**/api/durum", async (route) => {
+    const reply = await route.fetch();
+    const body = await reply.json();
+    await route.fulfill({ response: reply, json: { ...body, account: { ...body.account, formats: ["ts"] } } });
+  });
+  await page.reload();
+  await visible("Sağlayıcınız yalnızca TS veriyor");
+  assert.equal(await page.getByRole("radio", { name: "HLS" }).isDisabled(), true);
+  await page.unroute("**/api/durum");
+  await page.reload();
+  await box("Spor", "Ana sayfada").waitFor();
+
   // Yenileme kaydedilmemiş seçimi silmez
   await box("Ulusal Kanallar", "Ana sayfada").check();
   await page.getByRole("button", { name: "Listeyi yenile" }).click();
@@ -241,6 +268,7 @@ async function run() {
   await page.getByRole("button", { name: "Her şeyi sil" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Sil" }).click();
   await visible("Silindi");
+  assert.equal(await page.getByRole("heading", { name: "Oynatma" }).isVisible(), false);
   assert.equal(await page.getByRole("heading", { name: "Son açılışlar" }).isVisible(), false);
   assert.equal(await page.getByRole("button", { name: "Eşleşmeleri denetle" }).isVisible(), false);
   assert.equal(await page.getByRole("link", { name: "Stremio'da kur" }).isVisible(), false);

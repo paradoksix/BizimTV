@@ -26,7 +26,7 @@ ol { margin: 0 0 18px; padding-inline-start: 22px; }
 li { margin-bottom: 12px; }
 label, legend { display: block; margin: 14px 0 6px; font-weight: 600; }
 .kucuk { color: var(--soluk); font-size: 14px; font-weight: 400; }
-input:not([type=checkbox], [type=radio]) {
+input:not([type=checkbox], [type=radio]), select {
   width: 100%; min-height: 46px; padding: 10px 12px; font: inherit; color: inherit;
   background: var(--alan); border: 1px solid var(--cizgi); border-radius: 8px;
 }

@@ -145,6 +145,8 @@ async function api(request: Request, url: URL, env: Env): Promise<Response> {
       return json(await profile.samples());
     case "yenile":
       return outcome(await profile.refreshNow());
+    case "ayarlar":
+      return outcome(await profile.setSettings(fields));
     case "adres":
       return json(await profile.rotate());
     case "sil":

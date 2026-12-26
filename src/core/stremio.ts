@@ -1,7 +1,7 @@
 import { ERROR_TEXT, type ErrorCode } from "./errors.ts";
 import { type GateFormat, gateFormat } from "./playback.ts";
 import { fold, refId } from "./text.ts";
-import type { Category, CategoryRef, Channel, Format, Kind, Programme, Selection, Source } from "./types.ts";
+import type { Category, CategoryRef, Channel, Format, Kind, Programme, Selection, Settings, Source } from "./types.ts";
 import { liveUrl } from "./xtream.ts";
 
 /** Stremio 8192 baytı aşan eklentiyi hesaba kaydetmez; kalanı adres ve bayraklar için paydır. */
@@ -235,8 +235,16 @@ export function metaBody(channel: Channel, category: string, epg: Programme[], n
   return { meta: { ...preview(channel, category), description } };
 }
 
+const FORMAT_NAME: Record<Format, string> = { m3u8: "HLS", ts: "TS" };
+
 /** Adresler yayın kapısını gösterir; sağlayıcının adresi yalnızca oynatma anında verilir. */
-export function streamBody(channel: Channel, source: Source, formats: Format[], gate: string): { streams: Stream[] } {
+export function streamBody(
+  channel: Channel,
+  source: Source,
+  formats: Format[],
+  gate: string,
+  order: Settings["order"] = "hls",
+): { streams: Stream[] } {
   const stream = (description: string, format: GateFormat): Stream => ({
     name: "BizimTV",
     description,
@@ -245,13 +253,13 @@ export function streamBody(channel: Channel, source: Source, formats: Format[], 
   });
   if (channel.url) return { streams: [stream("Yayın", gateFormat(channel.url))] };
   if (source.kind !== "xtream") return { streams: [] };
-  const hls = formats.length === 0 || formats.includes("m3u8");
-  const ts = formats.length === 0 || formats.includes("ts");
+  const both: Format[] = order === "ts" ? ["ts", "m3u8"] : ["m3u8", "ts"];
+  const offered = both.filter((format) => formats.length === 0 || formats.includes(format));
+  const [first] = offered;
   return {
-    streams: [
-      ...(hls ? [stream("HLS", "m3u8")] : []),
-      ...(ts ? [stream(hls ? "TS (HLS açılmazsa)" : "TS", "ts")] : []),
-    ],
+    streams: offered.map((format) =>
+      stream(format === first ? FORMAT_NAME[format] : `${FORMAT_NAME[format]} (${FORMAT_NAME[first!]} açılmazsa)`, format),
+    ),
   };
 }
 

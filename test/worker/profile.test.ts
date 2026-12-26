@@ -1,5 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterEach, expect, test, vi } from "vitest";
+import type { Profile } from "../../src/worker/index.ts";
 import { importKey, seal, unseal } from "../../src/worker/vault.ts";
 import { account, advance, breakAccount, endAccount, fresh, HOUR, ORIGIN, panelCount, panelFail, refs, row, saved, selection, shelfRefs } from "./helpers.ts";
 
@@ -50,6 +51,48 @@ test("kanal sayfası programı, yayın isteği iki biçimi verir", async () => {
   const stream = await get("/stream/tv/bizimtv%3Ax1.json");
   expect(JSON.parse(stream.body).streams).toHaveLength(2);
   expect(stream.cache).toBe("no-store");
+});
+
+const names = async (get: (path: string) => Promise<{ body: string }>) =>
+  JSON.parse((await get("/stream/tv/bizimtv%3Ax1.json")).body).streams.map((s: { description: string }) => s.description.split(" ")[0]);
+const guide = async (get: (path: string) => Promise<{ body: string }>) =>
+  JSON.parse((await get("/meta/tv/bizimtv%3Ax1.json")).body).meta.description as string;
+
+test("oynatma ayarları hemen geçerli olur", async () => {
+  const { stub, get } = await saved();
+  expect((await stub.status()).settings).toEqual({ order: "hls", guideShiftMin: 0 });
+  expect([await names(get), await guide(get)]).toEqual([["HLS", "TS"], expect.stringMatching(/Şimdi .* {2}Ana Haber\nSonra/)]);
+
+  expect(await stub.setSettings({ order: "ts", guideShiftMin: 60 })).toEqual({ ok: true });
+  expect([await names(get), await guide(get)]).toEqual([["TS", "HLS"], expect.stringMatching(/Şimdi .* {2}Sabah Haberleri\nSonra .* {2}Ana Haber$/)]);
+  // Yalnızca oynatma değişti; satırlar için TV'yi eşitlemek gerekmez.
+  expect((await stub.status()).revision).toBe(1);
+});
+
+test("geçersiz ayar yazılmaz, eskisi kalır", async () => {
+  const { stub } = await saved();
+  await stub.setSettings({ order: "ts", guideShiftMin: -30 });
+  expect(await stub.setSettings({ order: "ts", guideShiftMin: 10 })).toEqual({ error: "invalid_input" });
+  expect(await stub.setSettings(undefined)).toEqual({ error: "invalid_input" });
+  expect((await stub.status()).settings).toEqual({ order: "ts", guideShiftMin: -30 });
+});
+
+test("ayarlar kaynak ve seçim değişince korunur", async () => {
+  const { stub } = await saved();
+  await stub.setSettings({ order: "ts", guideShiftMin: 0 });
+  await stub.save({ source: account("html"), selection: { home: refs("<img src=x onerror=window.bozuldu=1>"), discover: [] } });
+  await stub.refreshNow();
+  expect((await stub.status()).settings).toEqual({ order: "ts", guideShiftMin: 0 });
+});
+
+test("ayar yazılırken her şey silinirse ayar geri gelmez", async () => {
+  const { stub } = await saved();
+  await runInDurableObject(stub, async (profile: Profile) => {
+    const writing = profile.setSettings({ order: "ts", guideShiftMin: 60 });
+    await profile.wipe();
+    expect(await writing).toEqual({ error: "changed" });
+  });
+  expect((await stub.status()).settings).toEqual({ order: "hls", guideShiftMin: 0 });
 });
 
 test("program alınamazsa kanal sayfası yine açılır", async () => {
@@ -202,7 +245,7 @@ test("sınama kategorileri ve varsayılan seçimi verir, hiçbir şey kaydetmez"
   expect(result.defaults.home).toEqual([]);
   expect(result.defaults.discover).toHaveLength(7);
   expect(result.account.status).toBe("active");
-  expect(await stub.status()).toEqual({ categories: [], revision: 0, openings: [] });
+  expect(await stub.status()).toEqual({ categories: [], revision: 0, openings: [], settings: { order: "hls", guideShiftMin: 0 } });
 });
 
 test("sağlayıcı değişirken aynı adlı kategorilerin seçimi önerilir", async () => {
@@ -225,7 +268,7 @@ test("kaydedilirken silinen profil geri gelmez", async () => {
   const saving = stub.save({ source: account("buyuk"), selection: { home: refs("Büyük Kategori 1"), discover: [] } });
   await stub.wipe();
   expect(await saving).toEqual({ error: "changed" });
-  expect(await stub.status()).toEqual({ categories: [], revision: 0, openings: [] });
+  expect(await stub.status()).toEqual({ categories: [], revision: 0, openings: [], settings: { order: "hls", guideShiftMin: 0 } });
 });
 
 test("sınama kayıtlı kaynağı bozmaz", async () => {
@@ -272,7 +315,8 @@ test("diskte ve durumda açık bilgi yok", async () => {
 
 test("her şeyi sil", async () => {
   const { stub, get } = await saved();
+  await stub.setSettings({ order: "ts", guideShiftMin: 60 });
   await stub.wipe();
-  expect(await stub.status()).toEqual({ categories: [], revision: 0, openings: [] });
+  expect(await stub.status()).toEqual({ categories: [], revision: 0, openings: [], settings: { order: "hls", guideShiftMin: 0 } });
   expect((await get("/manifest.json")).status).toBe(404);
 });

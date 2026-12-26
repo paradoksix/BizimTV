@@ -5,6 +5,7 @@ import { catalogEntry } from "../core/match.ts";
 import {
   type Client, gateFormat, type GateFormat, type Opened, type OpenResult, REOPEN_WINDOW_MS, resumingPlaylist, standing, startingPlaylist,
 } from "../core/playback.ts";
+import { DEFAULT_SETTINGS, readSettings } from "../core/settings.ts";
 import { loadSnapshot } from "../core/snapshot.ts";
 import { hasNumericHost, parseSource } from "../core/source.ts";
 import {
@@ -14,9 +15,9 @@ import {
 import { refId } from "../core/text.ts";
 import { type FileOption, type Shown, titleMeta, titleRow, titleStreams } from "../core/titles.ts";
 import type {
-  Account, Category, CategoryRef, Channel, Fetch, Kind, Programme, Selection, Shelf, Snapshot, Source, Title,
+  Account, Category, CategoryRef, Channel, Fetch, Kind, Programme, Selection, Settings, Shelf, Snapshot, Source, Title,
 } from "../core/types.ts";
-import { fetchShortEpg } from "../core/xtream.ts";
+import { fetchGuide } from "../core/xtream.ts";
 import { type Counts, Matcher, type Item } from "./matcher.ts";
 import { importKey, seal, type Sealed, unseal } from "./vault.ts";
 
@@ -44,6 +45,7 @@ export interface Status {
   revision: number;
   token?: string;
   openings: OpeningLog[];
+  settings: Settings;
   /** Eşleştirmenin ilerleyişi. Açık film ya da dizi rafı yoksa bulunmaz. */
   library?: Counts;
 }
@@ -318,8 +320,20 @@ export class Profile extends DurableObject<Env> {
       openings: (await this.#openingLog())
         .slice(0, SHOWN_OPENINGS)
         .map(({ at, channel, agent, client, result }) => ({ at, channel, agent, client, result })),
+      settings: await this.#settings(),
       ...(titles.length > 0 ? { library: this.#matcher.counts(titles, this.now()) } : {}),
     };
+  }
+
+  async setSettings(input: unknown): Promise<{ ok: true } | { error: "invalid_input" | "changed" }> {
+    const epoch = this.#epoch;
+    const settings = readSettings(input);
+    if (!settings) return { error: "invalid_input" };
+    const sealed = await seal(await this.#vaultKey(), settings);
+    // Bu arada "Her şeyi sil" dendiyse ayar geri gelmesin.
+    if (epoch !== this.#epoch) return { error: "changed" };
+    this.#putSecret("settings", sealed);
+    return { ok: true };
   }
 
   async refreshNow(): Promise<{ ok: true } | { error: ErrorCode }> {
@@ -546,7 +560,7 @@ export class Profile extends DurableObject<Env> {
     if (type !== "tv") return ok(titleStreams(await this.#files(type, id), gate), NEVER);
     const source = await this.#secret<Source>("source");
     const found = await this.#findChannel(id);
-    return source && found ? ok(streamBody(found.channel, source, index.account.formats, gate), NEVER) : NOT_FOUND;
+    return source && found ? ok(streamBody(found.channel, source, index.account.formats, gate, (await this.#settings()).order), NEVER) : NOT_FOUND;
   }
 
   /** Bir filmin ya da bölümün açık raflardaki dosyaları. `id`: "tt…", "tt…:1:2", "bizimtv:f3" ya da "bizimtv:d2:1:1". */
@@ -608,14 +622,16 @@ export class Profile extends DurableObject<Env> {
 
   async #programmes(channel: Channel): Promise<Programme[]> {
     const now = this.now();
-    const cached = this.#epg.get(channel.id);
+    const { guideShiftMin } = await this.#settings();
+    const cacheKey = `${channel.id}|${guideShiftMin}`;
+    const cached = this.#epg.get(cacheKey);
     if (cached && cached.until > now) return cached.list;
     const source = await this.#secret<Source>("source");
     if (source?.kind !== "xtream" || channel.url) return [];
-    const list = await fetchShortEpg(source, channel.id, request).catch(() => []);
+    const list = await fetchGuide(source, channel.id, request, now, guideShiftMin).catch(() => []);
     const current = list.find((p) => p.start <= now && now < p.end);
     if (this.#epg.size >= 500) this.#epg.clear();
-    this.#epg.set(channel.id, { until: current?.end ?? now + NO_EPG_MS, list });
+    this.#epg.set(cacheKey, { until: current?.end ?? now + NO_EPG_MS, list });
     return list;
   }
 
@@ -801,6 +817,10 @@ export class Profile extends DurableObject<Env> {
       if (channel) return { channel, category: category.name };
     }
     return undefined;
+  }
+
+  async #settings(): Promise<Settings> {
+    return (await this.#secret<Settings>("settings")) ?? DEFAULT_SETTINGS;
   }
 
   #vaultKey(): Promise<CryptoKey> {
