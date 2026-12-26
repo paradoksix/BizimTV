@@ -1,0 +1,137 @@
+# ViTV yol haritası
+
+ViTV işine başlayan her oturum önce bunu okur. Kapsam ve kararlar `docs/tizen-uygulamasi-ozellikler.md`, kurulum değerleri `docs/tizen-kurulum.md` içindedir.
+
+**Şu an:** Aşama 0 başlamadı. Uygulama kodu yok; TV'de yalnızca boş deneme uygulaması kurulu.
+
+Aşama bitince bu satırı ve 3. bölümdeki sonuç sütununu güncelle. Yeni oturum buradan devam eder.
+
+## 1. Sıra
+
+Her aşama bitti ölçütü sağlanınca kapanır. 2. aşamanın tasarımı onaylanmadan uygulama kodu yazılmaz; 0 ve 1'de yazılan deneme uygulaması atılır, ürüne taşınmaz.
+
+| Aşama | İş | Bitti sayılır |
+|---|---|---|
+| 0. Araçlar | Bulutta SDK ve Chromium 120; uydurma sağlayıcının eksikleri (3. bölüm); Windows'ta depo kopyası, TV bağlantısı; TV'den kayıt almanın yolu; kurulumun veriyi silip silmediği (D1, D2) | Bir satırlık değişiklik TV'de görülüyor ve uygulamanın kaydı bilgisayardan okunuyor |
+| 1. TV denemeleri | 3. bölümdeki denemeler, tek bir deneme uygulamasında | Her satırın sonucu ve tasarıma etkisi yazıldı |
+| 2. Tasarım | `superpowers:brainstorming` ile: ekranlar ve kumandayla gezinme, ViTV'nin kendi TV görünümü, eşleştirme, saklama, hata durumları. Belge `docs/superpowers/specs/` altına | Kullanıcı ekran taslaklarını görüp tasarımı onayladı |
+| 3. Plan | `superpowers:writing-plans`. İki plan: önce sunucu ve kurulum sitesi (canlı eklentiyi etkiler), sonra TV uygulaması | Kullanıcı onayladı |
+| 4. Geliştirme | Aşağıdaki dilimler; önce test, sonra kod | Her dilim TV'de denendi ve kullanıcı gördü |
+| 5. Kabul | Kullanıcı kendi TV'sinde birkaç gün gerçek hesapla kullanır | Bulunan sorunlar kapandı, ilk sürüm etiketlendi |
+
+**4. aşamanın dilimleri.** Kullanıcıya ilk sürüm hepsi birlikte sunulur; dilimler yalnızca yapım sırasıdır.
+
+1. İskelet: `src/core` uyarlaması, eşleştirme, kanal listesi, bir kanalın oynaması
+2. Canlı TV: kategoriler, arama, favoriler, kanal değiştirme, program bilgisi, yeniden bağlanma, buffer
+3. Film ve dizi: raflar, ayrıntı, kaldığı yerden devam, sonraki bölüm, ses ve altyazı
+4. Profiller, renkli tuşlar, gizleme ve sıralama, ayarlar
+5. Dayanıklılık: internet kesintisi, arka plan ve dönüş, bellek, tanılama; gerekiyorsa yedekleme
+
+## 2. Çalışma düzeni
+
+- **Bulut:** kod, testler, Chromium 120'de arayüz (`tizen9-chromium`). TV'ye ulaşamaz.
+- **Windows (Desktop Commander ile):** imzalama, kurma, TV'de hata ayıklama. Adımlar `tvde-dene` becerisinde. Depo herkese açık olduğu için Windows kopyası parola istemeden güncellenir: bulut dala gönderir, Windows çeker.
+- Desktop Commander yavaş kalırsa yedek yol, Claude'u doğrudan Windows'ta yerel oturumla açmaktır; orada `tizen-*` becerileri TV'ye kendisi ulaşır.
+- **Kod yeri:** depo kökünde ayrı bir klasör (öneri `tv/`), `src/` altında değil. `src/` altındaki her dosya Worker'ın tür denetimine girer ve canlı eklentinin yayına çıkmasını durdurabilir. Klasörün kendi `tsconfig`'i, vitest projesi ve paketleme adımı olur, `npm run check` hepsini kapsar. Bugünkü `check` `tv/` klasörünü denetlemez.
+- **Paketleme:** SDK proje klasöründe ne varsa pakete koyar. TypeScript kaynağı ve testler proje klasörünün dışında durur, içine yalnızca tek dosyalık derleme çıkar; derleme hedefi `chrome120`. `config.xml` elle oluşturulmaz (eklenti engeller), `tizen-create-project` açar, sonra düzenlenir.
+- Arayüz ve kodun tamamı `.wgt` içindedir. Uzak sunucudan kod yükleyen uygulama mağazaya kabul edilmez.
+
+**Hangi beceri ne işe yarar**
+
+| Beceri | TV'de |
+|---|---|
+| `tizen-create-project`, `tizen-build-project`, `tizen-certificate-manager`, `tizen-remote-device`, `tizen-install-app` | Bu TV'de çalıştı |
+| `tizen-webapp-debug`, `tizen-playwright-test` | Çalışması beklenmez: ürün TV'sine özel yol içermiyorlar. Yerine D1; o çalışırsa Playwright `--no-setup` ile bağlanabilir |
+| `tizen-dlog-analyzer`, `tizen-screenshot` | Güvenme: Samsung, TV'den sistem kaydı ve kök erişimi verilmediğini yazıyor (`docs/samsung/7-sik-sorulanlar/application-testing.md`, 21 ve 22) |
+| `tizen-action-skills` | Kurulmaz. Uygulamayı TV'nin yapay zekâ asistanına bağlar, kapsam dışı |
+
+## 3. TV denemeleri
+
+Önce uydurma sağlayıcı (`mock/`) ve herkese açık test yayınları kullanılır. Gerçek hesap isteyenler (G) biriktirilir ve bir seferde yapılır; D satırları bitmeden hesap istenmez.
+
+**Deneme uygulaması:** çalışma dalında `tv-deneme/` klasöründe durur, kendi kimliğiyle açılır, `main`'e girmez ve denemeler bitince silinir. TV'deki boş ViTV'nin üstüne kurulmaz; o, D13 için yerinde kalır.
+
+**Uydurma sağlayıcı:** `bizimtv-prova` adıyla yayında (`wrangler.prova.jsonc`), `http` üzerinden de yanıt veriyor ve CORS başlığı göndermiyor, yani D4'e uygun. Eklenecekler, önce testle: hiç bitmeyen ve istenince kesilen TS (D3), gelen User-Agent'ı geri söyleme (D4), büyük arşiv (D10), örnek dosyalar (D8, D9). Örnekler buluttaki `ffmpeg` ile üretilir. Yeniden yayımlamadan önce kullanıcıya sorulur.
+
+**G denemeleri:** hesabı kullanıcı sağlar ve bilgileri yalnızca kendisi, TV'de girer. Hesap tek bağlantılı olabilir ve yalnızca TS verebilir; o sırada başka yerde açılmaz. Hata ayıklama bağlantısı kapalı tutulur, çünkü istek adreslerinde şifre görünür. Bitince uygulamanın verisi silinir.
+
+| No | Deneme | Geçer | Geçmezse | Sonuç |
+|---|---|---|---|---|
+| D1 | Uygulamayı hata ayıklama kipinde açma (SDK'nın `tz run -d` komutu), bilgisayardan Chrome ile bağlanma | Konsol kaydı okunuyor, sayfa yenilenebiliyor. Motor sürümü de buradan okunur | Uygulama kaydını ekranda gösterir ya da bilgisayardaki küçük bir alıcıya yollar (güvenlik duvarı izni ister, kullanıcıya sorulur) | |
+| D2 | `localStorage` ve IndexedDB'ye değer yaz, üstüne yeni sürüm kur | Değerler duruyor | Yedekleme ilk sürüme girer. **Beklenen sonuç budur:** Samsung belgesi böyle yazıyor, SDK da kurmadan önce eski sürümü kaldırıyor | |
+| D3 | AVPlay ile hiç bitmeyen MPEG-TS, 20 dakika; sonra yayını sunucudan kes | Oynuyor, kesinti anlaşılıyor, yeniden açılıyor | **Dur, kullanıcıya söyle:** sağlayıcı yalnızca bunu veriyor | |
+| D4 | CORS başlığı vermeyen `http` adresinden `fetch`; gönderilen User-Agent | Yanıt okunuyor | **Dur, kullanıcıya söyle:** listeleri başka yoldan almak mimariyi değiştirir | |
+| D5 | Renk menüsü: uygulamada açılıyor mu, dört tuş geliyor mu, art arda basınca açık kalıyor mu | Üçü de evet | Renkli tuş kullanımı kullanıcıyla yeniden konuşulur | |
+| D6 | CH, sayı, medya, Geri ve Ana Ekran tuşları | Kaydedilen tuşlar geliyor. CH için iki Samsung belgesi çelişiyor | CH yerine yön tuşları | |
+| D7 | Kanal açılış süresi: 4 ve 10 saniyelik buffer | Ölçüldü | — | |
+| D8 | Film içi SRT, TV'nin "Altyazı" ayarı açık ve kapalı; birden çok ses izi | Metin olayla geliyor, ses değişiyor | Altyazı kapsamı kullanıcıyla konuşulur | |
+| D9 | H.264 4K, HEVC 4K, MP2 ve DTS ses örnekleri | Hangi hata kodunun geldiği yazıldı | — | |
+| D10 | Uydurma büyük arşiv: 20.000 kanal, 4.000 film, 2.000 dizi. `mock/` şu an en çok 100 film veriyor, genişletilir | Akıcı geziliyor, uygulama kapanmıyor. Belgeler deneme kurulumu için 120 MB, mağaza için 380 MB sınır yazıyor; hedef 120 | Kategori kategori yükleme | |
+| D11 | `crypto.subtle` ile dışarı verilemeyen anahtar, IndexedDB'de. Chromium 120'de var, TV'de denenmedi | Yeniden açınca çözülüyor | Saklama kullanıcıyla konuşulur | |
+| D12 | Canlı yayındayken Ana Ekran'a çıkıp dönme | Yayın geri geliyor | Yayın baştan açılır | |
+| D13 | Uygulama ertesi gün ve geliştirici modu kapalıyken duruyor mu | Duruyor | Başka yol kullanıcıyla kararlaştırılır | Kapat-aç ve fişten çekmede durdu (2026-12-26) |
+| G1 | Sağlayıcının listesi ve yayını TV'den doğrudan açılıyor | Açılıyor | **Dur, kullanıcıya söyle** | |
+| G2 | Bir canlı kanal 20 dakika, on kanal arka arkaya | Kopmuyor ya da kendisi dönüyor | — | |
+| G3 | MKV filmde ileri ve geri sarma, kaldığı yerden devam | Çalışıyor | — | |
+
+D3 için yedek yol, `test/e2e/kopma.mjs` içindeki üreteci bilgisayarda çalıştırmaktır; `ffmpeg` ve güvenlik duvarı izni ister, bilgisayarda ikisi de yok.
+
+## 4. Tasarımda karara bağlanacaklar
+
+**Kullanıcıya sorulacaklar** (teker teker, tasarım aşamasında):
+
+1. Eklentide kayıtlı hesap "TV'ye gönder" ile aktarılabilsin mi? Öneri: evet; eklentinin kaydı silinmez.
+2. Aynı hesap iki yerde açılınca kim kalsın? Öneri: son açan. ViTV sınırlı sayıda dener, sonra "başka cihazda açılmış olabilir" der.
+3. PIN gelmeden yetişkin kategorileri Ayarlar'dan açılabilsin mi? Öneri: evet, onayla.
+4. D2 veriyi siliyorsa yedek nerede dursun? "Profiller yalnızca TV'de" kararını değiştirebilir.
+5. ViTV'nin görünümü. `DESIGN.md` yalnızca kurulum sayfası içindir.
+
+**Eşleştirmenin uyması gerekenler**
+
+- Kodu TV gösterir (QR ve elle yazılacak kısa kod). Kullanıcı kodu telefonda, parolayla girilen kurulum sayfasında onaylar.
+- Kısa kod tek başına hesabı vermez: TV en az 128 bitlik kendi anahtarıyla, bir kez alır. Kod denemelerinin ayrı sınırı olur; giriş kilidi paylaşılırsa ev sahibi dışarıda kalır.
+- Öneri: QR adresinin `#` bölümünde TV'nin açık anahtarı bulunur, telefon hesabı onunla şifreler, sunucu yalnızca şifreli metin görür.
+- Geçici kayıt ayrı bir Durable Object'te durur. `Profile` içinde olursa tek alarmı film eşleştirmeyle paylaşır ve silme kaçabilir; `kaydet` kullanılırsa canlı eklentinin hesabı değişir. "Eklentinin durumu değişmedi" testi yazılır.
+- Sunucu adresi depoya yazılmaz; paketlerken git'in görmediği bir dosyadan gelir.
+- Telefon yalnızca biçimi denetler. Bağlantıyı TV sınar, çünkü sağlayıcıya o bağlanacak.
+- IPTV sayfasının "ayarları" neyi değiştirecek? Geçici kopya silindiği için TV'deki hesabı sonradan göremez; tasarımda netleştirilir.
+
+**Saklama**
+
+- Yalnızca şifre değil, kaynağın tamamı ve M3U listesi şifrelenir; M3U adreslerinin içinde de şifre bulunur. Bu, meraklı bakışı ve kayıtlara sızmayı önler, TV'nin deposunu ele geçirene karşı kesin koruma değildir.
+- Samsung'un `keymanager`'ı artık kullanılamıyor (`docs/samsung/9-magaza/launch-checklist.md`).
+- Favori, geçmiş ve gizli kategori kaydı hesap, öğe numarası, ad ve kategoriyi birlikte tutar. Numara tek başına yetmez: sağlayıcı değişince başka kanalı gösterir. Tek bir başarısız yenilemede kayıt silinmez.
+
+## 5. `src/core` TV'de
+
+| Dosya | Durum |
+|---|---|
+| `categories`, `text`, `types`, `m3u`, `library`, `xtream` | Olduğu gibi |
+| `source` | `URL.parse` Chromium 120'de yok (denendi), hesap girişi çöker. `URL.canParse` ve `new URL` ile değiştirilir. TV 10.0 olduğu için orada görünmez |
+| `http`, `snapshot`, `settings`, `errors` | Küçük uyarlama: 24 MB sınırı ve User-Agent buluta göre, hata metinleri "bulut" diyor; API yanıt vermeyince M3U'ya düşer ve kanal numaraları değişir |
+| `playback`, `stremio`, `titles`, `match` | Stremio'ya özel. Arama, şimdiki/sonraki program ve biçim seçimi buradan ayrılır; yeniden açma sınırları örnek alınır |
+
+- Kural: `src/core` Chromium 120'de çalışır; bunu sınayan bir test eklenir.
+- Modül betiği `file://` altında çalışmayabilir; kod tek dosyada paketlenir.
+- Sızıntı taramasına (`tools/tara.mjs`) özel ağ adresi, DUID ve sertifika parolası kalıpları eklenir; bugün üçünü de görmüyor.
+
+## 6. AVPlay'de bilinen tuzaklar
+
+Kaynak: `docs/samsung/5-uygulama-gelistirme/avplay-api.md`. "TV'de" yazanlar açık kaynak bir oynatıcının (`muratcode/iptv-player-tizen`, MIT) kendi TV ölçümüdür; bizim TV'de doğrulanmadı.
+
+- `prepare` ekranı dondurur, `prepareAsync` kullan. `seekTo` ya da `prepareAsync` sürerken başka komut verme; komutları sıraya koy (TV'de).
+- Buffer yalnızca `IDLE` durumunda ayarlanır, en az 4 saniyedir ve açılışı da o kadar geciktirir. Öneri: açılış tamponu sabit 4–5 saniye, kullanıcının ayarı kopma sonrası tamponu değiştirir.
+- `onbufferingcomplete` süre dolunca da gelir; donmayı oynatma süresinin ilerlemediğinden anla.
+- Ses izi yalnızca oynarken değişir. Altyazı metni olayla gelir, uygulama çizer; resim altyazı gelmez (TV'de).
+- `onerrormsg` yayın adresini içerir; yalnızca `error_code` alınır.
+- `seekTo(0)` çalışmaz. Bazı MKV'lerde sarma olmaz, geri çağrı hiç gelmeyebilir; bekçi süre koy (TV'de).
+- Üç görüntü kipi var: sığdır, doldur, otomatik.
+- Kare hızı iz bilgisinde yok; 4K uyarısı sağlayıcının bilgisinden ya da hatadan sonra verilir.
+- `registerKeyBatch` desteklenmeyen tek bir tuş adında bütünüyle hata verir; önce `getSupportedKeys`.
+- Web Inspector yeni Chrome sürümlerinde düzgün çalışmayabilir (`application-testing.md`, 19).
+
+## 7. Sertifika ve mağaza
+
+- Yazar ve dağıtıcı sertifikası **2027-12-26'da** bitiyor (paketin imzasından okundu). Aynı yazar sertifikasıyla yenilenir; Kasım 2027'de başla. Bitince kurulu uygulamanın açılıp açılmadığı bilinmiyor.
+- TV fabrika ayarına dönerse DUID değişir, dağıtıcı sertifikası yeniden alınır.
+- Mağaza ilk sürümden sonradır. Türkiye'de yayımlamak Samsung'un ortaklık onayını ister ve uzun sürebilir; başvuruya kullanıcı karar verir. Baştan gözetilecek kurallar `docs/samsung/README.md` içinde, "Mağazaya kabul için baştan tasarlanacaklar". Samsung'un IPTV uygulamalarına özel koşulu denetlenmedi.

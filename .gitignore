@@ -13,3 +13,11 @@ worker-configuration.d.ts
 profiles.xml
 device-profile.xml
 samsung-auth-data.json
+duid*.txt
+*password*.env
+*password*.txt
+# Tizen derleme çıktıları; bazıları bilgisayardaki kullanıcı adını içerir
+.tizen-rds/
+.buildResult/
+Debug/
+Release/
