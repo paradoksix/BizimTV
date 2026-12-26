@@ -214,6 +214,7 @@ async function run() {
   assert.equal(await page.getByLabel("Program saatleri").inputValue(), "0");
   await page.getByRole("radio", { name: "TS" }).check();
   await page.getByLabel("Program saatleri").selectOption({ label: "1 saat 30 dakika ileri" });
+  await page.getByLabel("Filmlerde gömülü altyazıyı dene").check();
   await page.getByRole("button", { name: "Oynatmayı kaydet" }).click();
   await visible("Oynatma ayarları kaydedildi");
   assert.equal(await firstStream(), "TS");
@@ -221,6 +222,7 @@ async function run() {
   await box("Spor", "Ana sayfada").waitFor();
   assert.equal(await page.getByRole("radio", { name: "TS" }).isChecked(), true);
   assert.equal(await page.getByLabel("Program saatleri").inputValue(), "90");
+  assert.equal(await page.getByLabel("Filmlerde gömülü altyazıyı dene").isChecked(), true);
   await shot("7-oynatma");
   // Sağlayıcı tek biçim veriyorsa seçim kapalıdır
   await page.route("**/api/durum", async (route) => {

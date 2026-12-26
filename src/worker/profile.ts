@@ -512,6 +512,7 @@ export class Profile extends DurableObject<Env> {
     const target = source && (await this.#target(source, id, format));
     if (!target) return { kind: "missing" };
     const connections = (await this.#secret<Index>("index"))?.account.maxConnections;
+    const { fileSubtitles } = await this.#settings();
     const log = await this.#openingLog();
     if (epoch !== this.#epoch) return { kind: "missing" };
 
@@ -525,9 +526,9 @@ export class Profile extends DurableObject<Env> {
 
     if (client === "probe") {
       // Film yavaş akan bir dosyadır; ikinci bağlantı ancak hesap izin veriyorsa görüntüyü kesmez.
-      if (target.file && (connections ?? 1) > 1) return { kind: "redirect", url: target.url };
-      if (since >= REOPEN_WINDOW_MS) note("geri");
-      return { kind: "refused" };
+      const allowed = target.file && ((connections ?? 1) > 1 || fileSubtitles === true);
+      if (since >= REOPEN_WINDOW_MS) note(allowed ? "izin" : "geri");
+      return allowed ? { kind: "redirect", url: target.url } : { kind: "refused" };
     }
     if (client === "mpv" && target.format === "ts" && !segment) {
       if (!session) return { kind: "playlist", body: startingPlaylist(path, crypto.randomUUID().slice(0, 8)) };
