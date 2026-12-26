@@ -68,7 +68,7 @@ const html = () => ({
   streams: [channel(1, "TRT 1", "1")],
 });
 
-const VIDEO = "https://raw.githubusercontent.com/mediaelement/mediaelement-files/master/big_buck_bunny.mp4";
+export const VIDEO = "https://raw.githubusercontent.com/mediaelement/mediaelement-files/master/big_buck_bunny.mp4";
 const POSTER = "https://images.metahub.space/poster/small/tt0063350/img";
 
 const film = (stream_id: number, name: string, category_id: string, added: number, extra: object = {}) => ({
