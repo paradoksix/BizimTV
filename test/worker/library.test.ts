@@ -364,3 +364,33 @@ test("kaynaklar arasında gidip gelince eşleşmeler yeniden sorulmaz", async ()
   expect(await stub.save({ source: { saved: id } })).toHaveProperty("token");
   expect(await library(stub)).toEqual(before);
 });
+
+test("kurallar değişince her ad bir kez yeniden sorulur; bulunan eşleşme yenisi çıkana dek kalır", async () => {
+  const { stub } = await saved("kullanici", chosen);
+  await match(stub);
+  const before = await library(stub);
+  await runInDurableObject(stub, (_, state) => {
+    state.storage.sql.exec("UPDATE match SET rule = 0");
+    // Eski kuralın yanlış bağladığı ad ile yeni kuralın bulamayacağı ad.
+    state.storage.sql.exec("UPDATE match SET imdb = 'tt9999999' WHERE imdb = 'tt0063350'");
+    state.storage.sql.exec("UPDATE match SET imdb = 'tt8888888' WHERE imdb IS NULL");
+  });
+  expect(await library(stub)).toEqual({ titles: 6, matched: 6, waiting: 6 });
+  await stub.refreshNow();
+  await match(stub);
+  const after = (await stub.matches()).map(({ imdb }) => imdb);
+  expect(after).toContain("tt0063350");
+  expect(after).not.toContain("tt9999999");
+  expect(after.filter((imdb) => imdb === "tt8888888").length).toBe(before!.titles - before!.matched);
+  expect((await library(stub))!.waiting).toBe(0);
+});
+
+test("kural numarası olmayan eski kayıt açılır", async () => {
+  const { stub } = await saved("kullanici", chosen);
+  await match(stub);
+  await runInDurableObject(stub, (_, state) => {
+    state.storage.sql.exec("ALTER TABLE match DROP COLUMN rule");
+    new Matcher(state.storage.sql);
+    expect(state.storage.sql.exec("SELECT DISTINCT rule FROM match").toArray()).toEqual([{ rule: 0 }]);
+  });
+});

@@ -31,6 +31,10 @@ test.each<[string, string, number | undefined]>([
   ["Borat (Uzun Alt Başlık)", "Borat (Uzun Alt Başlık)", undefined],
   ["[TR Dublaj]", "[TR Dublaj]", undefined],
   ["  Ayla   (2017)  ", "Ayla", 2017],
+  ["mavi.kapinin.ardi.1974.1080p.web-dl.x264.ac3", "mavi kapinin ardi", 1974],
+  ["Mavi.Kapi.3.2012", "Mavi Kapi 3", 2012],
+  ["Mavi.Kapi.2023.anime", "Mavi Kapi", 2023],
+  ["Mavi Kapı; Son Perde [TR] [2015]", "Mavi Kapı: Son Perde", 2015],
 ])("ad ayıklama: %s", (name, text, year) => {
   expect(queryOf(title(name), NOW)).toEqual({ text, ...(year ? { year } : {}) });
 });
@@ -65,7 +69,14 @@ test.each<[string, ReturnType<typeof film>, Info, string | null, number]>([
   ["yıl yok, bilgideki yıl başka", film("Yılsız Film"), { year: 1969 }, null, 2],
   ["yıl yok, numara aynı", film("Yılsız Film"), { year: 1969, tmdb: 10331 }, "tt0063350", 3],
   ["yıl yok, bilgi yok", film("Yılsız Film"), {}, null, 2],
-  ["doğrusu ikinci sırada", film("İkinci Sırada", 2005), {}, null, 1],
+  ["ikinci sırada yalnız yıl tutuyor, numara yok", film("İkinci Sırada", 2005), {}, null, 2],
+  ["adı ve yılı tutan, yalnız yılı tutan ilk sonuçtan öncedir", film("Mavi Kapı", 2024), {}, "tt0000011", 2],
+  ["ilk sonucu numara doğrularsa o kalır", film("Mavi Kapı", 2024), { tmdb: 50 }, "tt0000010", 4],
+  ["adı ve yılı tutan tek sonuç alt sıradadır", film("Mavi Kapı", 1999), {}, "tt0000012", 1],
+  ["yalnız yılı tutan alt sıradaki, numara aynı", film("Yeşil Kapı", 2021), { tmdb: 53 }, "tt0000013", 3],
+  ["yalnız yılı tutan alt sıradaki, numara başka", film("Yeşil Kapı", 2021), { tmdb: 54 }, null, 3],
+  ["yıl yok, adı ve bilgideki yılı tutan önce gelir", film("Mavi Kapı"), { year: 2024 }, "tt0000011", 2],
+  ["yıl yok, numara alt sıradakini gösterir", film("Mavi Kapı"), { tmdb: 52 }, "tt0000012", 4],
   ["sonucun tarihi yok", film("Tarihsiz", 2005), {}, null, 1],
 ])("eşleştirme: %s", async (_, query, info, imdb, requests) => {
   let count = 0;
@@ -75,6 +86,10 @@ test.each<[string, ReturnType<typeof film>, Info, string | null, number]>([
 
 test("dizide yıl aralığının başı sayılır", async () => {
   expect(await findImdb("series", film("Pioneer One", 2010), viaCinemeta, async () => ({}))).toBe("tt1748166");
+});
+
+test("adı içinde geçen başka dizi, adı birebir tutanın yerini almaz", async () => {
+  expect(await findImdb("series", film("Kum"), viaCinemeta, async () => ({ year: 2021 }))).toBe("tt0000015");
 });
 
 test("gereksizse sağlayıcıya sorulmaz", async () => {

@@ -17,6 +17,12 @@ const ENTRIES: Entry[] = [
   { id: "tt0000004", type: "movie", name: "Yanlış İlk Sonuç", releaseInfo: "1950", found: ["İkinci Sırada"] },
   { id: "tt0000005", type: "movie", name: "Doğru İkinci Sonuç", releaseInfo: "2005", found: ["İkinci Sırada"] },
   { id: "tt0000006", type: "movie", name: "Tarihsiz", releaseInfo: "", found: ["Tarihsiz"] },
+  { id: "tt0000010", type: "movie", name: "Mavi Kapının Ardı", releaseInfo: "2024", moviedb_id: 50, found: ["Mavi Kapı", "Yeşil Kapı"] },
+  { id: "tt0000011", type: "movie", name: "Mavi Kapi", releaseInfo: "2024", moviedb_id: 51, found: ["Mavi Kapı"] },
+  { id: "tt0000012", type: "movie", name: "Mavi Kapı", releaseInfo: "1999", moviedb_id: 52, found: ["Mavi Kapı"] },
+  { id: "tt0000013", type: "movie", name: "The Green Door", releaseInfo: "2021", moviedb_id: 53, found: ["Yeşil Kapı"] },
+  { id: "tt0000014", type: "series", name: "Kumdan", releaseInfo: "2021-2023", moviedb_id: 60, found: ["Kum"] },
+  { id: "tt0000015", type: "series", name: "Kum", releaseInfo: "2021", moviedb_id: 61, found: ["Kum"] },
   { id: "tt1748166", type: "series", name: "Pioneer One", releaseInfo: "2010-2011", moviedb_id: 7, found: ["Pioneer One"] },
 ];
 

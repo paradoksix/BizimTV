@@ -30,6 +30,9 @@ export function queryOf(title: Title, now: number): Query {
   const isYear = (digits: string): boolean => Number(digits) >= 1900 && Number(digits) <= latest;
   let year: number | undefined;
   let rest = title.name
+    // Dosya adı: "film.adi.1974.1080p.x264"; yıldan sonrası atılır.
+    .replace(/^(\S+)\.((?:19|20)\d\d)(?:\.\S*)?$/, (_, head: string, digits: string) => `${head.replace(/\.+/g, " ")} (${digits})`)
+    .replace(/;\s/g, ": ")
     .replace(/\[([^\]]*)\]/g, (_, inside: string) => (/^\d{4}$/.test(inside) ? ` (${inside}) ` : " "))
     .replace(/\s+/g, " ")
     .trim();
@@ -75,17 +78,33 @@ async function ask(path: string, f: Fetch): Promise<Record<string, unknown>> {
   }
 }
 
-/** Kataloğun bulduğu içeriğin kimliği ve yılı ("2010-2013" ise 2010). */
 interface Found {
   id: string;
-  releaseInfo?: unknown;
+  /** Yazım farkı ve noktalama dışında aranan adla aynı. */
+  exact: boolean;
+  /** "2010-2013" ise 2010. */
+  year: number;
+  /** Katalog en uygun bunu buldu; Türkçe adın karşılığı çoğu kez budur. */
+  first: boolean;
 }
 
-async function first(kind: Kind, text: string, f: Fetch): Promise<Found | undefined> {
+/** Bundan aşağıdaki sonuçlar aranan adla ilgisizdir. */
+const MAX_FOUND = 20;
+/** Bir ad için en çok bu kadar katalog kaydı açılır. */
+export const MAX_ENTRIES = 3;
+
+const plain = (name: string): string => fold(name).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** Kataloğun tarihi belli sonuçları, kendi sırasıyla. */
+async function search(kind: Kind, text: string, f: Fetch): Promise<Found[]> {
   const { metas } = await ask(`/catalog/${kind}/top/search=${encodeURIComponent(text)}.json`, f);
   if (!Array.isArray(metas)) throw new SourceError("bad_response");
-  const found = metas[0] as Found | undefined;
-  return typeof found?.id === "string" && /^tt\d+$/.test(found.id) ? found : undefined;
+  const wanted = plain(text);
+  return (metas as ({ id?: unknown; name?: unknown; releaseInfo?: unknown } | null)[]).slice(0, MAX_FOUND).flatMap((meta, index) => {
+    const year = Number(/^\d{4}/.exec(String(meta?.releaseInfo ?? ""))?.[0]);
+    if (typeof meta?.id !== "string" || !/^tt\d+$/.test(meta.id) || !year) return [];
+    return [{ id: meta.id, exact: wanted !== "" && plain(String(meta.name ?? "")) === wanted, year, first: index === 0 }];
+  });
 }
 
 export interface Entry {
@@ -101,21 +120,38 @@ export async function catalogEntry(kind: Kind, imdb: string, f: Fetch): Promise<
 }
 
 /**
- * Yanlış film göstermek, seçenek göstermemekten kötüdür. Bu yüzden yalnızca ilk sonuca bakılır ve yılı aynı
- * olmalıdır. Yıl bilinmiyorsa ya da bir yıl fark varsa sağlayıcının verdiği bilgi karar verir.
+ * Yanlış film göstermek, seçenek göstermemekten kötüdür. Yılı tutan ilk sonuç ile adı ve yılı birebir tutan sonuç
+ * güçlü adaydır; tek güçlü aday doğrudan alınır. Birden çoksa sağlayıcının verdiği TMDB numarası seçer, numara
+ * yoksa adı tutan alınır. Yalnız yılı ya da yalnız adı (bir yıl farkla) tutan sonucu ancak numara doğrular.
  * Ağ hatasında atar; "bulunamadı" ancak katalog yanıt verdiyse söylenir.
  */
 export async function findImdb(kind: Kind, query: Query, f: Fetch, info: () => Promise<Info>): Promise<string | null> {
-  const found = await first(kind, query.text, f);
-  const year = Number(/^\d{4}/.exec(String(found?.releaseInfo ?? ""))?.[0]);
-  if (!found || !year) return null;
-  if (query.year === year) return found.id;
-  if (query.year !== undefined && Math.abs(query.year - year) > 1) return null;
+  const found = await search(kind, query.text, f);
+  const strongIn = (year: number): Found[] => exactFirst(found.filter((one) => one.year === year && (one.exact || one.first)));
+  const verified = async (candidates: Found[], tmdb: number): Promise<string | null> => {
+    for (const { id } of candidates.slice(0, MAX_ENTRIES)) {
+      if ((await catalogEntry(kind, id, f)).tmdb === tmdb) return id;
+    }
+    return null;
+  };
 
-  const detail = await info();
-  if (detail.tmdb) {
-    const { tmdb } = await catalogEntry(kind, found.id, f);
-    return tmdb === detail.tmdb ? found.id : null;
+  const { year } = query;
+  if (year !== undefined) {
+    const strong = strongIn(year);
+    if (strong.length === 1) return strong[0]!.id;
+    const near = found.filter((one) => one.year === year || (Math.abs(one.year - year) === 1 && (one.exact || one.first)));
+    const candidates = strong.length > 0 ? strong : exactFirst(near);
+    if (candidates.length === 0) return null;
+    const { tmdb } = await info();
+    return tmdb ? verified(candidates, tmdb) : (strong[0]?.id ?? null);
   }
-  return query.year === undefined && detail.year === year ? found.id : null;
+
+  const candidates = exactFirst(found.filter((one) => one.exact || one.first));
+  if (candidates.length === 0) return null;
+  const detail = await info();
+  if (!detail.tmdb) return (detail.year && strongIn(detail.year)[0]?.id) || null;
+  const near = (one: Found): number => (one.year === detail.year ? 0 : 1);
+  return verified(candidates.sort((a, b) => near(a) - near(b)), detail.tmdb);
 }
+
+const exactFirst = (all: Found[]): Found[] => [...all.filter((one) => one.exact), ...all.filter((one) => !one.exact)];
