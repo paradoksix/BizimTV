@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { type ErrorCode, SourceError } from "../core/errors.ts";
-import { fetchFilmInfo, fetchSeriesInfo } from "../core/library.ts";
+import { type Episode, fetchFilmInfo, fetchSeriesInfo, fileUrl, type Info } from "../core/library.ts";
 import { catalogEntry } from "../core/match.ts";
 import {
   type Client, gateFormat, type GateFormat, type Opened, type OpenResult, REOPEN_WINDOW_MS, resumingPlaylist, standing, startingPlaylist,
@@ -8,15 +8,16 @@ import {
 import { loadSnapshot } from "../core/snapshot.ts";
 import { hasNumericHost, parseSource } from "../core/source.ts";
 import {
-  buildManifest, catalogBody, checkSelection, defaultSelection, ID_PREFIX, infoCard, infoCodeOf, metaBody,
-  parseRoute, readRefs, refOf, searchChannels, type SelectionProblem, streamBody, streamTarget, withShelves,
+  ALL_IDS, buildManifest, catalogBody, checkSelection, defaultSelection, ID_PREFIX, infoCard, infoCodeOf, metaBody,
+  parseRoute, readRefs, refOf, type Route, search, SEARCH_ID, searchChannels, type SelectionProblem, streamBody, streamTarget, withShelves,
 } from "../core/stremio.ts";
-import { categoryId } from "../core/text.ts";
+import { refId } from "../core/text.ts";
+import { type FileOption, type Shown, titleMeta, titleRow, titleStreams } from "../core/titles.ts";
 import type {
-  Account, Category, CategoryRef, Channel, Fetch, Programme, Selection, Shelf, Snapshot, Source, Title,
+  Account, Category, CategoryRef, Channel, Fetch, Kind, Programme, Selection, Shelf, Snapshot, Source, Title,
 } from "../core/types.ts";
 import { fetchShortEpg } from "../core/xtream.ts";
-import { type Counts, Matcher, type Pending } from "./matcher.ts";
+import { type Counts, Matcher, type Item } from "./matcher.ts";
 import { importKey, seal, type Sealed, unseal } from "./vault.ts";
 
 /** "changed": kayıt sürerken profil silindi ya da başka bir kayıt araya girdi. */
@@ -69,7 +70,8 @@ interface StoredOpening extends OpeningLog, Opened {
 
 export interface OpenRequest {
   id: string;
-  format: GateFormat;
+  /** Canlı yayında biçim, film ve bölümde dosya uzantısı. */
+  format: string;
   client: Client;
   /** Kendini yenileyen listenin oturumu; ilk istekte yoktur. */
   session?: string | undefined;
@@ -81,6 +83,18 @@ export interface OpenRequest {
 }
 
 export type Opening = { kind: "redirect"; url: string } | { kind: "playlist"; body: string } | { kind: "refused" } | { kind: "missing" };
+
+type Page = Extract<Route, { kind: "meta" | "stream" }>;
+
+/** Kapının göstereceği yer. */
+interface Target {
+  name: string;
+  url: string;
+  /** Film ya da bölüm; canlı yayın değil. */
+  file: boolean;
+  /** Yalnızca canlı yayında. */
+  format?: GateFormat;
+}
 
 interface Change {
   epoch: number;
@@ -120,6 +134,8 @@ const MAX_ATTEMPTS = 5;
 const STALE_MS = 6 * 3_600_000;
 const RETRY_MS = 60_000;
 const NO_EPG_MS = 10 * 60_000;
+/** Bölüm listesi ve film özeti seyrek değişir. */
+const INFO_MS = 6 * 3_600_000;
 /** Bir satır en çok 8 MB olabilir; çok kanallı kategori parçalara bölünür. */
 const ITEMS_PER_PART = 2_000;
 
@@ -207,6 +223,7 @@ export class Profile extends DurableObject<Env> {
   /** Kaynak her değiştiğinde artar; eski kaynağın süren yenilemesi böylece yazılmaz. */
   #epoch = 0;
   readonly #epg = new Map<string, { until: number; list: Programme[] }>();
+  readonly #infos = new Map<string, { until: number; info: Promise<Info & { episodes?: Episode[] }> }>();
   /** En yenisi başta. */
   #openings: Promise<StoredOpening[]> | undefined;
   #openingsWrite: Promise<void> = Promise.resolve();
@@ -289,7 +306,7 @@ export class Profile extends DurableObject<Env> {
       openings: (await this.#openingLog())
         .slice(0, SHOWN_OPENINGS)
         .map(({ at, channel, agent, client, result }) => ({ at, channel, agent, client, result })),
-      ...(titles ? { library: this.#matcher.counts(titles, this.now()) } : {}),
+      ...(titles.length > 0 ? { library: this.#matcher.counts(titles, this.now()) } : {}),
     };
   }
 
@@ -313,7 +330,7 @@ export class Profile extends DurableObject<Env> {
     const epoch = this.#epoch;
     const source = await this.#secret<Source>("source");
     const titles = await this.#openTitles();
-    if (source?.kind !== "xtream" || !titles) return;
+    if (source?.kind !== "xtream") return;
     const pending = this.#matcher.pending(titles, this.now());
     if (pending.length === 0) return;
 
@@ -328,7 +345,7 @@ export class Profile extends DurableObject<Env> {
   }
 
   async samples(): Promise<Samples> {
-    const titles = (await this.#openTitles()) ?? [];
+    const titles = await this.#openTitles();
     const imdbOf = this.#matcher.imdbOf(titles.map(({ key }) => key));
     const waiting = new Set(this.#matcher.pending(titles, this.now()).map(({ key }) => key));
     const matched = sample(titles.filter(({ key }) => imdbOf.has(key)), MATCHED_SAMPLES);
@@ -348,6 +365,7 @@ export class Profile extends DurableObject<Env> {
   async wipe(): Promise<void> {
     this.#epoch++;
     this.#epg.clear();
+    this.#infos.clear();
     this.#openings = undefined;
     this.ctx.storage.transactionSync(() => {
       this.ctx.storage.sql.exec("DELETE FROM chunk; DELETE FROM kv");
@@ -377,9 +395,8 @@ export class Profile extends DurableObject<Env> {
     const epoch = this.#epoch;
     if (!(await this.#knows(token))) return { kind: "missing" };
     const source = await this.#secret<Source>("source");
-    const found = await this.#findChannel(ID_PREFIX + id);
-    const url = source && found && streamTarget(found.channel, source, format);
-    if (!url) return { kind: "missing" };
+    const target = source && (await this.#target(source, id, format));
+    if (!target) return { kind: "missing" };
     const connections = (await this.#secret<Index>("index"))?.account.maxConnections;
     const log = await this.#openingLog();
     if (epoch !== this.#epoch) return { kind: "missing" };
@@ -388,24 +405,41 @@ export class Profile extends DurableObject<Env> {
     const now = this.now();
     const device = agent.slice(0, MAX_AGENT);
     const note = (result: OpenResult) =>
-      this.#note(log, { at: now, id, channel: found.channel.name, agent: device, client, result, ...(session ? { session } : {}) });
+      this.#note(log, { at: now, id, channel: target.name, agent: device, client, result, ...(session ? { session } : {}) });
     const before = log.find((o) => o.id === id && o.client === client && (client === "probe" || (o.agent === device && o.session === session)));
     const since = before ? now - before.at : Infinity;
 
     if (client === "probe") {
+      // Film yavaş akan bir dosyadır; ikinci bağlantı ancak hesap izin veriyorsa görüntüyü kesmez.
+      if (target.file && (connections ?? 1) > 1) return { kind: "redirect", url: target.url };
       if (since >= REOPEN_WINDOW_MS) note("geri");
       return { kind: "refused" };
     }
-    const kind = found.channel.url ? gateFormat(found.channel.url) : format;
-    if (client === "mpv" && kind === "ts" && !segment) {
+    if (client === "mpv" && target.format === "ts" && !segment) {
       if (!session) return { kind: "playlist", body: startingPlaylist(path, crypto.randomUUID().slice(0, 8)) };
       const state = standing(log, session, now, connections);
       if (state !== "acik" && before?.result !== state) note(state);
       return { kind: "playlist", body: resumingPlaylist(path, session, now, state !== "acik") };
     }
-    const repeated = since < (kind === "m3u8" ? HLS_REPEAT_MS : session ? 0 : SAME_OPENING_MS);
+    // İleri sarmak dosyayı yeniden ister; açılış değildir.
+    if (target.file) {
+      if (!head && since >= REOPEN_WINDOW_MS) note("acildi");
+      return { kind: "redirect", url: target.url };
+    }
+    const repeated = since < (target.format === "m3u8" ? HLS_REPEAT_MS : session ? 0 : SAME_OPENING_MS);
     if (!head && !repeated) note(since < REOPEN_WINDOW_MS || (session && before) ? "yeniden" : "acildi");
-    return { kind: "redirect", url };
+    return { kind: "redirect", url: target.url };
+  }
+
+  /** Kapının göstereceği yer. Canlı yayının biçimi, adresinden anlaşılıyorsa oradan alınır. */
+  async #target(source: Source, id: string, format: string): Promise<Target | undefined> {
+    if (/^[fd]/.test(id)) {
+      const known = source.kind === "xtream" ? await this.#titleById(id.split("-")[0]!) : undefined;
+      return known && source.kind === "xtream" ? { name: known.title.name, url: fileUrl(source, id, format), file: true } : undefined;
+    }
+    const found = await this.#findChannel(ID_PREFIX + id);
+    const url = found && streamTarget(found.channel, source, format as GateFormat);
+    return url ? { name: found.channel.name, url, format: found.channel.url ? gateFormat(url) : (format as GateFormat), file: false } : undefined;
   }
 
   async addon(token: string, rawPath: string, origin: string): Promise<Reply> {
@@ -420,11 +454,11 @@ export class Profile extends DurableObject<Env> {
         return ok(buildManifest(selection, this.#get("revision") ?? 1), NEVER);
       case "catalog":
         this.#refreshIfStale(index);
-        return this.#catalog(route.id, route.extra, index, selection);
+        return this.#catalog(route, index, selection);
       case "meta":
-        return this.#meta(route.id);
+        return this.#meta(route);
       case "stream":
-        return this.#stream(route.id, index, `${origin}/${token}`);
+        return this.#stream(route, index, `${origin}/${token}`);
     }
   }
 
@@ -452,38 +486,98 @@ export class Profile extends DurableObject<Env> {
     this.ctx.waitUntil(this.#openingsWrite);
   }
 
-  async #catalog(id: string, extra: Record<string, string>, index: Index, selection: Selection): Promise<Reply> {
+  async #catalog({ type, id, extra }: Extract<Route, { kind: "catalog" }>, index: Index, selection: Selection): Promise<Reply> {
     const skip = Math.max(0, Number.parseInt(extra.skip ?? "0", 10) || 0);
-    if (id === "ara") {
+    const kind = type === "tv" ? undefined : type;
+    const offered = index.categories.filter((c) => c.kind === kind);
+    if (id === SEARCH_ID) {
       const open = openIds(selection);
-      const categories = await this.#categories(index.categories.filter((c) => isLive(c) && open.has(c.id)));
-      return ok(catalogBody(searchChannels(categories, extra.search ?? ""), 0), FRESH);
+      const infos = offered.filter((c) => open.has(c.id));
+      const query = extra.search ?? "";
+      if (!kind) return ok(catalogBody(searchChannels(await this.#categories(infos), query), 0), FRESH);
+      return ok(titleRow(kind, this.#shown(search(await this.#items(infos), ({ title }) => title.name, query)), 0), FRESH);
     }
 
-    const wanted = id !== "tum" ? id : extra.genre ? categoryId(extra.genre) : selection.discover.find(isLive)?.id;
-    const info = index.categories.find((c) => c.id === wanted);
-    if (!info) return ok({ metas: skip === 0 ? [infoCard("category_gone")] : [] }, NEVER);
+    const wanted = !ALL_IDS.has(id) ? id : extra.genre ? refId(extra.genre, kind) : selection.discover.find((c) => c.kind === kind)?.id;
+    const info = offered.find((c) => c.id === wanted);
+    if (!info) return ok({ metas: skip === 0 ? [infoCard("category_gone", type)] : [] }, NEVER);
 
-    const [category] = await this.#categories([info]);
-    const page = catalogBody(category!.channels, skip, info.name);
+    const page = kind
+      ? titleRow(kind, this.#shown(await this.#items([info])), skip)
+      : catalogBody((await this.#categories([info]))[0]!.channels, skip, info.name);
     const problem = this.#visibleProblem(index);
     if (!problem) return ok(page, FRESH);
-    return ok({ metas: [...(skip === 0 ? [infoCard(problem)] : []), ...page.metas] }, NEVER);
+    return ok({ metas: [...(skip === 0 ? [infoCard(problem, type)] : []), ...page.metas] }, NEVER);
   }
 
-  async #meta(id: string): Promise<Reply> {
+  #shown(items: Item[]): Shown[] {
+    const imdbOf = this.#matcher.imdbOf(items.map(({ key }) => key));
+    return items.map(({ key, title, query }) => ({ title, name: query.text, imdb: imdbOf.get(key) }));
+  }
+
+  async #meta({ type, id }: Page): Promise<Reply> {
     const code = infoCodeOf(id);
-    if (code) return ok({ meta: infoCard(code) }, NEVER);
-    const found = await this.#findChannel(id);
-    if (!found) return NOT_FOUND;
-    return ok(metaBody(found.channel, found.category, await this.#programmes(found.channel), this.now()), SHORT);
+    if (code) return ok({ meta: infoCard(code, type) }, NEVER);
+    if (type === "tv") {
+      const found = await this.#findChannel(id);
+      if (!found) return NOT_FOUND;
+      return ok(metaBody(found.channel, found.category, await this.#programmes(found.channel), this.now()), SHORT);
+    }
+    const item = id.startsWith(ID_PREFIX) ? await this.#titleById(id.slice(ID_PREFIX.length)) : undefined;
+    if (item?.kind !== type) return NOT_FOUND;
+    const info = await this.#info(item).catch(() => undefined);
+    return ok(titleMeta(type, item.title, info), info ? FRESH : NEVER);
   }
 
-  async #stream(id: string, index: Index, gate: string): Promise<Reply> {
+  async #stream({ type, id }: Page, index: Index, gate: string): Promise<Reply> {
     if (infoCodeOf(id)) return ok({ streams: [] }, NEVER);
+    if (type !== "tv") return ok(titleStreams(await this.#files(type, id), gate), NEVER);
     const source = await this.#secret<Source>("source");
     const found = await this.#findChannel(id);
     return source && found ? ok(streamBody(found.channel, source, index.account.formats, gate), NEVER) : NOT_FOUND;
+  }
+
+  /** Bir filmin ya da bölümün açık raflardaki dosyaları. `id`: "tt…", "tt…:1:2", "bizimtv:f3" ya da "bizimtv:d2:1:1". */
+  async #files(kind: Kind, id: string): Promise<FileOption[]> {
+    const [, imdb, own, season, episode] = /^(?:(tt\d+)|bizimtv:([fd][a-z0-9]+))(?::(\d+):(\d+))?$/.exec(id) ?? [];
+    let items: Item[] = [];
+    if (own) {
+      const item = await this.#titleById(own);
+      if (item) items = [item];
+    } else if (imdb) {
+      // Çoğu film sağlayıcıda yoktur; rafları boşuna çözmeyelim.
+      const keys = this.#matcher.keysOf(imdb);
+      if (keys.size > 0) items = (await this.#openTitles()).filter(({ key }) => keys.has(key));
+    }
+    const mine = items.filter((item) => item.kind === kind);
+    if (kind === "movie") return mine.map(({ title: { id: file, name, ext = "mp4" } }) => ({ name, file, ext }));
+
+    const found = await Promise.all(
+      mine.map(async (item): Promise<FileOption[]> => {
+        const { episodes = [] } = await this.#info(item).catch((): Info & { episodes?: Episode[] } => ({}));
+        const match = episodes.find((e) => e.season === Number(season) && e.episode === Number(episode));
+        const { id: series, name } = item.title;
+        return match ? [{ name, file: `${series}-${match.id}`, ext: match.ext, group: `bizimtv-${series}` }] : [];
+      }),
+    );
+    return found.flat();
+  }
+
+  /** Sağlayıcının ayrıntısı; başarısız istek saklanmaz. */
+  #info({ kind, title }: Item): Promise<Info & { episodes?: Episode[] }> {
+    const now = this.now();
+    const cached = this.#infos.get(title.id);
+    if (cached && cached.until > now) return cached.info;
+    const info = this.#secret<Source>("source").then((source) => {
+      if (source?.kind !== "xtream") throw new SourceError("invalid_input");
+      return kind === "movie" ? fetchFilmInfo(source, title.id, request) : fetchSeriesInfo(source, title.id, request);
+    });
+    if (this.#infos.size >= 200) this.#infos.clear();
+    this.#infos.set(title.id, { until: now + INFO_MS, info });
+    info.catch(() => {
+      if (this.#infos.get(title.id)?.info === info) this.#infos.delete(title.id);
+    });
+    return info;
   }
 
   async #programmes(channel: Channel): Promise<Programme[]> {
@@ -587,6 +681,7 @@ export class Profile extends DurableObject<Env> {
       const { sql } = this.ctx.storage;
       if (snapshot && index) {
         this.#epg.clear();
+        this.#infos.clear();
         sql.exec(keepShelves && !source ? "DELETE FROM chunk WHERE cat LIKE 'c%'" : "DELETE FROM chunk");
         for (const { cat, part, iv, data } of parts) sql.exec("INSERT INTO chunk VALUES (?, ?, ?, ?)", cat, part, iv, data);
         this.#putSecret("index", index);
@@ -628,16 +723,33 @@ export class Profile extends DurableObject<Env> {
     );
   }
 
-  /** Eşleştirilecek adlar. Yetişkin ve kapalı raflar burada elenir; adları kataloğa hiç gitmez. */
-  async #openTitles(): Promise<Pending[] | undefined> {
+  /** Açık raflar. */
+  async #openShelves(): Promise<CategoryInfo[]> {
     const index = await this.#secret<Index>("index");
     const selection = await this.#secret<Selection>("selection");
-    if (!index || !selection) return undefined;
+    if (!index || !selection) return [];
     const open = openIds(selection);
-    const infos = index.categories.filter((c) => !isLive(c) && !c.adult && open.has(c.id));
-    if (infos.length === 0) return undefined;
+    return index.categories.filter((c) => !isLive(c) && open.has(c.id));
+  }
+
+  async #items(infos: CategoryInfo[]): Promise<Item[]> {
     const now = this.now();
     return (await this.#shelves(infos)).flatMap(({ kind, titles }) => titles.map((title) => Matcher.of(kind, title, now)));
+  }
+
+  /** Eşleştirilecek adlar. Yetişkin ve kapalı raflar burada elenir; adları kataloğa hiç gitmez. */
+  async #openTitles(): Promise<Item[]> {
+    return this.#items((await this.#openShelves()).filter(({ adult }) => !adult));
+  }
+
+  /** Açık raflardaki film ("f12") ya da dizi ("d7"). */
+  async #titleById(id: string): Promise<Item | undefined> {
+    const kind: Kind = id.startsWith("f") ? "movie" : "series";
+    for (const shelf of await this.#shelves((await this.#openShelves()).filter((c) => c.kind === kind))) {
+      const title = shelf.titles.find((t) => t.id === id);
+      if (title) return Matcher.of(kind, title, this.now());
+    }
+    return undefined;
   }
 
   #matchIn(ms: number): Promise<void> {

@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import worker, { type Profile } from "../../src/worker/index.ts";
 import { issueSession, SESSION_MS } from "../../src/worker/session.ts";
 import { importKey, unseal } from "../../src/worker/vault.ts";
-import { account as example, advance, refs, row, selection } from "./helpers.ts";
+import { account as example, advance, refs, row, selection, shelfRefs } from "./helpers.ts";
 
 const SITE = "https://bizimtv.example";
 /** profile.test.ts panelin arızasını ve sayacını kullanır; bu dosya ayrı bir panelle çalışır. */
@@ -15,7 +15,7 @@ beforeEach(() =>
   runInDurableObject<Profile, void>(profile(), async (instance, state) => {
     await instance.wipe();
     instance.now = Date.now;
-    for (const table of ["chunk", "kv", "state"]) state.storage.sql.exec(`DELETE FROM ${table}`);
+    for (const table of ["chunk", "kv", "state", "match"]) state.storage.sql.exec(`DELETE FROM ${table}`);
   }),
 );
 
@@ -32,9 +32,9 @@ async function login(): Promise<{ cookie: string }> {
   return cookieOf((await post("/api/giris", { parola: "deneme-parola" })).headers.get("set-cookie")!);
 }
 
-async function install() {
+async function install(username = "kullanici", chosen = selection) {
   const session = await login();
-  const { token } = await (await post("/api/kaydet", { source: account("kullanici"), selection }, session)).json<{ token: string }>();
+  const { token } = await (await post("/api/kaydet", { source: account(username), selection: chosen }, session)).json<{ token: string }>();
   return { session, token, addon: async (path: string) => (await visit(`/${token}${path}`)).json<any>() };
 }
 
@@ -197,8 +197,8 @@ const TV = { "user-agent": "Mozilla/5.0 (SMART-TV; Linux; Tizen 9.0)" };
 const MPV = { "user-agent": "libmpv" };
 const LIVE = "http://panel.example:8081/live/kullanici/parola";
 
-async function gate() {
-  const { session, token } = await install();
+async function gate(...setup: Parameters<typeof install>) {
+  const { session, token } = await install(...setup);
   const open = (file: string, headers: Record<string, string> = {}, method = "GET") => visit(`/${token}/yayin/${file}`, { method, headers });
   const status = async () => (await visit("/api/durum", { headers: session })).json<any>();
   return { session, token, open, status };
@@ -302,6 +302,41 @@ test.each([1, 2, 3, 4])("açılış sürerken (%i. çözmede) silinen profilde g
     await scheduler.wait(20);
     expect(state.storage.sql.exec("SELECT key FROM kv").toArray()).toEqual([]);
   });
+});
+
+const films = { ...selection, discover: [...selection.discover, ...shelfRefs("movie", "Klasikler", "Yerli"), ...shelfRefs("series", "Yerli")] };
+const FILES = "http://panel.example:8081";
+
+test("film ve bölüm her oynatıcıda doğrudan dosyaya gider", async () => {
+  const { open, status } = await gate("kullanici", films);
+  for (const headers of [TV, MPV]) {
+    const film = await open("f1.mp4", headers);
+    expect([film.status, film.headers.get("location")]).toEqual([302, `${FILES}/movie/kullanici/parola/1.mp4`]);
+    expect((await open("d1-102.ts", headers)).headers.get("location")).toBe(`${FILES}/series/kullanici/parola/102.ts`);
+  }
+  expect((await status()).openings.map((o: { channel: string }) => o.channel)).toEqual([
+    "Pioneer One", "Yaşayan Ölülerin Gecesi (1968) [TR Dublaj]", "Pioneer One", "Yaşayan Ölülerin Gecesi (1968) [TR Dublaj]",
+  ]);
+  for (const file of ["f999.mp4", "d9-1.mp4", "f1.m/p", "d1.mp4", "f5.mp4", "x1.mkv"]) expect((await open(file, TV)).status).toBe(404);
+});
+
+test("ileri sarma açılış kaydını doldurmaz", async () => {
+  const { open, status } = await gate("kullanici", films);
+  for (let i = 0; i < 8; i++) {
+    await open("f1.mp4", { ...TV, range: `bytes=${i}000-` });
+    await advance(profile(), 5_000);
+  }
+  expect(await results(status)).toEqual(["acildi"]);
+});
+
+test("filmde yan istek yalnızca yayın hakkı birden çoksa geçer", async () => {
+  const probe = { range: "bytes=0-65535" };
+  const one = await gate("kullanici", films);
+  expect((await one.open("f1.mp4", probe)).status).toBe(403);
+  const two = await gate("genis-arsiv", films);
+  expect((await two.open("f1.mp4", probe)).headers.get("location")).toBe(`${FILES}/movie/genis-arsiv/parola/1.mp4`);
+  expect(await results(two.status)).not.toContain("acildi");
+  expect((await two.open("x1.ts", probe)).status).toBe(403);
 });
 
 test("bilinmeyen kanal, bozuk ad ve geçersiz adres 404", async () => {

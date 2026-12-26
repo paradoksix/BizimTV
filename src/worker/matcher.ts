@@ -10,7 +10,8 @@ const PARALLEL = 5;
 /** Kataloğa sonradan eklenen filmler için eşleşmeyen adlar arada bir yeniden sorulur. */
 const RETRY_UNMATCHED_MS = 30 * 24 * 3_600_000;
 
-export interface Pending {
+/** Bir film ya da dizi, eşleşme anahtarıyla. */
+export interface Item {
   key: string;
   kind: Kind;
   title: Title;
@@ -41,7 +42,7 @@ export class Matcher {
     `);
   }
 
-  static of(kind: Kind, title: Title, now: number): Pending {
+  static of(kind: Kind, title: Title, now: number): Item {
     const query = queryOf(title, now);
     return { key: matchKey(kind, query), kind, title, query };
   }
@@ -52,22 +53,23 @@ export class Matcher {
   }
 
   /** Eşleşen anahtarların IMDb numaraları. */
-  imdbOf(keys: string[]): Map<string, string> {
-    const rows = this.#rows();
-    return new Map(keys.flatMap((key) => {
-      const imdb = rows.get(key)?.imdb;
-      return imdb ? [[key, imdb] as const] : [];
-    }));
+  imdbOf(keys: Iterable<string>): Map<string, string> {
+    const found = new Map<string, string>();
+    for (const key of new Set(keys)) {
+      const [row] = this.#sql.exec<{ imdb: string }>("SELECT imdb FROM match WHERE key = ? AND imdb IS NOT NULL", key).toArray();
+      if (row) found.set(key, row.imdb);
+    }
+    return found;
   }
 
   /** Hiç sorulmamış ya da sorulalı çok olmuş adlar; aynı filmin sürümleri bir kez sorulur. */
-  pending(titles: Pending[], now: number): Pending[] {
+  pending(titles: Item[], now: number): Item[] {
     const rows = this.#rows();
     const waiting = new Map(titles.filter(({ key }) => isWaiting(rows.get(key), now)).map((item) => [item.key, item]));
     return [...waiting.values()];
   }
 
-  counts(titles: Pending[], now: number): Counts {
+  counts(titles: Item[], now: number): Counts {
     const rows = this.#rows();
     return {
       titles: titles.length,
@@ -86,7 +88,7 @@ export class Matcher {
    * yok sayılır; yoksa tek bir bozuk kayıt bütün işi durdururdu.
    */
   async round(
-    pending: Pending[],
+    pending: Item[],
     f: Fetch,
     info: (kind: Kind, titleId: string) => Promise<Info>,
   ): Promise<{ done: Map<string, string | null>; failed: boolean }> {

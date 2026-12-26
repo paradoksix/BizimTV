@@ -20,7 +20,7 @@ IPTV kanalları, Samsung TV'deki Stremio'nun ana sayfasında torrentlerle yan ya
 
 ## İlk sürümde olmayacaklar
 
-- **IPTV'nin film ve dizi arşivi.** Film ve diziyi Stremio zaten torrentle karşılıyor. Deneme hesabında yanıtları kaydederiz, sonra eklemek kolay olur.
+- ~~IPTV'nin film ve dizi arşivi~~: 26 Aralık 2026'da eklendi, kuralları [ek tasarımda](2026-12-26-film-dizi-design.md).
 - **Zaman çizelgeli yayın rehberi ve M3U için XMLTV.** Stremio'nun böyle bir rehberi var, ama Samsung uygulamasında göründüğü doğrulanmadı. TV'de sınanınca eklenir.
 - Kayıt, geriye dönük izleme, birden çok hesap, videonun bizim üzerimizden geçmesi.
 

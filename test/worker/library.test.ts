@@ -4,7 +4,7 @@ import type { Selection } from "../../src/core/types.ts";
 import type { Profile } from "../../src/worker/index.ts";
 import { Matcher } from "../../src/worker/matcher.ts";
 import {
-  account, advance, askedNames, breakAccount, catalogFail, HOUR, refs, rewrite, saved, selection, shelfRefs, type Stub, usePanel,
+  account, advance, askedNames, breakAccount, catalogFail, HOUR, panelFail, refs, rewrite, saved, selection, shelfRefs, type Stub, usePanel,
 } from "./helpers.ts";
 
 usePanel(8082);
@@ -181,4 +181,86 @@ test("satırlar istenirken kayıt da yapılırsa raf ekleme yeni seçimi ezmez",
   const only = { home: refs("Haber"), discover: refs("Haber") };
   await Promise.all([stub.refreshNow(), stub.save({ selection: only })]);
   expect((await stub.status()).selection!.home).toEqual(only.home);
+});
+
+const streams = async (get: (path: string) => Promise<{ body: string }>, path: string) =>
+  JSON.parse((await get(path)).body).streams as { description: string; url: string; behaviorHints: { bingeGroup?: string } }[];
+const EPISODE = "/stream/series/tt1748166%3A1%3A2.json";
+
+test("satırda eşleşen film bir kez, IMDb numarasıyla çıkar", async () => {
+  const { stub, metas } = await saved("kullanici", chosen);
+  await match(stub);
+  const [classics, local] = shelfRefs("movie", "Klasikler", "Yerli");
+  expect((await metas(`/catalog/movie/${classics!.id}.json`)).map((m) => [m.id, m.name])).toEqual([["tt0063350", "Yaşayan Ölülerin Gecesi"]]);
+  expect((await metas("/catalog/movie/filmler/genre=Yerli.json")).map((m) => m.id)).toEqual(["tt0063350", "bizimtv:f3"]);
+  expect(await metas(`/catalog/movie/${local!.id}/skip=100.json`)).toEqual([]);
+  expect((await metas("/catalog/series/diziler/genre=Yerli.json")).map((m) => m.id)).toEqual(["bizimtv:d2", "tt1748166"]);
+  expect((await metas("/catalog/movie/filmler/genre=Gitti.json")).map((m) => m.name)).toEqual(["Bu kategori listede artık yok"]);
+});
+
+test("film ve dizi araması açık raflara bakar", async () => {
+  const { metas } = await saved("kullanici", chosen);
+  expect((await metas("/catalog/movie/ara/search=yasayan.json")).map((m) => m.id)).toEqual(["bizimtv:f2", "bizimtv:f1"]);
+  expect((await metas("/catalog/series/ara/search=koy.json")).map((m) => m.name)).toEqual(["Köy Günlükleri"]);
+  expect(await metas("/catalog/movie/ara/search=gece%20filmi.json")).toEqual([]);
+  expect(await metas("/catalog/tv/ara/search=yasayan.json")).toEqual([]);
+});
+
+test("Stremio'nun film sayfasında sağlayıcının bütün sürümleri çıkar", async () => {
+  const { stub, token, get } = await saved("kullanici", chosen);
+  await match(stub);
+  const reply = await get("/stream/movie/tt0063350.json");
+  expect(JSON.parse(reply.body).streams.map((s: { description: string; url: string }) => [s.description, s.url])).toEqual([
+    ["IPTV · Yaşayan Ölülerin Gecesi (1968) [Altyazılı]", `https://bizimtv.example/${token}/yayin/f2.mp4`],
+    ["IPTV · Yaşayan Ölülerin Gecesi (1968) [TR Dublaj]", `https://bizimtv.example/${token}/yayin/f1.mp4`],
+    ["IPTV · Yılsız Film", `https://bizimtv.example/${token}/yayin/f4.mp4`],
+  ]);
+  expect(reply.body).not.toMatch(/kullanici|parola|panel/);
+  expect(await streams(get, "/stream/movie/tt9999999.json")).toEqual([]);
+  // Aynı numara dizi olarak sorulursa film çıkmaz.
+  expect(await streams(get, "/stream/series/tt0063350%3A1%3A1.json")).toEqual([]);
+});
+
+test("raf kapatılınca film sayfasındaki seçenek de kalkar", async () => {
+  const { stub, get } = await saved("kullanici", chosen);
+  await match(stub);
+  await stub.save({ selection: { home: refs("Spor"), discover: shelfRefs("movie", "Yerli") } });
+  expect((await streams(get, "/stream/movie/tt0063350.json")).map((s) => s.description)).toEqual(["IPTV · Yılsız Film"]);
+  await stub.save({ selection });
+  expect(await streams(get, "/stream/movie/tt0063350.json")).toEqual([]);
+});
+
+test("dizi bölümü bulunur, bölüm listesi saklanır", async () => {
+  const { stub, token, get } = await saved("kullanici", chosen);
+  await match(stub);
+  await panelFail(true);
+  try {
+    expect(await streams(get, EPISODE)).toEqual([]);
+    await panelFail(false);
+    const [stream, ...rest] = await streams(get, EPISODE);
+    expect(rest).toEqual([]);
+    expect(stream).toMatchObject({
+      description: "IPTV · Pioneer One", url: `https://bizimtv.example/${token}/yayin/d1-102.mp4`, behaviorHints: { bingeGroup: "bizimtv-d1" },
+    });
+    await panelFail(true);
+    expect(await streams(get, "/stream/series/tt1748166%3A1%3A1.json")).toHaveLength(1);
+    expect(await streams(get, "/stream/series/tt1748166%3A9%3A9.json")).toEqual([]);
+    await advance(stub, 7 * HOUR);
+    expect(await streams(get, EPISODE)).toEqual([]);
+  } finally {
+    await panelFail(false);
+  }
+});
+
+test("eşleşmeyen film ve dizi eklentinin kendi sayfasında açılır", async () => {
+  const { token, get } = await saved("kullanici", chosen);
+  const meta = async (path: string) => JSON.parse((await get(path)).body).meta;
+  expect(await meta("/meta/movie/bizimtv%3Af3.json")).toMatchObject({ id: "bizimtv:f3", type: "movie", description: "Bir köy, bir traktör.", releaseInfo: "2016" });
+  expect((await meta("/meta/series/bizimtv%3Ad2.json")).videos).toEqual([{ id: "bizimtv:d2:1:1", title: "Sabah", season: 1, episode: 1 }]);
+  expect((await streams(get, "/stream/movie/bizimtv%3Af3.json")).map((s) => s.url)).toEqual([`https://bizimtv.example/${token}/yayin/f3.mkv`]);
+  expect((await streams(get, "/stream/series/bizimtv%3Ad2%3A1%3A1.json")).map((s) => s.url)).toEqual([`https://bizimtv.example/${token}/yayin/d2-201.mp4`]);
+  expect((await get("/meta/movie/bizimtv%3Af5.json")).status).toBe(404); // kapalı raf
+  await panelFail(true);
+  expect(await meta("/meta/movie/bizimtv%3Af4.json")).toMatchObject({ name: "Yılsız Film", posterShape: "poster" });
+  await panelFail(false);
 });

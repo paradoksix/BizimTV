@@ -59,7 +59,7 @@ async function shelvesOf(kind: Kind, source: XtreamSource, f: Fetch): Promise<Sh
   }
   for (const row of rows(await api(source, f, list.titles, {}, LIST_STALL_MS))) {
     const id = text(row[list.id]);
-    if (!/^[a-z0-9]+$/i.test(id)) continue;
+    if (!/^[a-z0-9]+$/.test(id)) continue;
     const poster = webAddress(text(row[list.poster]));
     const year = kind === "series" ? yearOf(row.releaseDate ?? row.release_date) : undefined;
     const target = shelf(names.get(text(row.category_id)) ?? "");
@@ -131,7 +131,7 @@ export async function fetchSeriesInfo(source: XtreamSource, titleId: string, f: 
   );
   return {
     ...(isFields(info) ? infoOf(info) : {}),
-    episodes: found.filter(({ id, season, episode }) => /^[a-z0-9]+$/i.test(id) && season >= 0 && episode > 0),
+    episodes: found.filter(({ id, season, episode }) => /^[a-z0-9]+$/.test(id) && season >= 0 && episode > 0),
   };
 }
 

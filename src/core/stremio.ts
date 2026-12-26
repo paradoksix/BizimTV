@@ -20,7 +20,7 @@ const INFO_TEXT: Record<InfoCode, string> = { ...ERROR_TEXT, category_gone: "Bu 
 export type MediaType = "tv" | Kind;
 export const typeOf = ({ kind }: { kind?: Kind | undefined }): MediaType => kind ?? "tv";
 
-/** Her türün süzgeçli katalogu ve araması. */
+/** Her türün süzgeçli kataloğu ve araması. */
 const GROUPS: { type: MediaType; all: string; title: string; search: string }[] = [
   { type: "tv", all: "tum", title: "Tüm kanallar", search: "Kanallar" },
   { type: "movie", all: "filmler", title: "IPTV filmleri", search: "IPTV filmleri" },
@@ -49,19 +49,24 @@ export interface Manifest {
 
 export interface Meta {
   id: string;
-  type: "tv";
+  type: MediaType;
   name: string;
-  posterShape: "square";
+  posterShape: "square" | "poster";
   poster?: string;
   genres?: string[];
   description?: string;
+  releaseInfo?: string;
+  cast?: string[];
+  background?: string;
+  runtime?: string;
+  videos?: { id: string; title: string; season: number; episode: number }[];
 }
 
 export interface Stream {
   name: string;
   description: string;
   url: string;
-  behaviorHints: { notWebReady: true };
+  behaviorHints: { notWebReady: true; bingeGroup?: string };
 }
 
 export type Route =
@@ -187,15 +192,20 @@ export function withShelves({ home, discover }: Selection, shelves: Listed[]): S
   return defaultSelection([...chosen, ...shelves], { known, selection: { home, discover } });
 }
 
-export function searchChannels(categories: Category[], query: string): Channel[] {
+/** Adında bütün sözcükler geçen ilk 100 öğe. */
+export function search<T>(items: T[], nameOf: (item: T) => string, query: string): T[] {
   const words = fold(query).split(" ").filter(Boolean);
-  const found: Channel[] = [];
+  const found: T[] = [];
   if (words.length === 0) return found;
-  for (const channel of categories.flatMap((c) => c.channels)) {
-    const name = fold(channel.name);
-    if (words.every((word) => name.includes(word)) && found.push(channel) === PAGE) break;
+  for (const item of items) {
+    const name = fold(nameOf(item));
+    if (words.every((word) => name.includes(word)) && found.push(item) === PAGE) break;
   }
   return found;
+}
+
+export function searchChannels(categories: Category[], query: string): Channel[] {
+  return search(categories.flatMap((c) => c.channels), ({ name }) => name, query);
 }
 
 function preview(channel: Channel, category?: string): Meta {
@@ -250,10 +260,10 @@ export function streamTarget(channel: Channel, source: Source, format: GateForma
   return source.kind === "xtream" && format !== "akis" ? liveUrl(source, channel.id, format) : undefined;
 }
 
-export function infoCard(code: InfoCode): Meta {
+export function infoCard(code: InfoCode, type: MediaType = "tv"): Meta {
   return {
     id: INFO_PREFIX + code,
-    type: "tv",
+    type,
     name: INFO_TEXT[code],
     posterShape: "square",
     description: "Kurulum sayfasından denetleyin.",
