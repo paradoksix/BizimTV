@@ -97,7 +97,8 @@ Yayınlar:  ▸ HLS     ▸ TS (HLS açılmazsa)
 **Yayınlar**
 - Xtream'de sağlayıcının izin verdiği biçimler sunulur, HLS önce, TS sonra. M3U'da listedeki adres aynen verilir.
 - Cihaz videoyu doğrudan sağlayıcıdan alır. Stremio'ya verilen adres ise eklentinin **yayın kapısıdır**: isteği yapan oynatıcıysa sağlayıcıya yönlendirir, Stremio'nun altyazı için yaptığı yan istekse geri çevirir. Tek bağlantılı hesapta bu istekler görüntüyü kesiyordu.
-- Windows'taki Stremio kesilen canlı TS yayınına yeniden bağlanmaz. Kapı ona kendini yenileyen tek parçalı bir liste verir; kesilen yayın 5 saniyede bir yeniden denenir. Bir kanal dakikada 6 kez açıldıysa bırakılır, böylece aynı hesabı kullanan iki uygulama birbirini sonsuza dek kesmez.
+- Windows'taki Stremio kesilen canlı TS yayınına yeniden bağlanmaz. Kapı ona kendini yenileyen tek parçalı bir liste verir; kesilen yayın 5 saniyede bir yeniden denenir. Kanala her giriş ayrı bir oturumdur. Bir oturum dakikada 6 ya da 10 dakikada 15 kez açıldıysa bırakılır, böylece aynı hesabı kullanan iki uygulama birbirini sonsuza dek kesmez.
+- **Yayını son açan cihaz alır.** Bilgisayar açıkken TV'de kanal açılırsa bilgisayardaki oturum çekilir, TV'ninkini kesmez. Hesabın birden çok yayın hakkı varsa hak dolana kadar kimse çekilmez.
 - Kurulum sayfası son 30 açılışı gösterir: saat, kanal, cihaz, sonuç.
 - M3U bağlantısı Xtream biçimindeyse (`get.php?username=…`) kendiliğinden Xtream olarak denenir; olmazsa M3U olarak okunur.
 

@@ -1,6 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { type ErrorCode, SourceError } from "../core/errors.ts";
-import { type Client, gateFormat, type GateFormat, REOPEN_LIMIT, REOPEN_WINDOW_MS, resumingPlaylist } from "../core/playback.ts";
+import {
+  type Client, gateFormat, type GateFormat, type Opened, type OpenResult, REOPEN_WINDOW_MS, resumingPlaylist, standing, startingPlaylist,
+} from "../core/playback.ts";
 import { loadSnapshot } from "../core/snapshot.ts";
 import { hasNumericHost, parseSource } from "../core/source.ts";
 import {
@@ -44,16 +46,23 @@ export interface OpeningLog {
   channel: string;
   agent: string;
   client: Client;
-  /** "geri": yan istek geri çevrildi. "durdu": çok sık kesildi, yeniden açma bırakıldı. */
-  result: "acildi" | "yeniden" | "geri" | "durdu";
+  result: OpenResult;
+}
+
+/** Saklanan kayıt. Aynı adlı kanallar karışmasın diye kanal kimliği de durur. */
+interface StoredOpening extends OpeningLog, Opened {
+  id: string;
 }
 
 export interface OpenRequest {
   id: string;
   format: GateFormat;
   client: Client;
+  /** Kendini yenileyen listenin oturumu; ilk istekte yoktur. */
+  session?: string | undefined;
   /** Kendini yenileyen listenin parçası mı istendi? */
   segment: boolean;
+  head: boolean;
   agent: string;
   path: string;
 }
@@ -94,7 +103,13 @@ const CHANNELS_PER_PART = 2_000;
 /** Hesapla ilgisi belirsiz bir sorun ancak bu kadar sürerse satırda gösterilir. */
 const LONG_FAILURE_MS = 24 * 3_600_000;
 
-const MAX_OPENINGS = 30;
+const SHOWN_OPENINGS = 30;
+/** Yeniden açma sınırları kayda bakar; gösterilenden uzun tutulur. */
+const MAX_OPENINGS = 60;
+/** Bazı oynatıcılar yayını açarken adresi art arda birkaç kez ister. */
+const SAME_OPENING_MS = 3_000;
+/** HLS oynatıcısı listeyi birkaç saniyede bir yeniden ister; bunlar açılış değildir. */
+const HLS_REPEAT_MS = 3_600_000;
 const MAX_AGENT = 80;
 
 const FRESH = "max-age=300";
@@ -154,7 +169,7 @@ export class Profile extends DurableObject<Env> {
   #epoch = 0;
   readonly #epg = new Map<string, { until: number; list: Programme[] }>();
   /** En yenisi başta. */
-  #openings: Promise<OpeningLog[]> | undefined;
+  #openings: Promise<StoredOpening[]> | undefined;
   #openingsWrite: Promise<void> = Promise.resolve();
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -227,7 +242,9 @@ export class Profile extends DurableObject<Env> {
       selection,
       revision: this.#get("revision") ?? 0,
       token: this.#get("token"),
-      openings: await this.#openingLog(),
+      openings: (await this.#openingLog())
+        .slice(0, SHOWN_OPENINGS)
+        .map(({ at, channel, agent, client, result }) => ({ at, channel, agent, client, result })),
     };
   }
 
@@ -272,31 +289,38 @@ export class Profile extends DurableObject<Env> {
   }
 
   /** Yayın kapısı: isteği kimin yaptığına göre sağlayıcıya yönlendirir, liste verir ya da geri çevirir. */
-  async open(token: string, { id, format, client, segment, agent, path }: OpenRequest): Promise<Opening> {
+  async open(token: string, { id, format, client, session, segment, head, agent, path }: OpenRequest): Promise<Opening> {
+    const epoch = this.#epoch;
     if (!(await this.#knows(token))) return { kind: "missing" };
     const source = await this.#secret<Source>("source");
     const found = await this.#findChannel(ID_PREFIX + id);
     const url = source && found && streamTarget(found.channel, source, format);
     if (!url) return { kind: "missing" };
-
+    const connections = (await this.#secret<Index>("index"))?.account.maxConnections;
     const log = await this.#openingLog();
-    // Buradan sonra beklenmez: aynı anda gelen istekler birbirinin kaydını silmesin.
+    if (epoch !== this.#epoch) return { kind: "missing" };
+
+    // Buradan sonra beklenmez: aynı anda gelen istekler birbirinin kaydını silmesin, silinen profile kayıt yazılmasın.
     const now = this.now();
-    const { name } = found.channel;
-    const recent = log.filter((o) => o.channel === name && o.client === client && now - o.at < REOPEN_WINDOW_MS);
-    const note = (result: OpeningLog["result"]) => this.#note(log, { at: now, channel: name, agent: agent.slice(0, MAX_AGENT), client, result });
+    const device = agent.slice(0, MAX_AGENT);
+    const note = (result: OpenResult) =>
+      this.#note(log, { at: now, id, channel: found.channel.name, agent: device, client, result, ...(session ? { session } : {}) });
+    const before = log.find((o) => o.id === id && o.client === client && (client === "probe" || (o.agent === device && o.session === session)));
+    const since = before ? now - before.at : Infinity;
 
     if (client === "probe") {
-      if (recent.length === 0) note("geri");
+      if (since >= REOPEN_WINDOW_MS) note("geri");
       return { kind: "refused" };
     }
-    const endless = (found.channel.url ? gateFormat(found.channel.url) : format) === "ts";
-    if (client === "mpv" && endless && !segment) {
-      const closed = recent.filter((o) => o.result !== "durdu").length >= REOPEN_LIMIT;
-      if (closed && !recent.some((o) => o.result === "durdu")) note("durdu");
-      return { kind: "playlist", body: resumingPlaylist(path, now, closed) };
+    const kind = found.channel.url ? gateFormat(found.channel.url) : format;
+    if (client === "mpv" && kind === "ts" && !segment) {
+      if (!session) return { kind: "playlist", body: startingPlaylist(path, crypto.randomUUID().slice(0, 8)) };
+      const state = standing(log, session, now, connections);
+      if (state !== "acik" && before?.result !== state) note(state);
+      return { kind: "playlist", body: resumingPlaylist(path, session, now, state !== "acik") };
     }
-    note(recent.length > 0 ? "yeniden" : "acildi");
+    const repeated = since < (kind === "m3u8" ? HLS_REPEAT_MS : session ? 0 : SAME_OPENING_MS);
+    if (!head && !repeated) note(since < REOPEN_WINDOW_MS || (session && before) ? "yeniden" : "acildi");
     return { kind: "redirect", url };
   }
 
@@ -325,12 +349,12 @@ export class Profile extends DurableObject<Env> {
     return expected !== undefined && (await sameText(token, expected));
   }
 
-  #openingLog(): Promise<OpeningLog[]> {
-    return (this.#openings ??= this.#secret<OpeningLog[]>("openings").then((log) => log ?? []));
+  #openingLog(): Promise<StoredOpening[]> {
+    return (this.#openings ??= this.#secret<StoredOpening[]>("openings").then((log) => log ?? []));
   }
 
   /** İzleme geçmişi sayılır, bu yüzden şifreli yazılır. Yayını bekletmez. */
-  #note(log: OpeningLog[], opening: OpeningLog): void {
+  #note(log: StoredOpening[], opening: StoredOpening): void {
     log.unshift(opening);
     log.length = Math.min(log.length, MAX_OPENINGS);
     const epoch = this.#epoch;

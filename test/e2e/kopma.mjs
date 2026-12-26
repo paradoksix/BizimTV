@@ -32,6 +32,8 @@ const dir = mkdtempSync(join(tmpdir(), "bizimtv-kopma-"));
 const viewers = new Map();
 const opened = {};
 const blockedUntil = {};
+/** Hesabın bildirdiği yayın hakkı. Kapı, bundan çok cihaz açılınca eskisini bırakır. */
+let connections = "1";
 const live = start("ffmpeg", [
   "-v", "error", "-re", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25", "-f", "lavfi", "-i", "sine=440",
   "-c:v", "libx264", "-preset", "ultrafast", "-g", "25", "-pix_fmt", "yuv420p", "-c:a", "aac", "-f", "mpegts", "-",
@@ -50,9 +52,9 @@ const panel = createServer((request, response) => {
   if (!id) {
     const replies = {
       get_live_categories: [{ category_id: "1", category_name: "Spor" }],
-      get_live_streams: [1, 2, 3, 4].map((n) => ({ stream_id: n, name: `Kanal ${n}`, category_id: "1" })),
+      get_live_streams: [1, 2, 3, 4, 5].map((n) => ({ stream_id: n, name: `Kanal ${n}`, category_id: "1" })),
     };
-    const account = { user_info: { auth: 1, status: "Active", max_connections: "1", allowed_output_formats: ["ts"] } };
+    const account = { user_info: { auth: 1, status: "Active", max_connections: connections, allowed_output_formats: ["ts"] } };
     response.setHeader("content-type", "application/json");
     return response.end(JSON.stringify(replies[url.searchParams.get("action")] ?? account));
   }
@@ -123,15 +125,7 @@ async function run() {
   const { token } = await post("kaydet", { source, selection: { home: [{ name: "Spor" }], discover: [] } });
   const address = async (id) => (await (await fetch(`${SITE}/${token}/stream/tv/bizimtv%3Ax${id}.json`)).json()).streams[0].url;
 
-  const cases = {
-    "hata: doğrudan adres kesilince yayın biter": async () => {
-      const player = watch(`${PANEL}/live/kullanici/parola/1.ts`);
-      await plays("başlangıç", player, 15_000);
-      drop("1");
-      await until("yayının bitmesi", () => player.ended, 15_000);
-      assert.equal(player.ended, "eof");
-      assert.equal(opened["1"], 1);
-    },
+  const alone = {
     "kapı: kesilip 8 saniye reddedilen yayın kendiliğinden döner": async () => {
       const player = watch(await address(2));
       await plays("başlangıç", player, 15_000);
@@ -141,6 +135,36 @@ async function run() {
       await wait(1_500);
       await plays("yeniden oynama", player, 10_000);
       assert.equal(player.ended, undefined);
+    },
+    "kapı: TV açınca bilgisayar çekilir, TV'nin yayınını kesmez": async () => {
+      const url = await address(5);
+      const player = watch(url);
+      await plays("başlangıç", player, 15_000);
+      const tv = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (SMART-TV; Tizen 9.0)" } });
+      const reader = tv.body.getReader();
+      let last = Date.now();
+      let cut = false;
+      (async () => {
+        while (!(await reader.read()).done) last = Date.now();
+        cut = true;
+      })().catch(() => { cut = true; });
+      await until("bilgisayarın bırakması", () => player.ended, 15_000);
+      await wait(8_000);
+      assert.equal(opened["5"], 2);
+      assert.equal(cut, false);
+      assert.ok(Date.now() - last < 2_000, "TV'ye veri gelmiyor");
+      await reader.cancel();
+    },
+  };
+  // Birlikte koşanlar aynı hesapla ayrı kanallar açar; birbirlerine rakip sayılmasınlar diye hak boldur.
+  const together = {
+    "hata: doğrudan adres kesilince yayın biter": async () => {
+      const player = watch(`${PANEL}/live/kullanici/parola/1.ts`);
+      await plays("başlangıç", player, 15_000);
+      drop("1");
+      await until("yayının bitmesi", () => player.ended, 15_000);
+      assert.equal(player.ended, "eof");
+      assert.equal(opened["1"], 1);
     },
     "kapı: Stremio'nun yan istekleri yayını kesmez": async () => {
       const url = await address(3);
@@ -158,12 +182,19 @@ async function run() {
       await plays("başlangıç", player, 15_000);
       drop("4", 120_000);
       await until("yayının bitmesi", () => player.ended, 50_000);
-      assert.ok(opened["4"] <= 7, `${opened["4"]} kez açıldı`);
+      assert.ok(opened["4"] <= 6, `${opened["4"]} kez açıldı`);
     },
   };
-  const results = await Promise.allSettled(Object.values(cases).map((attempt) => attempt()));
-  results.forEach(({ status, reason }, i) => console.log(`${status === "fulfilled" ? "tamam" : "HATA "}  ${Object.keys(cases)[i]}${reason ? `\n       ${reason.message}` : ""}`));
-  return results.every(({ status }) => status === "fulfilled");
+  const attempt = ([name, work]) => work().then(
+    () => { console.log(`tamam  ${name}`); return true; },
+    (error) => { console.log(`HATA   ${name}\n       ${error.message}`); return false; },
+  );
+  const results = [];
+  for (const one of Object.entries(alone)) results.push(await attempt(one));
+  connections = "9";
+  await post("yenile", {});
+  results.push(...(await Promise.all(Object.entries(together).map(attempt))));
+  return results.every(Boolean);
 }
 
 let passed = false;

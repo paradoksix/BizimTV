@@ -188,7 +188,7 @@
     say("adres-durumu", "");
   }
 
-  const RESULTS = { acildi: "Açıldı", yeniden: "Yeniden bağlandı", geri: "Geri çevrildi", durdu: "Çok sık kesildi, bırakıldı" };
+  const RESULTS = { acildi: "Açıldı", yeniden: "Yeniden bağlandı", geri: "Geri çevrildi", durdu: "Çok sık kesildi, bırakıldı", devretti: "Başka cihaz açtı, bırakıldı" };
 
   function deviceOf({ client, agent }) {
     if (client === "probe") return "Stremio yan isteği";

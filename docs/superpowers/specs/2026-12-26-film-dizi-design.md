@@ -1,6 +1,6 @@
 # Film ve dizi: tasarım eki
 
-Tarih: 26 Aralık 2026 · Durum: onay bekliyor · Ana tasarım: `2026-12-26-bizimtv-stremio-eklentisi-design.md`
+Tarih: 26 Aralık 2026 · Durum: onaylandı · Ana tasarım: `2026-12-26-bizimtv-stremio-eklentisi-design.md`
 
 Ana tasarım IPTV'nin film ve dizi arşivini ilk sürümün dışında bırakmıştı. Kullanıcı bunu istedi; bu ek o maddenin yerine geçer.
 
@@ -42,7 +42,7 @@ Sorun: Stremio filmi IMDb numarasıyla sorar (`tt0816692`), sağlayıcı ise yal
 ## Kurallar
 
 **Eşleştirme**
-- **Yanlış film göstermek, seçenek göstermemekten kötüdür.** Yalnızca yılı da tutan (±1) sonuç kabul edilir.
+- **Yanlış film göstermek, seçenek göstermemekten kötüdür.** Yalnızca ilk sonuca bakılır ve yılı aynı olmalıdır. Bir yıl fark, ancak sağlayıcının TMDB numarası aynı filmi gösteriyorsa kabul edilir (ölçüm planda).
 - Addan yıl, dil, kalite ve "Dublaj/Altyazılı" ekleri ayıklanıp aranır. Yıl adda yoksa sağlayıcının o içerik için verdiği bilgiye bakılır (tarih ya da TMDB numarası). Yine belirsizse içerik eşleşmemiş sayılır ve 3'teki gibi açılır.
 - Ücretsiz Cloudflare planı bir çalışmada en çok 50 dış isteğe izin veriyor. Bu yüzden iş 45'erlik parçalarla, ara vererek yürür. Yalnızca yeni adlar sorulur, eşleşmeyenler 30 günde bir yeniden denenir. Liste yenilenince eski eşleşmeler korunur.
 
