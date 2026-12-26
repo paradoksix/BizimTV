@@ -66,8 +66,9 @@ const html = () => ({
   streams: [channel(1, "TRT 1", "1")],
 });
 
-let failing = false;
-let listRequests = 0;
+/** Sunucu adına göre tutulur: yan yana koşan test dosyaları birbirini etkilemesin. */
+const failing = new Set<string>();
+const listRequests = new Map<string, number>();
 
 const base64 = (text: string) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
 
@@ -120,12 +121,14 @@ function playback(file: string): string {
 
 export async function panel(request: Request): Promise<Response> {
   const url = new URL(request.url);
-  if (url.pathname === "/_sayac") return Response.json(listRequests);
+  if (url.pathname === "/_sayac") return Response.json(listRequests.get(url.host) ?? 0);
   if (url.pathname === "/_ariza") {
-    failing = url.searchParams.get("ac") === "1";
-    return Response.json(failing);
+    const on = url.searchParams.get("ac") === "1";
+    if (on) failing.add(url.host);
+    else failing.delete(url.host);
+    return Response.json(on);
   }
-  if (failing) return new Response("", { status: 500 });
+  if (failing.has(url.host)) return new Response("", { status: 500 });
 
   const [, live, liveUser, livePassword, file] = url.pathname.split("/");
   const username = live === "live" ? decodeURIComponent(liveUser ?? "") : url.searchParams.get("username") ?? "";
@@ -158,7 +161,7 @@ export async function panel(request: Request): Promise<Response> {
     case "get_live_categories":
       return Response.json(data.categories);
     case "get_live_streams":
-      listRequests++;
+      listRequests.set(url.host, (listRequests.get(url.host) ?? 0) + 1);
       return Response.json(data.streams);
     case "get_short_epg":
       return Response.json({ epg_listings: programmes() });

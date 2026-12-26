@@ -1,12 +1,14 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import worker, { type Profile } from "../../src/worker/index.ts";
 import { issueSession, SESSION_MS } from "../../src/worker/session.ts";
 import { importKey, unseal } from "../../src/worker/vault.ts";
-import { account, advance, refs, row, selection } from "./helpers.ts";
+import { account as example, advance, refs, row, selection } from "./helpers.ts";
 
 const SITE = "https://bizimtv.example";
+/** profile.test.ts panelin arızasını ve sayacını kullanır; bu dosya ayrı bir panelle çalışır. */
+const account = (username: string) => ({ ...example(username), server: "http://panel.example:8081" });
 const profile = () => env.PROFILE.get(env.PROFILE.idFromName("profil"));
 
 beforeEach(() =>
@@ -193,7 +195,7 @@ test("hiçbir kurulum yanıtı şifreyi ya da kullanıcı adını geri vermez", 
 
 const TV = { "user-agent": "Mozilla/5.0 (SMART-TV; Linux; Tizen 9.0)" };
 const MPV = { "user-agent": "libmpv" };
-const LIVE = "http://panel.example:8080/live/kullanici/parola";
+const LIVE = "http://panel.example:8081/live/kullanici/parola";
 
 async function gate() {
   const { session, token } = await install();
@@ -210,13 +212,28 @@ test("TV doğrudan sağlayıcıya yönlendirilir", async () => {
   expect((await open("x1.ts", TV, "HEAD")).status).toBe(302);
 });
 
+/** Windows oynatıcısının yaptığı gibi listeyi izler: önce oturum, sonra her kesintide yeni parça. */
+async function player(open: (file: string, headers?: Record<string, string>) => Promise<Response>, file: string) {
+  const line = async (reply: Response) => (/^\/.*$/m.exec(await reply.text())?.[0] ?? "").split("/").at(-1)!;
+  const list = await line(await open(file, MPV));
+  return {
+    list,
+    /** Listeyi okur, parça varsa açar. Liste bittiyse null. */
+    next: async () => {
+      const part = await line(await open(list, MPV));
+      return part ? (await open(part, MPV)).headers.get("location") : null;
+    },
+  };
+}
+
 test("Windows oynatıcısına düz TS için kendini yenileyen liste verilir", async () => {
-  const { open, token } = await gate();
-  const list = await open("x1.ts", MPV);
-  expect([list.status, list.headers.get("content-type"), list.headers.get("cache-control")]).toEqual([200, "application/vnd.apple.mpegurl", "no-store"]);
-  const part = /^\/.*$/m.exec(await list.text())![0];
-  expect(part).toMatch(new RegExp(`^/${token}/yayin/x1\\.ts\\?n=\\d+$`));
-  expect((await visit(part, { headers: MPV })).headers.get("location")).toBe(`${LIVE}/1.ts`);
+  const { open } = await gate();
+  const first = await open("x1.ts", MPV);
+  expect([first.status, first.headers.get("content-type"), first.headers.get("cache-control")]).toEqual([200, "application/vnd.apple.mpegurl", "no-store"]);
+  const pc = await player(open, "x1.ts");
+  expect(pc.list).toMatch(/^x1\.ts\?s=[\w-]{8}$/);
+  expect((await player(open, "x1.ts")).list).not.toBe(pc.list);
+  expect(await pc.next()).toBe(`${LIVE}/1.ts`);
   expect((await open("x1.m3u8", MPV)).headers.get("location")).toBe(`${LIVE}/1.m3u8`);
 });
 
@@ -229,17 +246,62 @@ test("Stremio'nun yan istekleri sağlayıcıya ulaşmaz", async () => {
   ]) expect([reply.status, reply.headers.get("location")]).toEqual([403, null]);
 });
 
-test("aynı kanal dakikada altı kez açılınca liste biter, bir dakika sonra yeniden sürer", async () => {
+const results = async (status: () => Promise<any>) => (await status()).openings.map((o: { result: string }) => o.result);
+
+test("dakikada altı kez açılınca bırakılır, kanala yeniden girince baştan korunur", async () => {
   const { open, status } = await gate();
-  const ended = async (file: string) => (await (await open(file, MPV)).text()).includes("#EXT-X-ENDLIST");
-  for (let i = 0; i < 6; i++) {
-    expect(await ended("x1.ts")).toBe(false);
-    expect((await open(`x1.ts?n=${i}`, MPV)).status).toBe(302);
+  const pc = await player(open, "x1.ts");
+  for (let i = 0; i < 6; i++) expect(await pc.next()).toBe(`${LIVE}/1.ts`);
+  expect([await pc.next(), await pc.next()]).toEqual([null, null]);
+  expect(await results(status)).toEqual(["durdu", ...Array(5).fill("yeniden"), "acildi"]);
+  const again = await player(open, "x1.ts");
+  for (let i = 0; i < 2; i++) expect(await again.next()).toBe(`${LIVE}/1.ts`);
+});
+
+test("tek bağlantıda son açan cihaz kazanır, başka kanal da olsa", async () => {
+  const { open, status } = await gate();
+  const pc = await player(open, "x1.ts");
+  await pc.next();
+  await advance(profile(), 5 * 60_000);
+  await open("x2.ts", TV);
+  await advance(profile(), 2_000);
+  expect([await pc.next(), await pc.next()]).toEqual([null, null]);
+  expect(await results(status)).toEqual(["devretti", "acildi", "acildi"]);
+  expect(await (await player(open, "x1.ts")).next()).toBe(`${LIVE}/1.ts`);
+});
+
+test("listesini yenileyen TV ve art arda gelen istekler tek açılış sayılır", async () => {
+  const { open, status } = await gate();
+  await open("x1.ts", TV, "HEAD");
+  await open("x1.ts", TV);
+  await open("x1.ts", TV);
+  expect(await results(status)).toEqual(["acildi"]);
+  await advance(profile(), 10_000);
+  await open("x1.ts", TV);
+  expect(await results(status)).toEqual(["yeniden", "acildi"]);
+  await advance(profile(), 120_000);
+  for (let i = 0; i < 5; i++) {
+    await open("x2.m3u8", TV);
+    await advance(profile(), 70_000);
   }
-  expect([await ended("x1.ts"), await ended("x1.ts"), await ended("x2.ts")]).toEqual([true, true, false]);
-  expect((await status()).openings.map((o: { result: string }) => o.result)).toEqual(["durdu", ...Array(5).fill("yeniden"), "acildi"]);
-  await advance(profile(), 61_000);
-  expect(await ended("x1.ts")).toBe(false);
+  expect(await results(status)).toEqual(["acildi", "yeniden", "acildi"]);
+});
+
+test.each([1, 2, 3, 4])("açılış sürerken (%i. çözmede) silinen profilde geçmiş kalmaz", async (nth) => {
+  const { token } = await gate();
+  await runInDurableObject<Profile, void>(profile(), async (instance, state) => {
+    const { decrypt } = SubtleCrypto.prototype;
+    let calls = 0;
+    const spy = vi.spyOn(SubtleCrypto.prototype, "decrypt").mockImplementation(async function (this: SubtleCrypto, ...args) {
+      const plain = await decrypt.apply(this, args);
+      if (++calls === nth) await instance.wipe();
+      return plain;
+    });
+    await instance.open(token, { id: "x1", format: "ts", client: "player", segment: false, head: false, agent: "Tizen", path: "" });
+    spy.mockRestore();
+    await scheduler.wait(20);
+    expect(state.storage.sql.exec("SELECT key FROM kv").toArray()).toEqual([]);
+  });
 });
 
 test("bilinmeyen kanal, bozuk ad ve geçersiz adres 404", async () => {
@@ -266,7 +328,7 @@ test("açılışlar kurulum sayfasında adres olmadan görünür", async () => {
   expect((await status()).openings).toEqual([]);
 });
 
-test("aynı anda gelen açılışların hepsi yazılır, kayıt şifreli saklanır ve otuzu geçmez", async () => {
+test("aynı anda gelen açılışların hepsi yazılır, kayıt şifreli saklanır ve son otuzu görünür", async () => {
   const { open, status } = await gate();
   await Promise.all(Array.from({ length: 35 }, (_, i) => open(`x${(i % 8) + 1}.ts`, { "user-agent": `Tizen ${i} ${"u".repeat(200)}` })));
   const { openings } = await status();
@@ -279,5 +341,5 @@ test("aynı anda gelen açılışların hepsi yazılır, kayıt şifreli saklan�
       expect(new TextDecoder().decode(data)).not.toContain("Tizen");
       return (await unseal<unknown[]>(await importKey(env.CONFIG_KEY!), { iv, data })).length;
     }),
-  ).toBe(30);
+  ).toBe(35);
 });

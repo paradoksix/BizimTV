@@ -138,7 +138,7 @@ async function run() {
   assert.equal(await page.getByRole("heading", { name: "Son açılışlar" }).isVisible(), false);
   const open = (file, headers) => fetch(address.replace("manifest.json", `yayin/${file}`), { headers, redirect: "manual" });
   await open("x1.ts", { "user-agent": "Mozilla/5.0 (SMART-TV; Linux; Tizen 9.0)" });
-  await open("x4.ts?n=1", { "user-agent": "libmpv" });
+  await open("x4.ts?s=deneme01&n=1", { "user-agent": "libmpv" });
   await open("x4.ts", { "user-agent": "node-fetch/1.0", range: "bytes=0-0" });
   await page.reload();
   await page.getByRole("heading", { name: "Son açılışlar" }).waitFor();
@@ -148,7 +148,7 @@ async function run() {
   assert.match(seen[0], /ŞİMŞEK SPOR HD[^]*Stremio yan isteği · Geri çevrildi/);
   assert.match(seen[1], /ŞİMŞEK SPOR HD[^]*Bilgisayar · Açıldı[^]*libmpv/);
   assert.match(seen[2], /TRT 1[^]*TV · Açıldı[^]*Tizen 9\.0/);
-  await open("x4.ts?n=2", { "user-agent": "libmpv" });
+  await open("x4.ts?s=deneme01&n=2", { "user-agent": "libmpv" });
   await page.getByRole("button", { name: "Güncelle" }).click();
   await visible("Yeniden bağlandı");
   await shot("5-acilislar");

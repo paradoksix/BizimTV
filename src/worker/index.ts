@@ -59,7 +59,9 @@ async function playback(request: Request, url: URL, env: Env, token: string, id:
     id,
     format,
     client: clientOf(request.method, agent, request.headers.get("range")),
+    session: /^[\w-]{8}$/.exec(url.searchParams.get("s") ?? "")?.[0],
     segment: url.searchParams.has("n"),
+    head: request.method === "HEAD",
     agent: agent ?? "",
     path: url.pathname,
   });
