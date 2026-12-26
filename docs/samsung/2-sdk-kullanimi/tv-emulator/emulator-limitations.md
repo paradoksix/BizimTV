@@ -15,8 +15,8 @@ The TV emulator has some limitations compared to a real TV:
 
 | API | Reason |
 | --- | --- |
-| • `getOutputMode()` method of the [TVAudioControl API](https://developer.samsung.com/SmartTV/develop/api-references/tizen-web-device-api-references/tvaudiocontrol-api.html)<br>• `getTunerEpop()` method of the [ProductInfo API](../../5-uygulama-gelistirme/productinfo-api.md) | Hardware dependency |
-| • `getDolbyDigitalCompMode()` method of the [AVInfo API](https://developer.samsung.com/SmartTV/develop/api-references/samsung-product-api-references/avinfo-api.html) | Deprecated since 2016 TV models |
+| • `getOutputMode()` method of the [TVAudioControl API](../../5-uygulama-gelistirme/tvaudiocontrol-api.md)<br>• `getTunerEpop()` method of the [ProductInfo API](../../5-uygulama-gelistirme/productinfo-api.md) | Hardware dependency |
+| • `getDolbyDigitalCompMode()` method of the [AVInfo API](../../5-uygulama-gelistirme/avinfo-api.md) | Deprecated since 2016 TV models |
 | • [SSO API](https://developer.samsung.com/SmartTV/develop/api-references/samsung-product-api-references/sso-api.html) | Security |
 
   Table 1. Unsupported APIs

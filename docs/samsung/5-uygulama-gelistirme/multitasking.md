@@ -11,7 +11,7 @@ This topic describes multitasking, which allows you to save the application stat
 
 ### Related Info
 
-- [Application API](https://developer.samsung.com/SmartTV/develop/api-references/tizen-web-device-api-references/application-api.html)
+- [Application API](application-api.md)
 - [AVPlay API](avplay-api.md)
 
 ---
@@ -49,7 +49,7 @@ If you want to know more about TV Seller Office Model Groups, see device model g
 A running application can be hidden based on the application logic, or through user interaction:
 
 - Based on the application logic:
-  - Use the [Application API](https://developer.samsung.com/SmartTV/develop/api-references/tizen-web-device-api-references/application-api.html) to hide the current application.
+  - Use the [Application API](application-api.md) to hide the current application.
 - Through user interaction:
   - The user can use the remote control to launch another application or change the input source.
   - The user can switch off the TV, if "Samsung Instant On" mode is enabled in the TV settings.

@@ -24,7 +24,7 @@ This module defines the application information retrieval functionalities provid
 | Interface | Method |
 | --- | --- |
 | [AppCommonManagerObject](#AppCommonManagerObject) |  |
-| [AppCommonManager](#AppCommonManager) | DOMString [getVersion](#AppCommonManager-getVersion)();<br>void [setScreenSaver](#AppCommonManager-setScreenSaver)([AppCommonScreenSaverState](#AppCommonScreenSaverState) state, optional [SuccessCallback](https://developer.samsung.com/smarttv/develop/api-references/samsung-product-api-references/webapi-api.html#SuccessCallback)? onsuccess, optional [ErrorCallback](https://developer.samsung.com/smarttv/develop/api-references/samsung-product-api-references/webapi-api.html#ErrorCallback)? onerror);<br>DOMString [getUuid](#AppCommonManager-getUuid)(); |
+| [AppCommonManager](#AppCommonManager) | DOMString [getVersion](#AppCommonManager-getVersion)();<br>void [setScreenSaver](#AppCommonManager-setScreenSaver)([AppCommonScreenSaverState](#AppCommonScreenSaverState) state, optional [SuccessCallback](webapi-api.md)? onsuccess, optional [ErrorCallback](webapi-api.md)? onerror);<br>DOMString [getUuid](#AppCommonManager-getUuid)(); |
 | [AppCommonScreenSaverState](#AppCommonScreenSaverState) |  |
 
 ## 1. Interfaces

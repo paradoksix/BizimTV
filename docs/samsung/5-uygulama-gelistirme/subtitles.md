@@ -14,7 +14,7 @@ This topic describes how to configure a subtitle track to be displayed for video
 - [AVPlay API](avplay-api.md)
 - [Download API](download-api.md)
 - [Using AVPlay](using-avplay.md)
-- [Downloading Data](https://developer.samsung.com/SmartTV/develop/guides/data-handling/downloading-data.html)
+- [Downloading Data](downloading-data.md)
 
 ---
 

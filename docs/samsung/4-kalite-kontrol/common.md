@@ -16,7 +16,7 @@ Check that application pages load and the application responds to clicked keys w
 Pass criteria:
 
 - The application responds in at most 30 seconds.
-- Related Info: [Launch Time Optimization](https://developer.samsung.com/SmartTV/develop/guides/application-performance-improvement/launch-time-optimization.html)
+- Related Info: [Launch Time Optimization](../5-uygulama-gelistirme/launch-time-optimization.md)
 
 **CO-GE-02** (TV: Yes, HTV: Yes, Signage: Yes)
 
@@ -113,7 +113,7 @@ While loading or buffering content, check that a loading or progress indicator i
 Pass criteria:
 
 - A loading or progress indicator is present.
-- Related Info: [Progress Indicators](https://developer.samsung.com/SmartTV/design/apps-screen.html#progress-indicators)
+- Related Info: [Progress Indicators](../8-tasarim/apps-screen.md)
 
 ## Installation
 
@@ -187,7 +187,7 @@ Pass criteria:
 - Special characters are displayed correctly.
 - Special character input stays inside the input box.
 - Search works properly with special characters.
-- Related Info: [Keyboard/IME](https://developer.samsung.com/SmartTV/develop/guides/user-interaction/keyboardime.html)
+- Related Info: [Keyboard/IME](../5-uygulama-gelistirme/keyboardime.md)
 
 **CO-KI-05** (TV: Yes, HTV: Yes, Signage: Yes)
 
@@ -204,7 +204,7 @@ Connect a physical keyboard to the device and launch the application. If the app
 Pass criteria:
 
 - Only the keyboard keys with remote control key equivalents are functional.
-- Related Info: [Keyboard/IME](https://developer.samsung.com/SmartTV/develop/guides/user-interaction/keyboardime.html)
+- Related Info: [Keyboard/IME](../5-uygulama-gelistirme/keyboardime.md)
 
 **CO-KI-07** (TV: Yes, HTV: Yes, Signage: Yes)
 
@@ -214,7 +214,7 @@ Pass criteria:
 
 - The physical keyboard is detected properly.
 - Keyboard input works properly.
-- Related Info: [Keyboard/IME](https://developer.samsung.com/SmartTV/develop/guides/user-interaction/keyboardime.html)
+- Related Info: [Keyboard/IME](../5-uygulama-gelistirme/keyboardime.md)
 
 **CO-KI-08** (TV: Yes, HTV: Yes, Signage: Yes)
 
@@ -224,7 +224,7 @@ Note: When modifier keys (such as "Ctrl" and "AltGr") are pressed, the virtual I
 Pass criteria:
 
 - All keyboard characters can be input correctly, including modified characters.
-- Related Info: [Keyboard/IME](https://developer.samsung.com/SmartTV/develop/guides/user-interaction/keyboardime.html)
+- Related Info: [Keyboard/IME](../5-uygulama-gelistirme/keyboardime.md)
 
 **CO-KI-09** (TV: Yes, HTV: Yes, Signage: Yes)
 
@@ -233,7 +233,7 @@ If the application implements special functions for specific keyboard keys, chec
 Pass criteria:
 
 - Keyboard keys with special functions work as described.
-- Related Info: [Keyboard/IME](https://developer.samsung.com/SmartTV/develop/guides/user-interaction/keyboardime.html)
+- Related Info: [Keyboard/IME](../5-uygulama-gelistirme/keyboardime.md)
 
 **CO-KI-10** (TV: Yes, HTV: Yes, Signage: Yes)
 
@@ -243,7 +243,7 @@ Note: During text input, these keys can function as normal keyboard keys instead
 Pass criteria:
 
 - When the keyboard key is clicked, the corresponding remote control key function, if applicable, is activated.
-- Related Info: [Keyboard/IME](https://developer.samsung.com/SmartTV/develop/guides/user-interaction/keyboardime.html)
+- Related Info: [Keyboard/IME](../5-uygulama-gelistirme/keyboardime.md)
 
 ## Multitasking
 
@@ -294,7 +294,7 @@ Pass criteria:
 - After the TV has been switched back on, the audio and video work properly.
 - The application launches immediately without showing a loading screen.
 - When the application is launched, it works normally.
-- Related Info: [Prelaunching Applications](https://developer.samsung.com/SmartTV/develop/guides/fundamentals/prelaunching-applications.html)
+- Related Info: [Prelaunching Applications](../5-uygulama-gelistirme/prelaunching-applications.md)
 
 ## Privacy
 
@@ -455,7 +455,7 @@ Pass criteria:
 - The icon is the correct size.
 - The icon is identical in Samsung Apps and in Smart Hub.
 - The icon highlight is consistent with that of other application icons.
-- Related Info: [App Icon](https://developer.samsung.com/SmartTV/design/app-icons-and-screenshots.html#app-icon)
+- Related Info: [App Icon](../8-tasarim/app-icons-and-screenshots.md)
 
 **CO-UI-02** (TV: Yes, HTV: Yes, Signage: Yes<br>(LFD only))
 
@@ -479,7 +479,7 @@ Pass criteria:
 
 - The preview tiles display properly.
 - When a preview tile is clicked, the indicated content or detail page in the application launches directly.
-- Related Info: [Smart Hub Preview](https://developer.samsung.com/SmartTV/develop/guides/smart-hub-preview/smart-hub-preview.html)
+- Related Info: [Smart Hub Preview](../5-uygulama-gelistirme/smart-hub-preview.md)
 
 **CO-UI-04** (TV: Yes, HTV: Yes, Signage: Yes<br>(LFD only))
 
@@ -557,7 +557,7 @@ Pass criteria:
 
 - The scroll bar is displayed properly.
 - The scroll bar is functional.
-- Related Info: [Position Indicators](https://developer.samsung.com/SmartTV/design/apps-screen.html#position-indicators)
+- Related Info: [Position Indicators](../8-tasarim/apps-screen.md)
 
 **CO-UI-12** (TV: Yes, HTV: Yes, Signage: Yes)
 
@@ -566,7 +566,7 @@ Check that the control buttons on scroll bars are displayed properly.
 Pass criteria:
 
 - The control buttons on scroll bars are displayed properly.
-- Related Info: [Position Indicators](https://developer.samsung.com/SmartTV/design/apps-screen.html#position-indicators)
+- Related Info: [Position Indicators](../8-tasarim/apps-screen.md)
 
 **CO-UI-13** (TV: Yes, HTV: Yes, Signage: No)
 

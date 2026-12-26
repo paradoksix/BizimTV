@@ -74,7 +74,7 @@ Table 3. Recommended streaming bit rates
 
 To implement adaptive streaming for 4K and 8K resolution TVs:
 
-1. [Check whether the device supports 4K or 8K video streaming.](https://developer.samsung.com/SmartTV/develop/guides/multimedia/4k-8k-uhd-video.html)
+1. [Check whether the device supports 4K or 8K video streaming.](4k-8k-uhd-video.md)
 2. Define the supported screen resolutions for your content.
 
    You can do this in 2 ways:

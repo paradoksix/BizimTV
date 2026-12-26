@@ -86,7 +86,7 @@ For more information on Tizen API privileges, see [Security and API Privileges](
 
 | Privilege | Level | Related API |
 | --- | --- | --- |
-| `http://tizen.org/privilege/tv.audio` | Public | [TVAudioControl API](https://developer.samsung.com/SmartTV/develop/api-references/tizen-web-device-api-references/tvaudiocontrol-api.html) |
+| `http://tizen.org/privilege/tv.audio` | Public | [TVAudioControl API](tvaudiocontrol-api.md) |
 | `http://tizen.org/privilege/tv.display` | Public | [TVDisplayControl API](https://developer.samsung.com/SmartTV/develop/api-references/tizen-web-device-api-references/tvdisplaycontrol-api.html) |
 | `http://tizen.org/privilege/tv.inputdevice` | Public | [TVInputDevice API](tvinputdevice-api.md) |
 | `http://tizen.org/privilege/tv.window` | Public | [TVWindow API](https://developer.samsung.com/SmartTV/develop/api-references/tizen-web-device-api-references/tvwindow-api.html) |
@@ -107,8 +107,8 @@ For more information on Samsung Product API privileges supported on Samsung TV, 
 | `http://developer.samsung.com/privilege/drmplay` | Public | [AVPlay API](avplay-api.md) |
 | `http://developer.samsung.com/privilege/network.public` | Public | [Network API](network-api.md) |
 | `http://developer.samsung.com/privilege/productinfo` | Public | [ProductInfo API](productinfo-api.md) |
-| `http://developer.samsung.com/privilege/tvinfo` | Public | [TvInfo API](https://developer.samsung.com/SmartTV/develop/api-references/samsung-product-api-references/tvinfo-api.html) |
-| `http://developer.samsung.com/privilege/widgetdata` | Public | [WidgetData API](https://developer.samsung.com/SmartTV/develop/api-references/samsung-product-api-references/widgetdata-api.html) |
+| `http://developer.samsung.com/privilege/tvinfo` | Public | [TvInfo API](samsung-tvinfo-api.md) |
+| `http://developer.samsung.com/privilege/widgetdata` | Public | [WidgetData API](widgetdata-api.md) |
 
 Table 2. Samsung Product API privileges
 
@@ -116,12 +116,12 @@ Table 2. Samsung Product API privileges
 
 The following table lists the privileges, you must declare when using W3C/HTML5 APIs in Web applications running on Smart TVs and other devices.
 
-For more information, see [W3C/HTML5 API Reference](https://developer.samsung.com/smarttv/develop/api-references/w3chtml5-api-references.html).
+For more information, see [W3C/HTML5 API Reference](w3chtml5-api-references.md).
 
 | Privilege | Level | Related API |
 | --- | --- | --- |
-| `http://tizen.org/privilege/mediacapture` | Public | [getUserMedia API (Partial)](https://developer.samsung.com/smarttv/develop/api-references/w3chtml5-api-references.html#Media) |
-| `http://tizen.org/privilege/unlimitedstorage` | Public | [File API: Directories and System](https://developer.samsung.com/smarttv/develop/api-references/w3chtml5-api-references.html#Storage)<br>[File API: Writer (Partial)](https://developer.samsung.com/smarttv/develop/api-references/w3chtml5-api-references.html#Storage)<br>[Indexed Database API (Partial)](https://developer.samsung.com/smarttv/develop/api-references/w3chtml5-api-references.html#Storage)<br>[Web SQL Database](https://developer.samsung.com/smarttv/develop/api-references/w3chtml5-api-references.html#Storage) |
+| `http://tizen.org/privilege/mediacapture` | Public | [getUserMedia API (Partial)](w3chtml5-api-references.md) |
+| `http://tizen.org/privilege/unlimitedstorage` | Public | [File API: Directories and System](w3chtml5-api-references.md)<br>[File API: Writer (Partial)](w3chtml5-api-references.md)<br>[Indexed Database API (Partial)](w3chtml5-api-references.md)<br>[Web SQL Database](w3chtml5-api-references.md) |
 
 Table 3. W3C/HTML API privileges
 
@@ -135,11 +135,11 @@ The following table lists the meta data keys available for Smart TVs and other d
 
 | Key | Value<br>(default in bold) | Since | Description |
 | --- | --- | --- | --- |
-| `http://samsung.com/tv/metadata/prelaunch.support` | “**true**”<br>“false” | Tizen 2.3 (2015) | Enable or disable [prelaunching](https://developer.samsung.com/SmartTV/develop/guides/fundamentals/prelaunching-applications.html).<br>The default value is “false” for 2015 models. |
+| `http://samsung.com/tv/metadata/prelaunch.support` | “**true**”<br>“false” | Tizen 2.3 (2015) | Enable or disable [prelaunching](prelaunching-applications.md).<br>The default value is “false” for 2015 models. |
 | `http://samsung.com/tv/metadata/use.network` | “**true**”<br>“false” | Tizen 2.3 (2015) | Enable or disable checking the network connection when the application is launched. |
 | `http://samsung.com/tv/metadata/auto.update` | “**true**”<br>“false” | Tizen 2.3 (2015) | Enable or disable automatically updating the application during regularly-scheduled updates. |
 | `http://samsung.com/tv/metadata/force.update` | “true”<br>“**false**” | Tizen 2.3 ~ 2.4<br>(2015 ~ 2016) | Enable or disable automatically updating the application outside regularly-scheduled updates. |
-| `http://samsung.com/tv/metadata/use.preview` | JSON file path | Tizen 2.4 (2016) | Content for [Smart Hub Preview](https://developer.samsung.com/SmartTV/develop/guides/smart-hub-preview/smart-hub-preview.html). |
+| `http://samsung.com/tv/metadata/use.preview` | JSON file path | Tizen 2.4 (2016) | Content for [Smart Hub Preview](smart-hub-preview.md). |
 | `http://samsung.com/tv/metadata/gamepad` | Gamepad model name | Tizen 2.4 (2016) | Require a specific [gamepad](https://developer.samsung.com/SmartTV/develop/guides/user-interaction/gamepad.html) model to be connected. |
 | `http://samsung.com/tv/metadata/use.voiceguide` | “**true**”<br>“false” | Tizen 2.4 (2016) | Enable or disable voice guide for the application, if the user has enabled it in the TV settings. |
 

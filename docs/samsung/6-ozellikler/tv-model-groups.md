@@ -14,54 +14,54 @@ The following table maps the Samsung Smart TV product year and lineup with the m
 
 | Year | TV Seller Office<br>Model Group | Lineup (TV Model Name) | Platform | Recommended<br>SDK |
 | --- | --- | --- | --- | --- |
-| 2026 | 26TV_PREMIUM1 | S90H, S90HD, S95H_BLT, S9XH, LS03HW, R90H, R90HD, R95H, QN90H, S95H, S95HD | Tizen 10.0 | [TV Extension 10.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2026 | 26TV_PREMIUM2 | M80H, M80HD, M83H, S85H, S85HD, LS03HE, LS03HE_43, LS03H_PM, M90H, M90HD, M80HDS, M80HS, R85H, R85HB, R85HD, R85HDB, R87H, R90HD_PM, R90H_PM, QN80H, QN80HB, QN80HD, QN80HDB, QN83H, QN83HC, U9000H, U9000HD, U9000HIR | Tizen 10.0 | [TV Extension 10.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2026 | 26TV_PREMIUM5 | LPS9HS_WM, LPS9HS_WM, QN990H, QN990H | Tizen 10.0 | [TV Extension 10.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2026 | 26TV_STANDARD1 | QN60H, QN60HD, QN70H, QN70HD, QN7XH, QN1EH | Tizen 10.0 | [TV Extension 10.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2026 | 26TV_BASIC1 | M1EH, M70H, M70HD, U8000H, U8000HD, M75H, U8200H, U8500H | Tizen 10.0 | [TV Extension 10.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2026 | 26TV_BASIC2 | M1EHSW_X22, M1EH_X22, M70H_X22, M71H_X22, M75HKR_X22, M79H_X22, U7000H_X22, U8000H_X22, U8050H_X22, U8100H_X22, M76H_X22, M7XH_X22, U8300H_X22, U8400H_X22, U8500H_X22, U8600H_X22 | Tizen 10.0 | [TV Extension 10.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2026 | 26TV_BASIC5 | U7900H, U7950 | Tizen 10.0 | [TV Extension 10.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2025 | 25TV_PREMIUM1 | QN90F_RSP, QN950F, QN990F, M90SF_P, LPS9FS_WM | Tizen 9.0 | [TV Extension 9.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2025 | 25TV_PREMIUM2 | QN800F, QN900F, QN900FD | Tizen 9.0 | [TV Extension 9.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2025 | 25TV_PREMIUM3 | S90F, S90FD, S95F, S95FD, LS03F, MR95F, QN90F, QN90FD, QN95F, QN99F, M90SF | Tizen 9.0 | [TV Extension 9.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2025 | 25TV_PREMIUM4 | S85F, S85FD, LS03F_PM, LSM7F, Q7FD_PM, Q7F_PM, Q8FAD_PM, Q8FA_PM, QN1EF, QN3EF, QN70F, QN70FD, QN75F, QN7XF, QN80F, QN80FD, QN83F, QN85F, QN85FD, QN87F, M80F | Tizen 9.0 | [TV Extension 9.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2025 | 25TV_STANDARD1 | Q70F, Q70FD, Q80F, Q80FD, Q80FD_32, Q80F_32, M1EF, M1EFO, M70F, M70FO, M70MF, Q72F, QE1F, LFF3F | Tizen 9.0 | [TV Extension 9.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2025 | 25TV_BASIC1 | Q6FA, Q6FD, U7000F, U7900F, U8000F, U800FD, U8100F, Q6FV, U8300F, U8400F, U8500F, U8600F, BEFX_H2B, BEFX_HB, BEFX_HA | Tizen 9.0 | [TV Extension 9.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2025 | 25TV_BASIC2 | M50F | Tizen 9.0 | [TV Extension 9.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2025 | 25TV_BASIC3 | U7900F_X22, U8000F_X22, U800FD_X22 | Tizen 9.0 | [TV Extension 9.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2024 | 24TV_PREMIUM1 | G80SD,QN900D,G95SD | Tizen 8.0 | [TV Extension 8.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2024 | 24TV_PREMIUM2 | MDWS1, QN850D, QN800D | Tizen 8.0 | [TV Extension 8.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2024 | 24TV_PREMIUM4 | Q80DD, S90DD, QN85DD, QN80DD, QN90D, S85D, S95D, S9XD, QN80D, QN88D, QN95DD, LS01D, QN90DD, LS05D, LS03D, QN9XD, QN95D, QN85D, QN83D, LPF5DS, S90D, Q80D, QN8XD | Tizen 8.0 | [TV Extension 8.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2024 | 24TV_PREMIUM5 | G60SD, G70D, LS01D, M80D, Q70D | Tizen 8.0 | [TV Extension 8.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2024 | 24TV_PREMIUM6 | Q70D_NM2, Q70DD_NM2 | Tizen 8.0 | [TV Extension 8.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2024 | 24TV_STANDARD1 | Q60DD, DU80MD, DU800M, DU8000, Q60D, M70D, M50D | Tizen 8.0 | [TV Extension 8.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2024 | 24TV_STANDARD2 | DU800M_NM2, DU80MD_NM2, DU8000_NM2 | Tizen 8.0 | [TV Extension 8.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2024 | 24TV_STANDARD3 | DU8000_PML, DU800M_PML, DU80MD_PML | Tizen 8.0 | [TV Extension 8.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2024 | 24TV_BASIC2 | DU7700, BED-HB, Q60D_K, DU700D, BED_HB, Q60DD_K, BED_HA, DU7000 | Tizen 8.0 | [TV Extension 8.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2024 | 24TV_BASIC3 | DU9000 | Tizen 8.0 | [TV Extension 8.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2024 | 24TV_BASIC4 | F6000D, H5000D, F6000DJ_BT, F6000D_BT, H5000DJ_BT, H5000D_BT, BEFX_B, BEFX_M, BEFX_M_BT, BEFX_B_BT | Tizen 8.0 | [TV Extension 8.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2024 | 24TV_PREMIUM5_LIC | K3LDCU, K3LDCU_REF, K3LDCU, K3LDCU_REF, K3LDCU_LWE, K3LDCU_LWE | Tizen 8.0 | [TV Extension 8.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2024 | 24TV_BASIC2_LIC | K1LDCU_CHA, K1LDCU_DIX, K1LDCU_REF, K1LDCU_SQY, K2LDCU, K2LDCU_REF | Tizen 8.0 | [TV Extension 8.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2024 | 24TV_BASIC2_LIC2 | K1LDCF_CHA, K1LDCF_DIX, K1LDCF_EKK, K1LDCF_HKC, K1LDCF_KON, K1LDCF_KTC, K1LDCF, K1LDCF_REF, K1LDCF_SQY, K1LDCF_VEI, K1LDCF_VTX, K1LDCF_XIA | Tizen 8.0 | [TV Extension 8.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2023 | 23TV_PREMIUM1 | MCWS1, QCQ800, QCQ900 | Tizen 7.0 | [TV Extension 7.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2023 | 23TV_PREMIUM2 | G75NC, G85NC, G95SC, QCQ700, S90PC | Tizen 7.0 | [TV Extension 7.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2023 | 23TV_PREMIUM3 | LS03C QCQ80, QCQ80D, QCQ80TL, QCQ83, QCQ85, QCQ85D, QCQ85TL, QCQ88, QCQ8X, QCQ90, QCQ90D, QCQ90TL, QCQ95, QCQ95D, QCQ95TL, QCQ9X, QCQS90, QCQS90D, QCQS90TL, QCQS95, QCQS95D, QCQS95TL, QCQS9X | Tizen 7.0 | [TV Extension 7.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2023 | 23TV_PREMIUM4 | M70C,M80C,QCQ70 | Tizen 7.0 | [TV Extension 7.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2023 | 23TV_PREMIUM5 | QAQ70, QAQ7A, QAQ7D, QCQ70D_NM2, QCQ70_NM2, QCQ7X_NM2, QTQ70 | Tizen 7.0 | [TV Extension 7.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2023 | 23TV_STANDARD1 | M50C,QCQ60 | Tizen 7.0 | [TV Extension 7.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2023 | 23TV_BASIC1 | LSP3C,UCU7000 | Tizen 7.0 | [TV Extension 7.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2023 | 23TV_BASIC2 | UCU8000TL_PML,UCU8000_PML,UCU800M_PML,UCU80MD_PML | Tizen 7.0 | [TV Extension 7.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2023 | 23TV_BASIC3 | UCU8000 | Tizen 7.0 | [TV Extension 7.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2023 | 23TV_BASIC1_LIC | K2LCCU_ATM, K2LCCU_DIX, K2LCCU_HKC, K2LCCU_KON, K2LCCU_MCC, K2LCSU, K2LCCU_REF, K2LCCU_SKW, K2LCCU_SQY, K2LCCU_TDS, K2LCCU_TPO, K2LCCU_VEI | Tizen 7.0 | [TV Extension 7.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2023 | 23TV_BASIC1_LIC2 | K1LCCF_ATM, K1LCCF_DIX, K1LCCF_HKC, K1LCCF_KON, K1LCCF_MCC, K2LCSF, K1LCCF_REF, K1LCCH_REF, K1LCCF_SKW, K1LCCF_SQY, K1LCCF_TDS, K1LCCF_TPO, K1LCCF_VEI | Tizen 7.0 | [TV Extension 7.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2022 | 22TV_PREMIUM1 | QBQ900, QBQ850, QBQ800, QBQ100, MBWS1, G97NB | Tizen 6.5 | [TV Extension 6.5 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2022 | 22TV_PREMIUM2 | QBQ700, G85NB, G75NB, G95NB | Tizen 6.5 | [TV Extension 6.5 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2022 | 22TV_PREMIUM3 | LS04B, LS03B, QBQ75, QBQS95, QBQS90,QBQD90, QBQ9X, QBQ9D, QBQ95, QBQ90S, QBQ90, QBQ8D, QBQ85D, QBQ85, QBQ83, QBQ80, QBQ7X, QBQ70, QBQX3, LS01B, LS05B, G65B, G70B, G8QNB, M80B | Tizen 6.5 | [TV Extension 6.5 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2022 | 22TV_PREMIUM4 | G65B, G70B, G70NC, G85SB, LS01B_ML, LS05B_ML, QBQ70_ML, QBQ7X_ML, QBQ80_ML, QBQ83_ML, QBQ85D_ML, QBQ85_ML, QBQ8D_ML, QBQ90_ML, QBQ9D_ML, QBQ9X_ML | Tizen 6.5 | [TV Extension 6.5 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2022 | 22TV_PREMIUM5 | QAQ70, QAQ7D, QAQ90 | Tizen 6.5 | [TV Extension 6.5 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2022 | 22TV_STANDARD1 | QBQ6D, QBQ63, QBQ60_DPP, QBQ60, M70BO, M70B, M50B, UAU8000_L | Tizen 6.5 | [TV Extension 6.5 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2022 | 22TV_BASIC1 | QAQ60_K, UAU850D_K65, UAU8000_K65, UAU8000_K, LS03BS, UBU7000, UBU8000, LSP3B | Tizen 6.5 | [TV Extension 6.5 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
-| 2022 | 22TV_BASIC3 | UBU8000_X | Tizen 6.5 | [TV Extension 6.5 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html) |
+| 2026 | 26TV_PREMIUM1 | S90H, S90HD, S95H_BLT, S9XH, LS03HW, R90H, R90HD, R95H, QN90H, S95H, S95HD | Tizen 10.0 | [TV Extension 10.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2026 | 26TV_PREMIUM2 | M80H, M80HD, M83H, S85H, S85HD, LS03HE, LS03HE_43, LS03H_PM, M90H, M90HD, M80HDS, M80HS, R85H, R85HB, R85HD, R85HDB, R87H, R90HD_PM, R90H_PM, QN80H, QN80HB, QN80HD, QN80HDB, QN83H, QN83HC, U9000H, U9000HD, U9000HIR | Tizen 10.0 | [TV Extension 10.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2026 | 26TV_PREMIUM5 | LPS9HS_WM, LPS9HS_WM, QN990H, QN990H | Tizen 10.0 | [TV Extension 10.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2026 | 26TV_STANDARD1 | QN60H, QN60HD, QN70H, QN70HD, QN7XH, QN1EH | Tizen 10.0 | [TV Extension 10.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2026 | 26TV_BASIC1 | M1EH, M70H, M70HD, U8000H, U8000HD, M75H, U8200H, U8500H | Tizen 10.0 | [TV Extension 10.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2026 | 26TV_BASIC2 | M1EHSW_X22, M1EH_X22, M70H_X22, M71H_X22, M75HKR_X22, M79H_X22, U7000H_X22, U8000H_X22, U8050H_X22, U8100H_X22, M76H_X22, M7XH_X22, U8300H_X22, U8400H_X22, U8500H_X22, U8600H_X22 | Tizen 10.0 | [TV Extension 10.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2026 | 26TV_BASIC5 | U7900H, U7950 | Tizen 10.0 | [TV Extension 10.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2025 | 25TV_PREMIUM1 | QN90F_RSP, QN950F, QN990F, M90SF_P, LPS9FS_WM | Tizen 9.0 | [TV Extension 9.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2025 | 25TV_PREMIUM2 | QN800F, QN900F, QN900FD | Tizen 9.0 | [TV Extension 9.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2025 | 25TV_PREMIUM3 | S90F, S90FD, S95F, S95FD, LS03F, MR95F, QN90F, QN90FD, QN95F, QN99F, M90SF | Tizen 9.0 | [TV Extension 9.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2025 | 25TV_PREMIUM4 | S85F, S85FD, LS03F_PM, LSM7F, Q7FD_PM, Q7F_PM, Q8FAD_PM, Q8FA_PM, QN1EF, QN3EF, QN70F, QN70FD, QN75F, QN7XF, QN80F, QN80FD, QN83F, QN85F, QN85FD, QN87F, M80F | Tizen 9.0 | [TV Extension 9.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2025 | 25TV_STANDARD1 | Q70F, Q70FD, Q80F, Q80FD, Q80FD_32, Q80F_32, M1EF, M1EFO, M70F, M70FO, M70MF, Q72F, QE1F, LFF3F | Tizen 9.0 | [TV Extension 9.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2025 | 25TV_BASIC1 | Q6FA, Q6FD, U7000F, U7900F, U8000F, U800FD, U8100F, Q6FV, U8300F, U8400F, U8500F, U8600F, BEFX_H2B, BEFX_HB, BEFX_HA | Tizen 9.0 | [TV Extension 9.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2025 | 25TV_BASIC2 | M50F | Tizen 9.0 | [TV Extension 9.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2025 | 25TV_BASIC3 | U7900F_X22, U8000F_X22, U800FD_X22 | Tizen 9.0 | [TV Extension 9.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2024 | 24TV_PREMIUM1 | G80SD,QN900D,G95SD | Tizen 8.0 | [TV Extension 8.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2024 | 24TV_PREMIUM2 | MDWS1, QN850D, QN800D | Tizen 8.0 | [TV Extension 8.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2024 | 24TV_PREMIUM4 | Q80DD, S90DD, QN85DD, QN80DD, QN90D, S85D, S95D, S9XD, QN80D, QN88D, QN95DD, LS01D, QN90DD, LS05D, LS03D, QN9XD, QN95D, QN85D, QN83D, LPF5DS, S90D, Q80D, QN8XD | Tizen 8.0 | [TV Extension 8.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2024 | 24TV_PREMIUM5 | G60SD, G70D, LS01D, M80D, Q70D | Tizen 8.0 | [TV Extension 8.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2024 | 24TV_PREMIUM6 | Q70D_NM2, Q70DD_NM2 | Tizen 8.0 | [TV Extension 8.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2024 | 24TV_STANDARD1 | Q60DD, DU80MD, DU800M, DU8000, Q60D, M70D, M50D | Tizen 8.0 | [TV Extension 8.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2024 | 24TV_STANDARD2 | DU800M_NM2, DU80MD_NM2, DU8000_NM2 | Tizen 8.0 | [TV Extension 8.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2024 | 24TV_STANDARD3 | DU8000_PML, DU800M_PML, DU80MD_PML | Tizen 8.0 | [TV Extension 8.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2024 | 24TV_BASIC2 | DU7700, BED-HB, Q60D_K, DU700D, BED_HB, Q60DD_K, BED_HA, DU7000 | Tizen 8.0 | [TV Extension 8.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2024 | 24TV_BASIC3 | DU9000 | Tizen 8.0 | [TV Extension 8.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2024 | 24TV_BASIC4 | F6000D, H5000D, F6000DJ_BT, F6000D_BT, H5000DJ_BT, H5000D_BT, BEFX_B, BEFX_M, BEFX_M_BT, BEFX_B_BT | Tizen 8.0 | [TV Extension 8.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2024 | 24TV_PREMIUM5_LIC | K3LDCU, K3LDCU_REF, K3LDCU, K3LDCU_REF, K3LDCU_LWE, K3LDCU_LWE | Tizen 8.0 | [TV Extension 8.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2024 | 24TV_BASIC2_LIC | K1LDCU_CHA, K1LDCU_DIX, K1LDCU_REF, K1LDCU_SQY, K2LDCU, K2LDCU_REF | Tizen 8.0 | [TV Extension 8.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2024 | 24TV_BASIC2_LIC2 | K1LDCF_CHA, K1LDCF_DIX, K1LDCF_EKK, K1LDCF_HKC, K1LDCF_KON, K1LDCF_KTC, K1LDCF, K1LDCF_REF, K1LDCF_SQY, K1LDCF_VEI, K1LDCF_VTX, K1LDCF_XIA | Tizen 8.0 | [TV Extension 8.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2023 | 23TV_PREMIUM1 | MCWS1, QCQ800, QCQ900 | Tizen 7.0 | [TV Extension 7.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2023 | 23TV_PREMIUM2 | G75NC, G85NC, G95SC, QCQ700, S90PC | Tizen 7.0 | [TV Extension 7.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2023 | 23TV_PREMIUM3 | LS03C QCQ80, QCQ80D, QCQ80TL, QCQ83, QCQ85, QCQ85D, QCQ85TL, QCQ88, QCQ8X, QCQ90, QCQ90D, QCQ90TL, QCQ95, QCQ95D, QCQ95TL, QCQ9X, QCQS90, QCQS90D, QCQS90TL, QCQS95, QCQS95D, QCQS95TL, QCQS9X | Tizen 7.0 | [TV Extension 7.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2023 | 23TV_PREMIUM4 | M70C,M80C,QCQ70 | Tizen 7.0 | [TV Extension 7.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2023 | 23TV_PREMIUM5 | QAQ70, QAQ7A, QAQ7D, QCQ70D_NM2, QCQ70_NM2, QCQ7X_NM2, QTQ70 | Tizen 7.0 | [TV Extension 7.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2023 | 23TV_STANDARD1 | M50C,QCQ60 | Tizen 7.0 | [TV Extension 7.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2023 | 23TV_BASIC1 | LSP3C,UCU7000 | Tizen 7.0 | [TV Extension 7.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2023 | 23TV_BASIC2 | UCU8000TL_PML,UCU8000_PML,UCU800M_PML,UCU80MD_PML | Tizen 7.0 | [TV Extension 7.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2023 | 23TV_BASIC3 | UCU8000 | Tizen 7.0 | [TV Extension 7.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2023 | 23TV_BASIC1_LIC | K2LCCU_ATM, K2LCCU_DIX, K2LCCU_HKC, K2LCCU_KON, K2LCCU_MCC, K2LCSU, K2LCCU_REF, K2LCCU_SKW, K2LCCU_SQY, K2LCCU_TDS, K2LCCU_TPO, K2LCCU_VEI | Tizen 7.0 | [TV Extension 7.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2023 | 23TV_BASIC1_LIC2 | K1LCCF_ATM, K1LCCF_DIX, K1LCCF_HKC, K1LCCF_KON, K1LCCF_MCC, K2LCSF, K1LCCF_REF, K1LCCH_REF, K1LCCF_SKW, K1LCCF_SQY, K1LCCF_TDS, K1LCCF_TPO, K1LCCF_VEI | Tizen 7.0 | [TV Extension 7.0 or higher](../1-kurulum/tv-extension-download.md) |
+| 2022 | 22TV_PREMIUM1 | QBQ900, QBQ850, QBQ800, QBQ100, MBWS1, G97NB | Tizen 6.5 | [TV Extension 6.5 or higher](../1-kurulum/tv-extension-download.md) |
+| 2022 | 22TV_PREMIUM2 | QBQ700, G85NB, G75NB, G95NB | Tizen 6.5 | [TV Extension 6.5 or higher](../1-kurulum/tv-extension-download.md) |
+| 2022 | 22TV_PREMIUM3 | LS04B, LS03B, QBQ75, QBQS95, QBQS90,QBQD90, QBQ9X, QBQ9D, QBQ95, QBQ90S, QBQ90, QBQ8D, QBQ85D, QBQ85, QBQ83, QBQ80, QBQ7X, QBQ70, QBQX3, LS01B, LS05B, G65B, G70B, G8QNB, M80B | Tizen 6.5 | [TV Extension 6.5 or higher](../1-kurulum/tv-extension-download.md) |
+| 2022 | 22TV_PREMIUM4 | G65B, G70B, G70NC, G85SB, LS01B_ML, LS05B_ML, QBQ70_ML, QBQ7X_ML, QBQ80_ML, QBQ83_ML, QBQ85D_ML, QBQ85_ML, QBQ8D_ML, QBQ90_ML, QBQ9D_ML, QBQ9X_ML | Tizen 6.5 | [TV Extension 6.5 or higher](../1-kurulum/tv-extension-download.md) |
+| 2022 | 22TV_PREMIUM5 | QAQ70, QAQ7D, QAQ90 | Tizen 6.5 | [TV Extension 6.5 or higher](../1-kurulum/tv-extension-download.md) |
+| 2022 | 22TV_STANDARD1 | QBQ6D, QBQ63, QBQ60_DPP, QBQ60, M70BO, M70B, M50B, UAU8000_L | Tizen 6.5 | [TV Extension 6.5 or higher](../1-kurulum/tv-extension-download.md) |
+| 2022 | 22TV_BASIC1 | QAQ60_K, UAU850D_K65, UAU8000_K65, UAU8000_K, LS03BS, UBU7000, UBU8000, LSP3B | Tizen 6.5 | [TV Extension 6.5 or higher](../1-kurulum/tv-extension-download.md) |
+| 2022 | 22TV_BASIC3 | UBU8000_X | Tizen 6.5 | [TV Extension 6.5 or higher](../1-kurulum/tv-extension-download.md) |
 | 2021 | 21TV_PREMIUM1 | QAQ9X, QAQ9D, QAQ95, QAQ90_NS, QAQ90, QAQ8D, QAQ85_NS, QAQ85D, QAQ85, QAQ80_NS, QAQ80, QAQ7D, QAQ70_NS, QAQ70, LST5A, QAQ7A, LS03A_NS, LS03AP, LS03A, LS03APD, LS03AD | Tizen 6.0 | [TV Extension 6.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/archive.html) |
 | 2021 | 21TV_PREMIUM2 | QAQ900, QAQ850, QAQ800, QAQ700_P, MAWS1 | Tizen 6.0 | [TV Extension 6.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/archive.html) |
 | 2021 | 21TV_PREMIUM3 | QAQ700, QAQ700_S | Tizen 6.0 | [TV Extension 6.0 or higher](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/archive.html) |

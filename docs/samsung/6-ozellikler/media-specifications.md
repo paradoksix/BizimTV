@@ -54,7 +54,7 @@ Table 2. Picture specifications
 
 The suppoted video formats vary by device type, model year, and model group:
 
-- [Smart TV video specifications](https://developer.samsung.com/smarttv/develop/specifications/media-specifications/2023-tv-video-specifications.html?device=tv)
+- [Smart TV video specifications](2023-tv-video-specifications.md)
 - [Hospitality display video specifications](https://developer.samsung.com/smarttv/develop/specifications/media-specifications/htv-video-specifications.html?device=htv)
 - [Signage video specifications](https://developer.samsung.com/smarttv/develop/specifications/media-specifications/signage-video-specifications.html?device=signage)
 
