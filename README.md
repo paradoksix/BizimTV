@@ -15,7 +15,7 @@ Eklenti kendi Cloudflare hesabınızda, ücretsiz planda çalışır. IPTV bilgi
 ## Kendi hesabınıza kurma
 
 1. Cloudflare panelinde Workers & Pages → Create application → GitHub ile bu depoyu bağlayın. Yapım komutu `npm run check`, yayın komutu `npx wrangler deploy`.
-2. Worker'ın Settings → Variables and Secrets bölümüne iki gizli değer (Secret) ekleyin:
+2. Worker'ın Settings → Variables and Secrets bölümüne iki gizli değer (Secret) ekleyin. Build altındaki benzer adlı bölüm yalnızca derleme içindir; oraya yazılanlar eklentiye ulaşmaz.
    - `SETUP_PASSWORD`: kurulum sayfasının parolası, en az 8 karakter
    - `CONFIG_KEY`: 32 rastgele baytın base64 yazımı. Değişirse kayıtlı bilgiler açılmaz, yeniden kurmanız gerekir.
 3. Worker'ın adresini açın, parolayla girin, kaynağınızı ve kategorilerinizi seçin.
