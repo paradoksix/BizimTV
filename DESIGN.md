@@ -77,7 +77,7 @@ Denetimler 8, televizyon ve onay penceresi 14 piksel köşelidir.
 ## Components
 
 - **Televizyon:** 3 satıra kadar ad karelerin üstünde, daha çoğunda yanında. Kasada "Ana sayfada 3 / 10 satır" yazar. Yeni satırın ekranı bir kez yanarak açılır; hareket azaltma açıksa yanmaz.
-- **TV kareleri:** logo yatay kareye sığdırılır, film ve dizi afişi dikey kareyi doldurur. Görsel yoksa ya da açılmazsa adın ilk harfi yazar.
+- **TV kareleri:** logolar zeminsiz, doğrudan ekranın üstünde durur. Logonun kendi zemini `public/logo.js` ile silinir, koyu yazısı açılır; Stremio’ya giden logo değişmez. Film ve dizi afişi dikey kareyi doldurur. Görsel yoksa ya da açılmazsa adın ilk harfi yazar.
 - **Dantel:** `index.html` içindeki `#dantel` simgesi. Filet örgü: 6 birimlik gözler, dolu gözler motif. Yalnızca televizyonun üstünde durur.
 - **Dilimli seçim:** gerçek radyo düğmeleri; seçili olan dolgulu. Seçim kapalıysa geçerli olan yine dolgulu, öteki soluktur.
 - **Açılır liste:** yerleşik `details`; başlığı dolgulu satır, oku yönünü gösterir.

@@ -1,4 +1,5 @@
-"use strict";
+import { bareLogo } from "/logo.js";
+
 {
   const $ = (id) => document.getElementById(id);
   const show = (id, visible) => {
@@ -177,16 +178,17 @@
     drawn = new Map();
   }
 
-  function drawTile({ name, image }) {
+  /** Afiş olduğu gibi, logo zeminsiz çizilir. */
+  function drawTile({ name, image }, poster) {
     const tile = document.createElement("i");
     const letter = () => { tile.textContent = (/[\p{L}\p{N}]/u.exec(name)?.[0] ?? "").toLocaleUpperCase("tr"); };
     if (!image) letter();
     else {
-      const picture = document.createElement("img");
+      const picture = new Image();
       picture.alt = "";
       picture.addEventListener("error", letter);
+      picture.addEventListener("load", () => tile.append(poster ? picture : bareLogo(picture)));
       picture.src = `/api/gorsel?adres=${encodeURIComponent(image)}`;
-      tile.append(picture);
     }
     return tile;
   }
@@ -203,7 +205,7 @@
       drawn.set(id, row);
     }
     const row = drawn.get(id);
-    if (tiles.has(id) && !row.lastChild.firstChild) row.lastChild.append(...tiles.get(id).map(drawTile));
+    if (tiles.has(id) && !row.lastChild.firstChild) row.lastChild.append(...tiles.get(id).map((tile) => drawTile(tile, Boolean(kind))));
     return row;
   }
 
