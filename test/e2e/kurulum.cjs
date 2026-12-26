@@ -43,6 +43,7 @@ async function run() {
 
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  page.setDefaultTimeout(10_000);
   const problems = [];
   page.on("pageerror", (error) => problems.push(`sayfa hatası: ${error.message}`));
   page.on("console", (message) => {
@@ -89,6 +90,8 @@ async function run() {
   await page.getByLabel("Sunucu").waitFor();
   await fillSource("buyuk", "parola");
   await visible("200 kategori");
+  const kind = (name) => page.getByRole("radio", { name, exact: true });
+  assert.equal(await kind("Film").isVisible(), false); // arşivi olmayan kaynak
   await fillSource("kullanici", "yanlis");
   await visible("Kullanıcı adı ya da şifre yanlış");
   assert.equal(await page.getByRole("button", { name: "Kaydet" }).isVisible(), false);
@@ -109,7 +112,22 @@ async function run() {
   assert.equal(await box("Spor", "Ana sayfada").isVisible(), false);
   assert.equal(await box("Çocuk & Aile", "Ana sayfada").isVisible(), true);
   await page.getByLabel("Kategori ara").fill("");
+  // Film ve dizi rafları; işaretler sekme değişince durur, aynı adlı raflar karışmaz
+  await kind("Film").check();
+  await visible("3 kategori");
+  assert.equal(await box("Spor", "Ana sayfada").count(), 0);
+  assert.equal(await box("Yerli", "Keşfet'te").isChecked(), true);
+  assert.equal(await box("Yetişkin Filmler", "Keşfet'te").isChecked(), false);
+  assert.match(await page.locator("#satirlar").innerText(), /Klasikler 2 film/);
+  await box("Yerli", "Ana sayfada").check();
+  await kind("Dizi").check();
+  assert.equal(await box("Yerli", "Ana sayfada").isChecked(), false);
+  assert.match(await page.locator("#satirlar").innerText(), /Yerli 2 dizi/);
+  await kind("Canlı").check();
+  assert.equal(await box("Spor", "Ana sayfada").isChecked(), true);
+  assert.deepEqual(await page.locator("#onizleme span").allInnerTexts(), ["Spor", "Çocuk & Aile", "Yerli – Film"]);
   await page.waitForFunction(() => !document.querySelector("#kaydet").disabled);
+  await kind("Film").check();
   await shot("2-kategoriler");
   await save.click();
 
@@ -120,7 +138,7 @@ async function run() {
   assert.match(href, /^stremio:\/\/localhost:8799\/[\w-]{43}\/manifest\.json$/);
   const address = await page.getByLabel("Eklenti adresi").inputValue();
   const manifest = await (await fetch(address)).json();
-  assert.deepEqual(manifest.catalogs.slice(0, 2).map((c) => c.name), ["Spor", "Çocuk & Aile"]);
+  assert.deepEqual(manifest.catalogs.slice(0, 3).map((c) => [c.type, c.name]), [["tv", "Spor"], ["tv", "Çocuk & Aile"], ["movie", "Yerli"]]);
   await visible("Sync addons");
   await shot("3-kayitli");
 
@@ -132,6 +150,33 @@ async function run() {
   await visible("ku***");
   assert.doesNotMatch(await page.locator("body").innerText(), /kullanici/);
   assert.deepEqual(await page.locator("#sunucu, #kullanici, #sifre, #liste").evaluateAll((all) => all.map((i) => i.value)), ["", "", "", ""]);
+
+  // Eşleştirmenin ilerleyişi ve denetlenmesi. Katalog gerçek bir site olduğu için yanıtı burada uydurulur.
+  const status = await (await page.request.get(`${SITE}/api/durum`)).json();
+  assert.equal(status.library.titles, 6);
+  const progress = (library) => page.route("**/api/durum", (route) => route.fulfill({ json: { ...status, library } }));
+  await progress({ titles: 3, matched: 1, waiting: 1 });
+  await page.reload();
+  await visible("Eşleşen: 1 / 3 · Eşleştirme sürüyor, 1 ad kaldı");
+  await page.unroute("**/api/durum");
+  await progress({ titles: 3, matched: 2, waiting: 0 });
+  await page.reload();
+  await visible("Eşleşen: 2 / 3");
+  assert.equal(await page.getByText("Eşleştirme sürüyor").isVisible(), false);
+  await page.route("**/api/eslesmeler", (route) => route.fulfill({ json: {
+    matched: [{ name: "Yaşayan Ölülerin Gecesi (1968) [TR Dublaj]", imdb: "tt0063350", title: "Night of the Living Dead (1968)" }],
+    unmatched: ["<b>Köyün Traktörü</b>"],
+  } }));
+  await page.getByRole("button", { name: "Eşleşmeleri denetle" }).click();
+  await visible("Night of the Living Dead (1968)");
+  assert.match(await page.locator("#eslesen-ornekler li").innerText(), /Gecesi \(1968\) \[TR Dublaj\]\s+Night of the Living Dead/);
+  assert.equal(await page.locator("#eslesen-ornekler a").getAttribute("href"), "https://www.imdb.com/title/tt0063350/");
+  await visible("<b>Köyün Traktörü</b>");
+  await shot("6-eslesmeler");
+  await page.unroute("**/api/durum");
+  await page.unroute("**/api/eslesmeler");
+  await page.reload();
+  await box("Spor", "Ana sayfada").waitFor();
 
   // Tek bağlantı uyarısı ve son açılışlar
   await visible("Bu hesap aynı anda tek yayın verir");
@@ -160,7 +205,8 @@ async function run() {
   await save.click();
   await visible("Kaydedildi");
   const changed = await (await fetch(address)).json();
-  assert.deepEqual([changed.version, ...changed.catalogs.slice(0, 2).map((c) => c.name)], ["1.0.2", "Spor", "Haber"]);
+  assert.deepEqual([changed.version, ...changed.catalogs.slice(0, 2).map((c) => c.name)], ["1.0.2", "Spor", "Yerli"]);
+  assert.equal(changed.catalogs[2].name, "Haber");
 
   // Yenileme kaydedilmemiş seçimi silmez
   await box("Ulusal Kanallar", "Ana sayfada").check();
@@ -196,6 +242,7 @@ async function run() {
   await page.getByRole("dialog").getByRole("button", { name: "Sil" }).click();
   await visible("Silindi");
   assert.equal(await page.getByRole("heading", { name: "Son açılışlar" }).isVisible(), false);
+  assert.equal(await page.getByRole("button", { name: "Eşleşmeleri denetle" }).isVisible(), false);
   assert.equal(await page.getByRole("link", { name: "Stremio'da kur" }).isVisible(), false);
 
   // Yatay taşma yok, masaüstü
@@ -210,6 +257,7 @@ async function run() {
   await visible("Hesap etkin");
   await box("Spor", "Ana sayfada").check();
   await box("Haber", "Ana sayfada").check();
+  await kind("Film").check();
   await shot("4-masaustu");
 
   assert.deepEqual(problems, []);

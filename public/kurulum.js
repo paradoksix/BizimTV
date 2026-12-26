@@ -9,6 +9,8 @@
   let home = [];
   let discover = new Set();
   let dirty = false;
+  // Tabloda gösterilen tür: "tv", "movie" ya da "series".
+  let shown = "tv";
   // Kayıtlı profilin son hâli; başarısız bir sınamadan sonra buna dönülür.
   let saved;
 
@@ -93,14 +95,18 @@
 
   // Kategoriler
 
+  const KINDS = { tv: { label: "Canlı", unit: "kanal" }, movie: { label: "Film", unit: "film" }, series: { label: "Dizi", unit: "dizi" } };
+  const typeOf = ({ kind }) => kind ?? "tv";
+
   function draw() {
-    const rows = categories.map(({ id, name, count }) => {
+    const listed = categories.filter((category) => typeOf(category) === shown);
+    const rows = listed.map(({ id, name, count }) => {
       const row = document.createElement("tr");
       row.dataset.ad = plain(name);
       const title = document.createElement("th");
       title.scope = "row";
       const size = document.createElement("small");
-      size.textContent = ` ${count.toLocaleString("tr-TR")} kanal`;
+      size.textContent = ` ${count.toLocaleString("tr-TR")} ${KINDS[shown].unit}`;
       title.append(name, size);
       row.append(title, tick(name, "Ana sayfada", home.includes(id), (on) => {
         home = on ? [...home, id] : home.filter((other) => other !== id);
@@ -110,7 +116,7 @@
       return row;
     });
     $("satirlar").replaceChildren(...rows);
-    $("kategori-sayisi").textContent = `${categories.length} kategori`;
+    $("kategori-sayisi").textContent = `${listed.length} kategori`;
     filter();
   }
 
@@ -140,20 +146,20 @@
   }
 
   function selection() {
-    const known = new Map(categories.map(({ id, name }) => [id, { id, name }]));
+    const refs = new Map(categories.map(({ id, name, kind }) => [id, { id, name, kind }]));
     return {
-      home: home.flatMap((id) => known.get(id) ?? []),
-      discover: categories.filter(({ id }) => discover.has(id)).map(({ id, name }) => ({ id, name })),
+      home: home.flatMap((id) => refs.get(id) ?? []),
+      discover: [...refs.values()].filter(({ id }) => discover.has(id)),
     };
   }
 
   let measuring;
   function refreshChoice() {
     const chosen = selection();
-    $("onizleme").replaceChildren(...chosen.home.map(({ name }) => {
+    $("onizleme").replaceChildren(...chosen.home.map(({ name, kind }) => {
       const row = document.createElement("div");
       const title = document.createElement("span");
-      title.textContent = name;
+      title.textContent = kind ? `${name} – ${KINDS[kind].label}` : name;
       row.append(title, document.createElement("i"));
       return row;
     }));
@@ -174,6 +180,13 @@
     categories = list;
     home = chosen.home.map(({ id }) => id);
     discover = new Set(chosen.discover.map(({ id }) => id));
+    const present = new Set(list.map(typeOf));
+    if (!present.has(shown)) shown = "tv";
+    for (const radio of document.getElementsByName("bolum")) {
+      radio.checked = radio.value === shown;
+      radio.parentElement.hidden = !present.has(radio.value);
+    }
+    show("bolumler", present.size > 1);
     show("kategoriler", true);
     draw();
     refreshChoice();
@@ -211,6 +224,44 @@
     }));
   }
 
+  const POLL_MS = 20_000;
+  let polling;
+
+  /** Eşleştirme arka planda sürer; bitene kadar sayılar kendiliğinden tazelenir. */
+  function drawLibrary(library) {
+    clearTimeout(polling);
+    show("eslesme", Boolean(library));
+    if (!library) return;
+    const number = (value) => value.toLocaleString("tr-TR");
+    $("eslesme-sayisi").textContent = `Eşleşen: ${number(library.matched)} / ${number(library.titles)}`
+      + (library.waiting > 0 ? ` · Eşleştirme sürüyor, ${number(library.waiting)} ad kaldı` : "");
+    if (library.waiting > 0) polling = setTimeout(() => pollLibrary(library), POLL_MS);
+  }
+
+  async function pollLibrary(before) {
+    if (document.hidden) return drawLibrary(before);
+    const result = await call("durum");
+    if (result.status !== 401) drawLibrary(result.ok ? result.data.library : before);
+  }
+
+  function drawSamples({ matched, unmatched }) {
+    $("eslesen-ornekler").replaceChildren(...matched.map(({ name, imdb, title }) => {
+      const row = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = `https://www.imdb.com/title/${imdb}/`;
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      link.textContent = title;
+      row.append(name, link);
+      return row;
+    }));
+    $("eslesmeyen-ornekler").replaceChildren(...unmatched.map((name) => {
+      const row = document.createElement("li");
+      row.textContent = name;
+      return row;
+    }));
+  }
+
   function openForm(open) {
     show("kaynak-formu", open);
     show("kaynak-ozeti", !open);
@@ -226,7 +277,7 @@
       }
       return;
     }
-    const { source, account, lastError, fetchedAt, categories: list, selection: chosen, token, openings } = result.data;
+    const { source, account, lastError, fetchedAt, categories: list, selection: chosen, token, openings, library } = result.data;
     pendingSource = undefined;
     dirty = false;
     saved = source ? { list, chosen } : undefined;
@@ -236,6 +287,9 @@
     show("kur", Boolean(source));
     show("kategoriler", Boolean(source));
     drawOpenings(source ? openings : []);
+    drawLibrary(source ? library : undefined);
+    show("ornekler", false);
+    say("eslesme-durumu", "");
     if (!source) {
       $("kaynak-adi").textContent = $("kaynak-hesabi").textContent = $("adres").value = "";
       return;
@@ -304,6 +358,23 @@
   });
 
   $("ara").addEventListener("input", filter);
+
+  for (const radio of document.getElementsByName("bolum")) {
+    radio.addEventListener("change", () => {
+      shown = radio.value;
+      draw();
+    });
+  }
+
+  $("eslesme-denetle").addEventListener("click", async () => {
+    say("eslesme-durumu", "");
+    const result = await busy($("eslesme-denetle"), "Örnekler alınıyor…", () => call("eslesmeler", {}));
+    if (!result.ok) return say("eslesme-durumu", result.text, "hata");
+    const { matched, unmatched } = result.data;
+    if (matched.length + unmatched.length === 0) return say("eslesme-durumu", "Henüz sorulan ad yok, birkaç dakika sonra yeniden deneyin.");
+    drawSamples(result.data);
+    show("ornekler", true);
+  });
 
   $("kaydet").addEventListener("click", async () => {
     say("kayit-durumu", "");

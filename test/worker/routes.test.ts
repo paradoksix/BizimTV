@@ -1,4 +1,4 @@
-import { runInDurableObject } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { beforeEach, expect, test, vi } from "vitest";
 import worker, { type Profile } from "../../src/worker/index.ts";
@@ -337,6 +337,15 @@ test("filmde yan istek yalnızca yayın hakkı birden çoksa geçer", async () =
   expect((await two.open("f1.mp4", probe)).headers.get("location")).toBe(`${FILES}/movie/genis-arsiv/parola/1.mp4`);
   expect(await results(two.status)).not.toContain("acildi");
   expect((await two.open("x1.ts", probe)).status).toBe(403);
+});
+
+test("eşleşme örnekleri yalnızca oturumla verilir", async () => {
+  expect((await post("/api/eslesmeler")).status).toBe(401);
+  const { session } = await gate("kullanici", films);
+  expect(await (await post("/api/eslesmeler", {}, session)).json()).toEqual({ matched: [], unmatched: [] });
+  await runDurableObjectAlarm(profile());
+  const reply = await (await post("/api/eslesmeler", {}, session)).json<{ matched: object[]; unmatched: string[] }>();
+  expect([reply.matched.length, reply.unmatched.length]).toEqual([4, 2]);
 });
 
 test("bilinmeyen kanal, bozuk ad ve geçersiz adres 404", async () => {

@@ -141,6 +141,8 @@ async function api(request: Request, url: URL, env: Env): Promise<Response> {
       return measure(fields.selection);
     case "kaydet":
       return outcome(await profile.save({ source: fields.source, selection: fields.selection as Selection }));
+    case "eslesmeler":
+      return json(await profile.samples());
     case "yenile":
       return outcome(await profile.refreshNow());
     case "adres":
