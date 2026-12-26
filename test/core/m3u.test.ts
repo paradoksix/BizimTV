@@ -1,0 +1,93 @@
+import { expect, test } from "vitest";
+import { parseM3u } from "../../src/core/m3u.ts";
+import { categoryId, fold, isAdultName } from "../../src/core/text.ts";
+
+const list = (...lines: string[]) => "\uFEFF#EXTM3U\r\n" + lines.join("\r\n");
+const info = (name: string, group = "Ulusal") =>
+  `#EXTINF:-1 tvg-logo="http://logo.example/1.png" group-title="${group}",${name}`;
+const names = (text: string) => parseM3u(text).flatMap((c) => c.channels.map((ch) => ch.name));
+
+test("ad, logo, kategori ve adres okunur", () => {
+  const [category] = parseM3u(list(info("TRT 1, HD"), "http://panel.example/1.ts"));
+  expect(category).toMatchObject({ id: categoryId("Ulusal"), name: "Ulusal", adult: false });
+  expect(category!.channels[0]).toMatchObject({
+    name: "TRT 1, HD",
+    logo: "http://logo.example/1.png",
+    url: "http://panel.example/1.ts",
+  });
+});
+
+test("film ve diziler alınmaz", () => {
+  const text = list(
+    info("A"), "http://p.example/movie/k/p/1.mkv",
+    info("B"), "http://p.example/series/k/p/2.mp4",
+    info("C"), "http://p.example/dosya.avi?x=1",
+    info("D"), "http://p.example/k/p/3",
+  );
+  expect(names(text)).toEqual(["D"]);
+});
+
+test("kategorisiz kanal Diğer'e, EXTGRP kendi kategorisine gider", () => {
+  const text = list("#EXTINF:-1,A", "http://p.example/1", "#EXTINF:-1,B", "#EXTGRP:Spor", "http://p.example/2");
+  expect(parseM3u(text).map((c) => c.name)).toEqual(["Diğer", "Spor"]);
+});
+
+test("aynı adlı kategoriler birleşir", () => {
+  const text = list(info("A", "Spor"), "http://p.example/1", info("B", "SPOR "), "http://p.example/2");
+  expect(parseM3u(text)).toHaveLength(1);
+});
+
+test("adsız kanal tvg-name'den ad alır, adressiz satır atlanır", () => {
+  const text = list('#EXTINF:-1 tvg-name="Kanal X",', "http://p.example/1", info("Boş"), info("B"), "http://p.example/2");
+  expect(names(text)).toEqual(["Kanal X", "B"]);
+});
+
+test("Stremio'nun okuyamayacağı logo ve adres alınmaz", () => {
+  const logo = (value: string) => parseM3u(list(`#EXTINF:-1 tvg-logo="${value}",A`, "http://p.example/1"))[0]!.channels[0]!.logo;
+  for (const bad of ["http://", "http://iki kelime/a.png", "http://a.example:99999/a.png", "data:image/png;base64,AAAA", "logo.png"]) {
+    expect(logo(bad)).toBeUndefined();
+  }
+  expect(logo("http://logo.example/a b.png")).toBe("http://logo.example/a b.png");
+  expect(names(list(info("A"), "http://p.example:99999/1", info("B"), "http://p.example/2"))).toEqual(["B"]);
+});
+
+test("adında tırnak olan kanal da okunur", () => {
+  expect(names(list(info('Kanal "A", HD'), "http://p.example/1"))).toEqual(['Kanal "A", HD']);
+});
+
+test("TV'nin açamayacağı adresler atlanır", () => {
+  expect(names(list(info("A"), "udp://@239.0.0.1:1234", info("B"), "http://p.example/2"))).toEqual(["B"]);
+});
+
+test("aynı adlı kanallar ayrı ve kalıcı kimlik alır, adres kimliğe girmez", () => {
+  const ids = (host: string) =>
+    parseM3u(list(info("A"), `http://${host}/1`, info("A"), `http://${host}/2`))[0]!.channels.map((c) => c.id);
+  expect(new Set(ids("a.example")).size).toBe(2);
+  expect(ids("a.example")).toEqual(ids("b.example"));
+});
+
+test("M3U olmayan metinden kanal çıkmaz", () => {
+  expect(parseM3u("<html>giriş yapın</html>")).toEqual([]);
+});
+
+test("fold büyük-küçük harfi, Türkçe harfleri ve boşlukları eşitler", () => {
+  expect([fold("ŞİMŞEK  TV "), fold("MINI"), fold("Çığ")]).toEqual(["simsek tv", "mini", "cig"]);
+});
+
+test.each([
+  ["XXX", true],
+  ["Adult 18+", true],
+  ["+18 Filmler", true],
+  ["Yetişkin", true],
+  ["YETİŞKİN", true],
+  ["EROTİK", true],
+  ["Erotic Movies", true],
+  ["SEX TV", true],
+  ["XXX4K", true],
+  ["ADULT18", true],
+  ["Sussex", false],
+  ["Essex TV", false],
+  ["Kanal 180", false],
+])("%s yetişkin mi", (name, expected) => {
+  expect(isAdultName(name)).toBe(expected);
+});

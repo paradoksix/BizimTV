@@ -1,0 +1,75 @@
+:root {
+  color-scheme: light dark;
+  --zemin: light-dark(#ffffff, #14131a);
+  --yazi: light-dark(#17151f, #f1eff6);
+  --soluk: light-dark(#5b5768, #aaa5b8);
+  --cizgi: light-dark(#d9d6e0, #35323f);
+  --alan: light-dark(#f4f3f7, #1f1d27);
+  --vurgu: light-dark(#c4203a, #ff6b7d);
+  --vurgu-yazi: light-dark(#ffffff, #240308);
+  --iyi: light-dark(#17693a, #6fd49a);
+}
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--zemin); color: var(--yazi); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { background: #17151f; color: #f1eff6; padding: 36px max(20px, calc(50% - 360px)) 32px; }
+main { max-width: 760px; margin-inline: auto; }
+h1 { margin-block: 0; font-size: clamp(34px, 7vw, 48px); line-height: 1.05; letter-spacing: -.02em; }
+header p { margin-block: 8px 0; color: #bdb8cb; font-size: 17px; }
+main { padding: 8px 20px 72px; }
+section { padding-block: 32px; border-bottom: 1px solid var(--cizgi); }
+#ayarlar > section:last-of-type { border-bottom: 0; }
+h2 { margin: 0 0 14px; font-size: 24px; line-height: 1.2; letter-spacing: -.01em; }
+p { margin: 0 0 14px; max-width: 65ch; }
+ol { margin: 0 0 18px; padding-inline-start: 22px; }
+li { margin-bottom: 12px; }
+label, legend { display: block; margin: 14px 0 6px; font-weight: 600; }
+.kucuk { color: var(--soluk); font-size: 14px; font-weight: 400; }
+input:not([type=checkbox], [type=radio]) {
+  width: 100%; min-height: 46px; padding: 10px 12px; font: inherit; color: inherit;
+  background: var(--alan); border: 1px solid var(--cizgi); border-radius: 8px;
+}
+input[type=checkbox], input[type=radio] { width: 22px; height: 22px; margin: 0 8px 0 0; vertical-align: -5px; accent-color: var(--vurgu); }
+fieldset, legend { padding: 0; border: 0; }
+fieldset { margin: 0; }
+.secenek label { display: inline-block; margin: 4px 22px 4px 0; padding-block: 8px; font-weight: 400; }
+button, .dugme {
+  display: inline-block; min-height: 46px; padding: 10px 18px; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
+  color: var(--yazi); background: var(--alan); border: 1px solid var(--cizgi); border-radius: 8px;
+}
+form > button { margin-top: 18px; }
+.ana, .dugme { color: var(--vurgu-yazi); background: var(--vurgu); border-color: var(--vurgu); }
+.dugme { margin-top: 8px; }
+li .dugme { display: block; width: fit-content; }
+.tehlike { color: var(--vurgu); }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 3px solid var(--vurgu); outline-offset: 2px; }
+.yan-yana { display: flex; flex-wrap: wrap; gap: 10px; }
+.yan-yana input { flex: 1 1 220px; }
+.durum { min-height: 1.55em; margin: 12px 0 0; font-weight: 600; }
+.durum[data-tur=hata] { color: var(--vurgu); }
+.durum[data-tur=iyi] { color: var(--iyi); }
+#kaynak-adi { margin-bottom: 2px; font-weight: 600; overflow-wrap: anywhere; }
+
+#onizleme { margin: 18px 0; padding: 18px; background: #17151f; color: #f1eff6; border-radius: 12px; overflow: hidden; }
+#onizleme div { margin-bottom: 14px; }
+#onizleme div:last-child { margin-bottom: 0; }
+#onizleme span { display: block; margin-bottom: 7px; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#onizleme i { display: block; height: 44px; border-radius: 6px; background: repeating-linear-gradient(90deg, #3a3649 0 68px, transparent 68px 78px); }
+#onizleme:empty::before { content: "Ana sayfada göstermek istediğiniz kategorileri işaretleyin"; color: #bdb8cb; }
+
+.liste { max-height: 60vh; margin: 12px 0 18px; overflow: auto; border: 1px solid var(--cizgi); border-radius: 8px; }
+table { width: 100%; border-collapse: collapse; }
+thead th { position: sticky; top: 0; padding: 10px 8px; background: var(--alan); font-size: 14px; text-align: center; }
+th:first-child { padding-inline-start: 14px; text-align: start; }
+tbody th { padding: 6px 8px 6px 14px; font-weight: 400; overflow-wrap: anywhere; }
+tbody th small { color: var(--soluk); white-space: nowrap; }
+tbody tr { border-top: 1px solid var(--cizgi); }
+td { width: 84px; padding: 0; text-align: center; }
+td label { display: grid; place-items: center; min-height: 46px; margin: 0; cursor: pointer; }
+td input[type=checkbox] { margin: 0; }
+meter { display: block; width: 100%; height: 14px; margin-bottom: 18px; }
+output { font-weight: 400; color: var(--soluk); }
+
+dialog { width: min(440px, calc(100vw - 32px)); padding: 24px; color: var(--yazi); background: var(--zemin); border: 1px solid var(--cizgi); border-radius: 12px; }
+dialog::backdrop { background: rgb(0 0 0 / .55); }

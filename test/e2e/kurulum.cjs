@@ -1,0 +1,201 @@
+// Kurulum sayfasını gerçek tarayıcıda, yerel Worker ve uydurma sağlayıcıyla dener.
+// Playwright bu ortamda önceden kuruludur, projenin bağımlılığı değildir.
+const assert = require("node:assert/strict");
+const { spawn } = require("node:child_process");
+const { mkdtempSync, mkdirSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+const { chromium } = require("playwright");
+
+const SITE = "http://localhost:8799";
+const PANEL = "http://localhost:8800";
+const SHOTS = process.env.E2E_SHOTS;
+const key = Buffer.from("0123456789abcdef0123456789abcdef").toString("base64");
+
+const children = [];
+function start(command, args) {
+  const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
+  child.log = "";
+  for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => (child.log += chunk));
+  children.push(child);
+  return child;
+}
+function stopAll() {
+  for (const child of children) {
+    try { process.kill(-child.pid, "SIGTERM"); } catch {}
+  }
+}
+async function ready(url, child) {
+  for (let i = 0; i < 100; i++) {
+    if (await fetch(url).then(() => true, () => false)) return;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error(`${url} açılmadı\n${child.log}`);
+}
+
+async function run() {
+  await ready(`${PANEL}/_sayac`, start("node", ["mock/serve.ts", "8800"]));
+  const state = mkdtempSync(join(tmpdir(), "bizimtv-e2e-"));
+  await ready(SITE, start("npx", [
+    "wrangler", "dev", "--port", "8799", "--persist-to", state, "--show-interactive-dev-session=false",
+    "--var", "SETUP_PASSWORD:deneme-parola", "--var", `CONFIG_KEY:${key}`,
+  ]));
+
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const problems = [];
+  page.on("pageerror", (error) => problems.push(`sayfa hatası: ${error.message}`));
+  page.on("console", (message) => {
+    // 401 yanıtını tarayıcı kendiliğinden yazar; beklenen bir durumdur.
+    if (message.type() === "error" && !/status of 401|ERR_FAILED/.test(message.text())) problems.push(message.text());
+  });
+  const shot = async (name) => {
+    if (!SHOTS) return;
+    mkdirSync(SHOTS, { recursive: true });
+    await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
+  };
+  const visible = (text) => page.getByText(text, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 10_000 });
+  const fillSource = async (user, password) => {
+    await page.getByLabel("Sunucu").fill(PANEL);
+    await page.getByLabel("Kullanıcı adı").fill(user);
+    await page.getByLabel("Şifre", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Bağlantıyı sına" }).click();
+  };
+
+  // Başlıklar
+  const headers = (await fetch(SITE)).headers;
+  assert.match(headers.get("content-security-policy") ?? "", /default-src 'none'/);
+  assert.equal(headers.get("referrer-policy"), "no-referrer");
+  assert.equal(headers.get("x-robots-tag"), "noindex");
+  assert.equal(headers.get("cache-control"), "no-store");
+
+  // Giriş
+  await page.goto(SITE);
+  await page.getByLabel("Kurulum parolası").fill("yanlis-parola");
+  await page.getByRole("button", { name: "Giriş yap" }).click();
+  await visible("Parola yanlış");
+  await shot("1-giris");
+  await page.getByLabel("Kurulum parolası").fill("deneme-parola");
+  await page.getByRole("button", { name: "Giriş yap" }).click();
+
+  // Durum okunamazsa sayfa boş kalmaz
+  await page.route("**/api/durum", (route) => route.abort());
+  await page.reload();
+  await visible("Sunucuya ulaşılamadı");
+  await page.unroute("**/api/durum");
+  await page.reload();
+
+  // Kaynak; başarısız sınama, önceki başarılı sınamayı kaydedilebilir bırakmaz
+  await page.getByLabel("Sunucu").waitFor();
+  await fillSource("buyuk", "parola");
+  await visible("200 kategori");
+  await fillSource("kullanici", "yanlis");
+  await visible("Kullanıcı adı ya da şifre yanlış");
+  assert.equal(await page.getByRole("button", { name: "Kaydet" }).isVisible(), false);
+  await fillSource("kullanici", "parola");
+  await visible("Hesap etkin");
+  const box = (category, column) => page.getByRole("checkbox", { name: `${category}: ${column}`, exact: true });
+  assert.equal(await box("Yetişkin", "Keşfet'te").isChecked(), false);
+  assert.equal(await box("Haber", "Keşfet'te").isChecked(), true);
+  assert.equal(await box("Spor", "Ana sayfada").isChecked(), false);
+
+  // Kategoriler
+  const save = page.getByRole("button", { name: "Kaydet" });
+  assert.equal(await save.isDisabled(), true);
+  await visible("Ana sayfa için en az bir kategori seçin");
+  await box("Spor", "Ana sayfada").check();
+  await box("Çocuk & Aile", "Ana sayfada").check();
+  await page.getByLabel("Kategori ara").fill("cocuk");
+  assert.equal(await box("Spor", "Ana sayfada").isVisible(), false);
+  assert.equal(await box("Çocuk & Aile", "Ana sayfada").isVisible(), true);
+  await page.getByLabel("Kategori ara").fill("");
+  await page.waitForFunction(() => !document.querySelector("#kaydet").disabled);
+  await shot("2-kategoriler");
+  await save.click();
+
+  // Kurulum bağlantısı
+  const link = page.getByRole("link", { name: "Stremio'da kur" });
+  await link.waitFor();
+  const href = await link.getAttribute("href");
+  assert.match(href, /^stremio:\/\/localhost:8799\/[\w-]{43}\/manifest\.json$/);
+  const address = await page.getByLabel("Eklenti adresi").inputValue();
+  const manifest = await (await fetch(address)).json();
+  assert.deepEqual(manifest.catalogs.slice(0, 2).map((c) => c.name), ["Spor", "Çocuk & Aile"]);
+  await visible("Sync addons");
+  await shot("3-kayitli");
+
+  // Yeniden açınca bilgiler görünmez, seçim durur
+  await page.reload();
+  await box("Spor", "Ana sayfada").waitFor();
+  assert.equal(await box("Spor", "Ana sayfada").isChecked(), true);
+  assert.equal(await box("Haber", "Ana sayfada").isChecked(), false);
+  await visible("ku***");
+  assert.doesNotMatch(await page.locator("body").innerText(), /kullanici/);
+  assert.deepEqual(await page.locator("#sunucu, #kullanici, #sifre, #liste").evaluateAll((all) => all.map((i) => i.value)), ["", "", "", ""]);
+
+  // Yalnızca seçim değişikliği
+  await box("Çocuk & Aile", "Ana sayfada").uncheck();
+  await box("Haber", "Ana sayfada").check();
+  await page.waitForFunction(() => !document.querySelector("#kaydet").disabled);
+  await save.click();
+  await visible("Kaydedildi");
+  const changed = await (await fetch(address)).json();
+  assert.deepEqual([changed.version, ...changed.catalogs.slice(0, 2).map((c) => c.name)], ["1.0.2", "Spor", "Haber"]);
+
+  // Yenileme kaydedilmemiş seçimi silmez
+  await box("Ulusal Kanallar", "Ana sayfada").check();
+  await page.getByRole("button", { name: "Listeyi yenile" }).click();
+  await visible("Önce seçiminizi kaydedin");
+  assert.equal(await box("Ulusal Kanallar", "Ana sayfada").isChecked(), true);
+  await box("Ulusal Kanallar", "Ana sayfada").uncheck();
+  await page.reload();
+  await box("Spor", "Ana sayfada").waitFor();
+
+  // Yenileme ve adres değiştirme
+  await page.getByRole("button", { name: "Listeyi yenile" }).click();
+  await visible("Liste yenilendi");
+  await page.getByRole("button", { name: "Bağlantıyı değiştir" }).click();
+  await page.getByRole("button", { name: "Vazgeç" }).click();
+  assert.equal((await fetch(address)).status, 200);
+  await page.getByRole("button", { name: "Bağlantıyı değiştir" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Değiştir" }).click();
+  await visible("Yeni bağlantı hazır");
+  assert.equal((await fetch(address)).status, 404);
+
+  // Çok kategorili kaynak ve HTML içeren ad
+  await page.getByRole("button", { name: "Kaynağı değiştir" }).click();
+  await fillSource("buyuk", "parola");
+  await box("Büyük Kategori 199", "Keşfet'te").waitFor();
+  await visible("200 kategori");
+  await fillSource("html", "parola");
+  await visible("<img src=x");
+  assert.equal(await page.evaluate(() => window.bozuldu), undefined);
+
+  // Silme
+  await page.getByRole("button", { name: "Her şeyi sil" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Sil" }).click();
+  await visible("Silindi");
+  assert.equal(await page.getByRole("link", { name: "Stremio'da kur" }).isVisible(), false);
+
+  // Yatay taşma yok, masaüstü
+  for (const width of [340, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(overflow <= 0, `${width} genişlikte ${overflow} px taşma`);
+    const lefts = await page.locator("h1, header p, #kaynak h2").evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().left)));
+    assert.equal(new Set(lefts).size, 1, `${width} genişlikte sol kenarlar farklı: ${lefts}`);
+  }
+  await fillSource("kullanici", "parola");
+  await visible("Hesap etkin");
+  await box("Spor", "Ana sayfada").check();
+  await box("Haber", "Ana sayfada").check();
+  await shot("4-masaustu");
+
+  assert.deepEqual(problems, []);
+  await browser.close();
+}
+
+run().then(
+  () => { stopAll(); console.log("e2e: tamam"); process.exit(0); },
+  (error) => { console.error(error); for (const child of children) console.error(child.log.slice(-1500)); stopAll(); process.exit(1); },
+);

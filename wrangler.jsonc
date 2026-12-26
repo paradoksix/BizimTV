@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bizimtv",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Aynı hesaptaki uydurma sağlayıcıya (TV provası) istek gidebilsin.
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "assets": { "directory": "./public" },
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_metrics": false,
+  // İstek kayıtları adres anahtarını yazardı.
+  "observability": { "enabled": false },
+  "durable_objects": { "bindings": [{ "name": "PROFILE", "class_name": "Profile" }] },
+  "exports": { "Profile": { "type": "durable-object", "storage": "sqlite" } }
+}
