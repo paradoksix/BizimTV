@@ -2,7 +2,7 @@
 
 Durum: taslak, kullanıcı onayı bekliyor. Tasarım ya da plan değildir. Hedef: Samsung U8000F, Tizen 9; sonra 2025 ve üzeri modeller.
 
-"Var" yazanların mantığı eklentide (`src/core`) hazırdır, uygulamada yeniden kullanılabilir.
+"Var" yazanların mantığı eklentide (`src/core`) hazırdır, uygulamada yeniden kullanılabilir. Film, dizi ve program bilgisi yalnızca Xtream için hazırdır; M3U'dan yalnızca kanallar gelir.
 
 ## 1. İlk sürüm
 
@@ -62,7 +62,8 @@ Durum: taslak, kullanıcı onayı bekliyor. Tasarım ya da plan değildir. Hedef
 
 Cihaz sınırlarına ve oynatıcıya ait bilgiler kullanıcının paylaştığı bir sohbetten geldi; Samsung belgelerinden ve TV'de doğrulanmadı.
 
-- Uygulamanın TV'ye kurulması: geliştirici modu, Samsung sertifikası, sertifikanın süresi
+- Uygulamanın TV'ye kurulması: yapıldı, uygulama TV kapanıp açılınca duruyor (`docs/tizen-kurulum.md`)
+- Üzerine yeni sürüm kurulunca kayıtlı verinin (hesap, favoriler, kaldığı yer) kalıp kalmadığı
 - AVPlay'in kesintisiz TS yayınını açması ve kopmayı bildirmesi
 - En düşük buffer süresi, 4K ve ses codec sınırları
 - Uygulamanın sağlayıcıya TV'den doğrudan bağlanabilmesi
@@ -77,11 +78,17 @@ Kullanıcının verdikleri:
 - Eklenti geliştirmesi ayrıca sürer.
 - IPTV hesabı, en azından şifresi, uygulamanın çalıştığı cihazda şifreli saklanır.
 - Kurulum sitesi eklentiyle ortaktır ve aynı sunucuyu kullanır. İki ayrı sayfa olur: "eklenti kurulumu" ve "IPTV kurulumu ve ayarları".
+- Uygulama sıfırdan yazılır, `src/core` yeniden kullanılır. OpenIPTV yalnızca başvuru kaynağıdır.
+- Telefondan girilen hesap TV'ye kodla eşleştirilerek geçer. Sunucudaki geçici kopya, TV hesabı alınca silinir.
+- Numarayla kanal değiştirme olur. Kullanıcının kendi kumandasında sayı tuşu yok, onun için öncelikli değil.
+- Buffer kullanıcı tarafından ayarlanabilir.
+- Favoriler ve "izlemeye devam et" olur.
+- İzleyen profili olur. Ayrıntısı konuşulmadı; kullanıcı, sırası gelince hatırlatılmasını istedi.
 
 Bekleyenler:
 
-- Sıfırdan mı yazılacak, OpenIPTV'den mi türetilecek (öneri: `src/core` üzerinde sıfırdan; OpenIPTV başvuru kaynağı)
-- Telefonda girilen hesabın TV'ye nasıl aktarılacağı ve sunucuda ne kadar duracağı
-- Bu listeye eklenecek ve çıkarılacak özellikler
+- İzleyen profilinin ayrıntıları (hatırlat)
+- Eşleştirme kaydının sunucuda en çok ne kadar duracağı
+- 1. ve 2. bölümdeki özelliklerin son hâli; kullanıcıyla birlikte gözden geçiriliyor
 
 SDK, sertifika ve TV'ye ilk deneme: `docs/tizen-kurulum.md`
