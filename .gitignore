@@ -5,3 +5,11 @@ kayit/
 .dev.vars
 worker-configuration.d.ts
 .superpowers/
+# Tizen: sertifika, imza profili ve paketler depoya girmez
+*.p12
+*.pwd
+*.csr
+*.wgt
+profiles.xml
+device-profile.xml
+samsung-auth-data.json
