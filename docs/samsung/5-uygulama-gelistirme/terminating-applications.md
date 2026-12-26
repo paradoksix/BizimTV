@@ -11,7 +11,7 @@ This topic describes how you can implement an application exit: through user int
 
 ### Related Info
 
-- [Application API](https://developer.samsung.com/SmartTV/develop/api-references/tizen-web-device-api-references/application-api.html)
+- [Application API](application-api.md)
 - [Multitasking](terminating-applications.md)
 
 ---
@@ -30,7 +30,7 @@ There are 2 ways to terminate a TV application:
   **Important**: Long-pressing the "Return/Exit" key forces the application to terminate. Do not register the "Return/Exit" key long-press.
 - Based on the application logic, by calling the `exit()` method
 
-  The `getCurrentApplication().exit()` method of the [Application API](https://developer.samsung.com/SmartTV/develop/api-references/tizen-web-device-api-references/application-api.html) terminates the application.
+  The `getCurrentApplication().exit()` method of the [Application API](application-api.md) terminates the application.
 
   ```
   tizen.application.getCurrentApplication().exit();

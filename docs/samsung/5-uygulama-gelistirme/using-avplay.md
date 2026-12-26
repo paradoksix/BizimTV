@@ -15,7 +15,7 @@ This topic describes how your application can play media content using the AVPla
 
 ---
 
-In general, common media formats can be played using the HTML5 `<video>` and `<audio>` elements. To play media content with features not supported in HTML5, such as [adaptive streaming](adaptive-streaming.md), additional [subtitle formats](subtitles.md), and [4K UHD video](https://developer.samsung.com/SmartTV/develop/guides/multimedia/4k-8k-uhd-video.html), use the Samsung Product [AVPlay API](avplay-api.md).
+In general, common media formats can be played using the HTML5 `<video>` and `<audio>` elements. To play media content with features not supported in HTML5, such as [adaptive streaming](adaptive-streaming.md), additional [subtitle formats](subtitles.md), and [4K UHD video](4k-8k-uhd-video.md), use the Samsung Product [AVPlay API](avplay-api.md).
 
 For information on the supported media containers, streaming format and DRM combinations, and network protocols, see the [General Specifications](../6-ozellikler/general-specifications.md).
 

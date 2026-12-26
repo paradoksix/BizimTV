@@ -15,7 +15,7 @@ Content assist is a functionality provided in parts of the Tizen Studio Web Edit
 
 Content assist allows you to quickly type names in the context of HTML, CSS, and JavaScript code. For example, you can simply type the first letters, and press "Ctrl + Space" to get suggestions for element and attribute properties that match the entered letters and are valid for the current context (class name, interface name, variable, or field names). If you mistype a name, content assist displays an error.
 
-The Tizen Studio supports [Web API](https://developer.mozilla.org/en-US/docs/Web/API), [jQuery API](https://api.jquery.com/), [jQuery Mobile API](https://api.jquerymobile.com/), and various [W3C/HTML5 APIs](https://developer.samsung.com/SmartTV/develop/api-references/w3chtml5-api-references.html). The content assist functionality can be expanded with support for user-defined and third-party APIs.
+The Tizen Studio supports [Web API](https://developer.mozilla.org/en-US/docs/Web/API), [jQuery API](https://api.jquery.com/), [jQuery Mobile API](https://api.jquerymobile.com/), and various [W3C/HTML5 APIs](../../5-uygulama-gelistirme/w3chtml5-api-references.md). The content assist functionality can be expanded with support for user-defined and third-party APIs.
 
 ![Figure 1. Content assist for CSS](../../gorseller/213040-04_web_editor_css_w.png)
 

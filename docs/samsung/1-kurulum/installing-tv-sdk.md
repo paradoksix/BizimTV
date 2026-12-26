@@ -30,7 +30,7 @@ To work with the Samsung TV SDK, you must install:
 
 ## Prerequisites
 
-Before installing the Samsung TV SDK, make sure that your development computer fulfills the [hardware and software requirements](https://developer.samsung.com/SmartTV/develop/tools/prerequisites.html).
+Before installing the Samsung TV SDK, make sure that your development computer fulfills the [hardware and software requirements](prerequisites.md).
 
 ## Installing Tizen Studio
 
@@ -71,7 +71,7 @@ To install the extensions using the online repository:
 To install the extensions from local images:
 
 1. Download the following images:
-   - [Samsung TV Extensions](https://developer.samsung.com/SmartTV/develop/tools/tv-extension/download.html)
+   - [Samsung TV Extensions](tv-extension-download.md)
    - [Samsung Certificate Extension](https://download.tizen.org/sdk/extensions/tizen-certificate-extension_2.0.73.zip) (direct download)
 
 **Note**: Certificate creation will not be possible in Samsung Certificate Extension versions prior to 2.0.73 after September 2025.

@@ -24,7 +24,7 @@ Method
 | [DownloadManagerObject](#DownloadManagerObject) |  |
 | [DownloadRequest](#DownloadRequest) |  |
 | [DownloadManager](#DownloadManager) | long [start](#DownloadManager::start) ([DownloadRequest](#DownloadRequest) downloadRequest, optional [DownloadCallback](#DownloadCallback)? downloadCallback)<br>void [cancel](#DownloadManager::cancel) (long downloadId)<br>void [pause](#DownloadManager::pause) (long downloadId)<br>void [resume](#DownloadManager::resume) (long downloadId)<br>[DownloadState](#DownloadState) [getState](#DownloadManager::getState) (long downloadId)<br>[DownloadRequest](#DownloadRequest) [getDownloadRequest](#DownloadManager::getDownloadRequest) (long downloadId)<br>DOMString [getMIMEType](#DownloadManager::getMIMEType) (long downloadId)<br>void [setListener](#DownloadManager::setListener) (long downloadId, [DownloadCallback](#DownloadCallback) downloadCallback) |
-| [DownloadCallback](#DownloadCallback) | void [onprogress](#DownloadCallback::onprogress) (long downloadId, unsigned long long receivedSize, unsigned long long totalSize)<br>void [onpaused](#DownloadCallback::onpaused) (long downloadId)<br>void [oncanceled](#DownloadCallback::oncanceled) (long downloadId)<br>void [oncompleted](#DownloadCallback::oncompleted) (long downloadId, DOMString path)<br>void [onfailed](#DownloadCallback::onfailed) (long downloadId, [WebAPIError](https://developer.samsung.com/smarttv/develop/api-references/tizen-web-device-api-references/tizen-api.html#WebAPIError) error) |
+| [DownloadCallback](#DownloadCallback) | void [onprogress](#DownloadCallback::onprogress) (long downloadId, unsigned long long receivedSize, unsigned long long totalSize)<br>void [onpaused](#DownloadCallback::onpaused) (long downloadId)<br>void [oncanceled](#DownloadCallback::oncanceled) (long downloadId)<br>void [oncompleted](#DownloadCallback::oncompleted) (long downloadId, DOMString path)<br>void [onfailed](#DownloadCallback::onfailed) (long downloadId, [WebAPIError](tizen-api.md) error) |
 
 ## 1. Type Definitions
 
@@ -145,7 +145,7 @@ DownloadRequest(DOMString url, optional DOMString? destination, optional DOMStri
 
   An attribute to store the folder path of the destination folder to which a requested file object will be downloaded.
 
-  If the destination is not specified or is an empty string, the file will be downloaded to the default storage: "Downloads". For more information, see [Filesystem API](https://developer.samsung.com/smarttv/develop/api-references/tizen-web-device-api-references/filesystem-api.html).
+  If the destination is not specified or is an empty string, the file will be downloaded to the default storage: "Downloads". For more information, see [Filesystem API](filesystem-api.md).
 
   The default value is an empty string.
 
