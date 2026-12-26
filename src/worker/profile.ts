@@ -1,0 +1,400 @@
+import { DurableObject } from "cloudflare:workers";
+import { type ErrorCode, SourceError } from "../core/errors.ts";
+import { loadSnapshot } from "../core/snapshot.ts";
+import { hasNumericHost, parseSource } from "../core/source.ts";
+import {
+  buildManifest, catalogBody, checkSelection, defaultSelection, ID_PREFIX, infoCard, infoCodeOf, type InfoCode, metaBody,
+  parseRoute, searchChannels, type SelectionProblem, streamBody,
+} from "../core/stremio.ts";
+import { categoryId } from "../core/text.ts";
+import type { Account, Category, CategoryRef, Channel, Fetch, Programme, Selection, Snapshot, Source } from "../core/types.ts";
+import { fetchShortEpg } from "../core/xtream.ts";
+import { importKey, seal, type Sealed, unseal } from "./vault.ts";
+
+export interface CategoryInfo extends CategoryRef {
+  count: number;
+  adult: boolean;
+}
+
+export interface TestOk {
+  account: Account;
+  categories: CategoryInfo[];
+  defaults: Selection;
+}
+
+export interface Status {
+  source?: { kind: "xtream" | "m3u"; host: string; user?: string };
+  account?: Account;
+  lastError?: ErrorCode;
+  fetchedAt?: number;
+  categories: CategoryInfo[];
+  selection?: Selection;
+  revision: number;
+  token?: string;
+}
+
+export interface Reply {
+  status: 200 | 404;
+  body: string;
+  cache: string;
+}
+
+interface Index {
+  account: Account;
+  categories: CategoryInfo[];
+}
+
+interface State {
+  token: string;
+  revision: number;
+  fetchedAt: number;
+  failedAt: number;
+  lastError: ErrorCode;
+}
+
+const STALE_MS = 6 * 3_600_000;
+const RETRY_MS = 60_000;
+const NO_EPG_MS = 10 * 60_000;
+/** Bir satır en çok 8 MB olabilir; çok kanallı kategori parçalara bölünür. */
+const CHANNELS_PER_PART = 2_000;
+
+const FRESH = "max-age=300";
+const SHORT = "max-age=60";
+const NEVER = "no-store";
+
+/** Bu hatalarda eski listedeki kanallar da açılmaz; nedeni satırın başında gösterilir. */
+const ACCOUNT_ERRORS: ReadonlySet<ErrorCode> = new Set<ErrorCode>(["auth", "expired", "disabled"]);
+
+const NOT_FOUND: Reply = { status: 404, body: '{"error":"not found"}', cache: NEVER };
+const ok = (body: unknown, cache: string): Reply => ({ status: 200, body: JSON.stringify(body), cache });
+
+const request: Fetch = (url, init) => fetch(url, init);
+
+function codeOf(error: unknown): ErrorCode {
+  if (error instanceof SourceError) return error.code;
+  // İletisi adres içerebilir; yalnızca türü yazılır.
+  console.error("beklenmeyen hata", error instanceof Error ? error.name : typeof error);
+  return "bad_response";
+}
+
+function cloudSource(input: unknown): Source {
+  const source = parseSource(input);
+  if (hasNumericHost(source)) throw new SourceError("numeric_address");
+  return source;
+}
+
+const infoOf = ({ id, name, adult, channels }: Category): CategoryInfo => ({ id, name, adult, count: channels.length });
+
+/** Seçimden yalnızca listede bulunan kategoriler alınır; kimlik her zaman addan yeniden türetilir. */
+function pick(selection: unknown, known: CategoryRef[]): Selection {
+  const byId = new Map(known.map(({ id, name }) => [id, { id, name }]));
+  const refs = (list: unknown): CategoryRef[] => {
+    const ids = (Array.isArray(list) ? list : []).map((ref) => categoryId(String((ref as CategoryRef | null)?.name ?? "")));
+    return [...new Set(ids)].flatMap((id) => byId.get(id) ?? []);
+  };
+  const { home, discover } = (selection ?? {}) as Partial<Selection>;
+  return { home: refs(home), discover: refs(discover) };
+}
+
+async function sameText(a: string, b: string): Promise<boolean> {
+  const digest = (text: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return crypto.subtle.timingSafeEqual(await digest(a), await digest(b));
+}
+
+function newToken(): string {
+  return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+    .replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+export class Profile extends DurableObject<Env> {
+  now: () => number = Date.now;
+
+  #key: Promise<CryptoKey> | undefined;
+  #refreshing: Promise<void> | undefined;
+  /** Kaynak her değiştiğinde artar; eski kaynağın süren yenilemesi böylece yazılmaz. */
+  #epoch = 0;
+  readonly #epg = new Map<string, { until: number; list: Programme[] }>();
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS chunk (cat TEXT, part INTEGER, iv BLOB, data BLOB, PRIMARY KEY (cat, part));
+      CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, iv BLOB, data BLOB);
+      CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT);
+    `);
+  }
+
+  async probe(input: unknown): Promise<TestOk | { error: ErrorCode }> {
+    try {
+      const { account, categories } = await loadSnapshot(cloudSource(input), request, this.now());
+      const previous = pick(await this.#secret<Selection>("selection"), categories);
+      return {
+        account,
+        categories: categories.map(infoOf),
+        defaults: previous.home.length > 0 ? previous : defaultSelection(categories),
+      };
+    } catch (error) {
+      return { error: codeOf(error) };
+    }
+  }
+
+  async save(input: { source?: unknown; selection: Selection }): Promise<{ token: string } | { error: ErrorCode | SelectionProblem }> {
+    let source: Source | undefined;
+    let snapshot: Snapshot | undefined;
+    if (input.source !== undefined) {
+      try {
+        source = cloudSource(input.source);
+        snapshot = await loadSnapshot(source, request, this.now());
+      } catch (error) {
+        return { error: codeOf(error) };
+      }
+    }
+    const known = snapshot?.categories ?? (await this.#secret<Index>("index"))?.categories;
+    if (!known) return { error: "invalid_input" };
+    const selection = pick(input.selection, known);
+    const problem = checkSelection(selection);
+    if (problem) return { error: problem };
+
+    if (source && snapshot) await this.#store(snapshot, { source });
+    const sealed = await seal(await this.#vaultKey(), selection);
+    const token = this.#get("token") ?? newToken();
+    this.ctx.storage.transactionSync(() => {
+      this.#putSecret("selection", sealed);
+      this.#set({ token, revision: (this.#get("revision") ?? 0) + 1 });
+    });
+    return { token };
+  }
+
+  async status(): Promise<Status> {
+    const [source, index, selection] = [
+      await this.#secret<Source>("source"),
+      await this.#secret<Index>("index"),
+      await this.#secret<Selection>("selection"),
+    ];
+    return {
+      ...(source
+        ? {
+            source: {
+              kind: source.kind,
+              host: new URL(source.kind === "xtream" ? source.base : source.url).host,
+              ...(source.kind === "xtream" ? { user: `${source.username.slice(0, 2)}***` } : {}),
+            },
+          }
+        : {}),
+      account: index?.account,
+      lastError: this.#get("lastError"),
+      fetchedAt: this.#get("fetchedAt"),
+      categories: index?.categories ?? [],
+      selection,
+      revision: this.#get("revision") ?? 0,
+      token: this.#get("token"),
+    };
+  }
+
+  async refreshNow(): Promise<{ ok: true } | { error: ErrorCode }> {
+    try {
+      await this.#refresh();
+      return { ok: true };
+    } catch (error) {
+      return { error: codeOf(error) };
+    }
+  }
+
+  async rotate(): Promise<{ token: string }> {
+    const token = newToken();
+    this.#set({ token });
+    return { token };
+  }
+
+  async wipe(): Promise<void> {
+    this.#epoch++;
+    this.#epg.clear();
+    this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.sql.exec("DELETE FROM chunk; DELETE FROM kv; DELETE FROM state;");
+    });
+  }
+
+  async addon(token: string, rawPath: string): Promise<Reply> {
+    const expected = this.#get("token");
+    if (!expected || !(await sameText(token, expected))) return NOT_FOUND;
+    const route = parseRoute(rawPath);
+    const index = await this.#secret<Index>("index");
+    const selection = await this.#secret<Selection>("selection");
+    if (!route || !index || !selection) return NOT_FOUND;
+
+    switch (route.kind) {
+      case "manifest":
+        return ok(buildManifest(selection, this.#get("revision") ?? 1), FRESH);
+      case "catalog":
+        this.#refreshIfStale();
+        return this.#catalog(route.id, route.extra, index, selection);
+      case "meta":
+        return this.#meta(route.id);
+      case "stream":
+        return this.#stream(route.id, index);
+    }
+  }
+
+  async #catalog(id: string, extra: Record<string, string>, index: Index, selection: Selection): Promise<Reply> {
+    const skip = Math.max(0, Number.parseInt(extra.skip ?? "0", 10) || 0);
+    if (id === "ara") {
+      const open = new Set([...selection.home, ...selection.discover].map((c) => c.id));
+      const categories = await this.#categories(index.categories.filter((c) => open.has(c.id)));
+      return ok(catalogBody(searchChannels(categories, extra.search ?? ""), 0), FRESH);
+    }
+
+    const wanted = id !== "tum" ? id : extra.genre ? categoryId(extra.genre) : selection.discover[0]?.id;
+    const info = index.categories.find((c) => c.id === wanted);
+    if (!info) return ok({ metas: skip === 0 ? [infoCard("category_gone")] : [] }, NEVER);
+
+    const [category] = await this.#categories([info]);
+    const page = catalogBody(category!.channels, skip, info.name);
+    const problem = this.#get("lastError");
+    if (!problem || !ACCOUNT_ERRORS.has(problem)) return ok(page, FRESH);
+    return ok({ metas: [...(skip === 0 ? [infoCard(problem as InfoCode)] : []), ...page.metas] }, NEVER);
+  }
+
+  async #meta(id: string): Promise<Reply> {
+    const code = infoCodeOf(id);
+    if (code) return ok({ meta: infoCard(code) }, NEVER);
+    const found = await this.#findChannel(id);
+    if (!found) return NOT_FOUND;
+    return ok(metaBody(found.channel, found.category, await this.#programmes(found.channel), this.now()), SHORT);
+  }
+
+  async #stream(id: string, index: Index): Promise<Reply> {
+    if (infoCodeOf(id)) return ok({ streams: [] }, NEVER);
+    const source = await this.#secret<Source>("source");
+    const found = await this.#findChannel(id);
+    return source && found ? ok(streamBody(found.channel, source, index.account.formats), NEVER) : NOT_FOUND;
+  }
+
+  async #programmes(channel: Channel): Promise<Programme[]> {
+    const now = this.now();
+    const cached = this.#epg.get(channel.id);
+    if (cached && cached.until > now) return cached.list;
+    const source = await this.#secret<Source>("source");
+    if (source?.kind !== "xtream" || channel.url) return [];
+    const list = await fetchShortEpg(source, channel.id, request).catch(() => []);
+    const current = list.find((p) => p.start <= now && now < p.end);
+    if (this.#epg.size >= 500) this.#epg.clear();
+    this.#epg.set(channel.id, { until: current?.end ?? now + NO_EPG_MS, list });
+    return list;
+  }
+
+  #refreshIfStale(): void {
+    const now = this.now();
+    const fetchedAt = this.#get("fetchedAt") ?? 0;
+    const failedAt = this.#get("failedAt") ?? 0;
+    if (now - fetchedAt < STALE_MS || now - failedAt < RETRY_MS) return;
+    this.ctx.waitUntil(this.#refresh().catch(() => undefined));
+  }
+
+  /** Aynı anda tek yenileme: TV bütün satırları birlikte ister. */
+  #refresh(): Promise<void> {
+    this.#refreshing ??= this.#reload().finally(() => {
+      this.#refreshing = undefined;
+    });
+    return this.#refreshing;
+  }
+
+  async #reload(): Promise<void> {
+    const epoch = this.#epoch;
+    const source = await this.#secret<Source>("source");
+    if (!source) throw new SourceError("invalid_input");
+    try {
+      await this.#store(await loadSnapshot(source, request, this.now()), { epoch });
+    } catch (error) {
+      if (epoch === this.#epoch) this.#set({ failedAt: this.now(), lastError: codeOf(error) });
+      throw error;
+    }
+  }
+
+  /**
+   * Yeni liste önce bütünüyle şifrelenir, sonra tek işlemde eskisinin yerine geçer.
+   * Okuyanlar bu yüzden ya eski ya yeni listeyi görür, karışımını görmez.
+   */
+  async #store(snapshot: Snapshot, change: { source: Source } | { epoch: number }): Promise<void> {
+    const key = await this.#vaultKey();
+    const parts: (Sealed & { cat: string; part: number })[] = [];
+    for (const { id, channels } of snapshot.categories) {
+      for (let part = 0; part * CHANNELS_PER_PART < channels.length; part++) {
+        const slice = channels.slice(part * CHANNELS_PER_PART, (part + 1) * CHANNELS_PER_PART);
+        parts.push({ cat: id, part, ...(await seal(key, slice)) });
+      }
+    }
+    const index = await seal(key, { account: snapshot.account, categories: snapshot.categories.map(infoOf) } satisfies Index);
+    const source = "source" in change ? await seal(key, change.source) : undefined;
+
+    if ("epoch" in change && change.epoch !== this.#epoch) return;
+    if (source) this.#epoch++;
+    this.#epg.clear();
+    this.ctx.storage.transactionSync(() => {
+      const { sql } = this.ctx.storage;
+      sql.exec("DELETE FROM chunk");
+      for (const { cat, part, iv, data } of parts) sql.exec("INSERT INTO chunk VALUES (?, ?, ?, ?)", cat, part, iv, data);
+      this.#putSecret("index", index);
+      if (source) this.#putSecret("source", source);
+      this.#set({ fetchedAt: snapshot.fetchedAt });
+      sql.exec("DELETE FROM state WHERE key IN ('failedAt', 'lastError')");
+    });
+  }
+
+  async #categories(infos: CategoryInfo[]): Promise<Category[]> {
+    // Satırlar çözülmeye başlamadan birlikte okunur; arada gelen yenileme sonucu bölemez.
+    const sealed = infos.map((info) => ({ info, parts: this.#parts(info.id) }));
+    const key = await this.#vaultKey();
+    return Promise.all(
+      sealed.map(async ({ info: { id, name, adult }, parts }) => ({
+        id,
+        name,
+        adult,
+        channels: (await Promise.all(parts.map((part) => unseal<Channel[]>(key, part)))).flat(),
+      })),
+    );
+  }
+
+  #parts(cat: string): Sealed[] {
+    return this.ctx.storage.sql
+      .exec<{ iv: ArrayBuffer; data: ArrayBuffer }>("SELECT iv, data FROM chunk WHERE cat = ? ORDER BY part", cat)
+      .toArray();
+  }
+
+  async #findChannel(id: string): Promise<{ channel: Channel; category: string } | undefined> {
+    if (!id.startsWith(ID_PREFIX)) return undefined;
+    const index = await this.#secret<Index>("index");
+    for (const category of await this.#categories(index?.categories ?? [])) {
+      const channel = category.channels.find((c) => ID_PREFIX + c.id === id);
+      if (channel) return { channel, category: category.name };
+    }
+    return undefined;
+  }
+
+  #vaultKey(): Promise<CryptoKey> {
+    return (this.#key ??= importKey(this.env.CONFIG_KEY ?? ""));
+  }
+
+  #putSecret(key: string, { iv, data }: Sealed): void {
+    this.ctx.storage.sql.exec("INSERT OR REPLACE INTO kv VALUES (?, ?, ?)", key, iv, data);
+  }
+
+  /** Anahtar değiştiyse eski kayıtlar açılmaz; profil kurulmamış sayılır. */
+  async #secret<T>(key: string): Promise<T | undefined> {
+    const [record] = this.ctx.storage.sql
+      .exec<{ iv: ArrayBuffer; data: ArrayBuffer }>("SELECT iv, data FROM kv WHERE key = ?", key)
+      .toArray();
+    if (!record) return undefined;
+    return unseal<T>(await this.#vaultKey(), record).catch(() => undefined);
+  }
+
+  #get<K extends keyof State>(key: K): State[K] | undefined {
+    const [record] = this.ctx.storage.sql.exec<{ value: string }>("SELECT value FROM state WHERE key = ?", key).toArray();
+    return record ? (JSON.parse(record.value) as State[K]) : undefined;
+  }
+
+  #set(values: Partial<State>): void {
+    for (const [key, value] of Object.entries(values)) {
+      this.ctx.storage.sql.exec("INSERT OR REPLACE INTO state VALUES (?, ?)", key, JSON.stringify(value));
+    }
+  }
+}

@@ -5,14 +5,20 @@ import type { Account, Category, Fetch, Format, Programme, XtreamSource } from "
 
 type Fields = Record<string, unknown>;
 
-async function api(source: XtreamSource, f: Fetch, action?: string, extra: Record<string, string> = {}): Promise<unknown> {
+async function api(
+  source: XtreamSource,
+  f: Fetch,
+  action?: string,
+  extra: Record<string, string> = {},
+  stallMs?: number,
+): Promise<unknown> {
   const query = new URLSearchParams({
     username: source.username,
     password: source.password,
     ...(action ? { action } : {}),
     ...extra,
   });
-  const text = await getText(`${source.base}/player_api.php?${query}`, f);
+  const text = await getText(`${source.base}/player_api.php?${query}`, f, stallMs);
   try {
     return JSON.parse(text);
   } catch {
@@ -84,8 +90,16 @@ function decodeTitle(value: unknown): string {
 
 const streamId = (channelId: string): string => channelId.slice(1);
 
-export async function fetchShortEpg(source: XtreamSource, channelId: string, f: Fetch): Promise<Programme[]> {
-  const reply = await api(source, f, "get_short_epg", { stream_id: streamId(channelId), limit: "4" });
+/** Kanal sayfası bunu bekler; bu yüzden listeden çok daha sabırsızdır. */
+const EPG_STALL_MS = 4_000;
+
+export async function fetchShortEpg(
+  source: XtreamSource,
+  channelId: string,
+  f: Fetch,
+  stallMs = EPG_STALL_MS,
+): Promise<Programme[]> {
+  const reply = await api(source, f, "get_short_epg", { stream_id: streamId(channelId), limit: "4" }, stallMs);
   const listings = isFields(reply) && Array.isArray(reply.epg_listings) ? reply.epg_listings.filter(isFields) : [];
   return listings
     .map((row) => ({

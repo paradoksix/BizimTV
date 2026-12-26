@@ -1,0 +1,228 @@
+import { runInDurableObject } from "cloudflare:test";
+import { afterEach, expect, test, vi } from "vitest";
+import { importKey, seal, unseal } from "../../src/worker/vault.ts";
+import { account, advance, breakAccount, fresh, HOUR, panelCount, panelFail, refs, row, saved, selection } from "./helpers.ts";
+
+afterEach(() => panelFail(false));
+
+test("kasa: şifreler, çözer, yanlış anahtarla açılmaz", async () => {
+  const key = await importKey(btoa("0123456789abcdef0123456789abcdef"));
+  const sealed = await seal(key, { a: "gizli" });
+  expect(new TextDecoder().decode(sealed.data)).not.toContain("gizli");
+  expect(await unseal(key, sealed)).toEqual({ a: "gizli" });
+  await expect(unseal(await importKey(btoa("x".repeat(32))), sealed)).rejects.toThrow();
+  await expect(importKey("kisa")).rejects.toThrow();
+});
+
+test("tanım seçilen satırları taşır", async () => {
+  const { get } = await saved();
+  const reply = await get("/manifest.json");
+  expect(JSON.parse(reply.body).catalogs.map((c: { name: string }) => c.name)).toEqual(["Spor", "Tüm kanallar", "Kanallar"]);
+  expect(reply.cache).toBe("max-age=300");
+});
+
+test("ana sayfa satırı", async () => {
+  const { metas } = await saved();
+  expect((await metas(row("Spor"))).map((m) => m.name)).toEqual(["ŞİMŞEK SPOR HD", "Spor Yedek"]);
+});
+
+test("Keşfet'te & içeren kategori", async () => {
+  const { metas } = await saved();
+  expect((await metas(`/catalog/tv/tum/genre=${encodeURIComponent("Çocuk & Aile")}.json`)).map((m) => m.name)).toEqual(["Çizgi Kuşağı"]);
+});
+
+test("arama yalnızca açık kategorilere bakar", async () => {
+  const { metas } = await saved();
+  expect((await metas("/catalog/tv/ara/search=simsek.json")).map((m) => m.name)).toEqual(["ŞİMŞEK SPOR HD"]);
+  expect(await metas("/catalog/tv/ara/search=gece.json")).toEqual([]);
+});
+
+test("tek kategoride 20.000 kanal saklanır ve sayfalanır", async () => {
+  const { metas } = await saved("tek-kategori", { home: refs("Ulusal Kanallar"), discover: [] });
+  const path = row("Ulusal Kanallar").replace(".json", "/skip=19950.json");
+  expect(await metas(path)).toHaveLength(50);
+});
+
+test("kanal sayfası programı, yayın isteği iki biçimi verir", async () => {
+  const { get } = await saved();
+  const meta = await get("/meta/tv/bizimtv%3Ax1.json");
+  expect(JSON.parse(meta.body).meta.description).toMatch(/^Ulusal Kanallar\n\nŞimdi {2}\d\d:00–\d\d:00 {2}Ana Haber\nSonra/);
+  const stream = await get("/stream/tv/bizimtv%3Ax1.json");
+  expect(JSON.parse(stream.body).streams).toHaveLength(2);
+  expect(stream.cache).toBe("no-store");
+});
+
+test("program alınamazsa kanal sayfası yine açılır", async () => {
+  const { get } = await saved();
+  await panelFail(true);
+  expect(JSON.parse((await get("/meta/tv/bizimtv%3Ax1.json")).body).meta.description).toBe("Ulusal Kanallar");
+});
+
+test("yanlış anahtar, kurulmamış profil, bilinmeyen kanal ve yol 404", async () => {
+  const { stub, get } = await saved();
+  expect((await stub.addon("x".repeat(43), "/manifest.json")).status).toBe(404);
+  expect((await fresh().addon("", "/manifest.json")).status).toBe(404);
+  expect((await get("/meta/tv/bizimtv%3Ax999.json")).status).toBe(404);
+  expect((await get("/baska.json")).status).toBe(404);
+});
+
+test("on satır aynı anda istenince tek yenileme", async () => {
+  const { stub, get } = await saved();
+  await advance(stub, 7 * HOUR);
+  const before = await panelCount();
+  const replies = await Promise.all(Array.from({ length: 10 }, () => get(row("Spor"))));
+  expect(new Set(replies.map((r) => r.body)).size).toBe(1);
+  await vi.waitFor(async () => expect((await stub.status()).fetchedAt).toBeGreaterThan(Date.now() + 6 * HOUR));
+  expect(await panelCount()).toBe(before + 1);
+});
+
+test("taze listede sağlayıcıya gidilmez", async () => {
+  const { stub, get } = await saved();
+  await advance(stub, 5 * HOUR);
+  const before = await panelCount();
+  await get(row("Spor"));
+  await scheduler.wait(100); // arka planda başlayacak bir yenilemeye zaman tanır
+  expect(await panelCount()).toBe(before);
+});
+
+test("yenileme sürerken okuma bozulmaz", async () => {
+  const { stub, metas } = await saved("buyuk", { home: refs("Büyük Kategori 1"), discover: refs("Büyük Kategori 2") });
+  const refresh = stub.refreshNow();
+  const pages = await Promise.all(Array.from({ length: 8 }, () => metas("/catalog/tv/ara/search=kanal.json")));
+  expect(await refresh).toEqual({ ok: true });
+  expect(pages.map((p) => p.length)).toEqual(Array(8).fill(100));
+});
+
+test("yenileme sürerken kaynak değişirse eski kaynağın listesi yazılmaz", async () => {
+  const { stub, metas } = await saved("buyuk", { home: refs("Büyük Kategori 1"), discover: [] });
+  const refresh = stub.refreshNow();
+  await stub.save({ source: account("kullanici"), selection });
+  await refresh;
+  expect(await metas(row("Spor"))).toHaveLength(2);
+});
+
+test("sağlayıcı düşünce son iyi liste kalır, bir dakika yeni istek gitmez", async () => {
+  const { stub, metas } = await saved();
+  await panelFail(true);
+  await advance(stub, 7 * HOUR);
+  expect(await stub.refreshNow()).toEqual({ error: "unreachable" });
+  await panelFail(false);
+  const before = await panelCount();
+  expect(await metas(row("Spor"))).toHaveLength(2);
+  await scheduler.wait(100);
+  expect((await stub.status()).lastError).toBe("unreachable");
+  expect(await panelCount()).toBe(before);
+  await advance(stub, 61_000);
+  await metas(row("Spor"));
+  await vi.waitFor(async () => expect((await stub.status()).lastError).toBeUndefined());
+});
+
+test("eski liste varken süre dolarsa neden en başta", async () => {
+  const { stub, get } = await saved();
+  await breakAccount(stub, "suresi-dolmus");
+  expect(await stub.refreshNow()).toEqual({ error: "expired" });
+  const reply = await get(row("Spor"));
+  expect(JSON.parse(reply.body).metas.map((m: { name: string }) => m.name)).toEqual(["Hesabın süresi dolmuş", "ŞİMŞEK SPOR HD", "Spor Yedek"]);
+  expect(reply.cache).toBe("no-store");
+  expect(JSON.parse((await get("/meta/tv/bizimtv%3Abilgi-expired.json")).body).meta.name).toBe("Hesabın süresi dolmuş");
+  expect(JSON.parse((await get("/stream/tv/bizimtv%3Abilgi-expired.json")).body)).toEqual({ streams: [] });
+});
+
+test("kategori kaybolursa kart bir kez çıkar", async () => {
+  const { metas } = await saved();
+  expect((await metas("/catalog/tv/cyok.json")).map((m) => m.name)).toEqual(["Bu kategori listede artık yok"]);
+  expect(await metas("/catalog/tv/cyok/skip=1.json")).toEqual([]);
+});
+
+test("seçim değişince sürüm artar, adres değişmez", async () => {
+  const { stub, token, get } = await saved();
+  expect(await stub.save({ selection: { home: refs("Haber"), discover: [] } })).toEqual({ token });
+  expect((await stub.status()).revision).toBe(2);
+  expect(JSON.parse((await get("/manifest.json")).body)).toMatchObject({ version: "1.0.2", catalogs: [{ name: "Haber" }, { id: "ara" }] });
+});
+
+test("listede olmayan ya da biçimsiz seçim kaydedilmez", async () => {
+  const { stub } = await saved();
+  expect(await stub.save({ selection: { home: refs("Uydurma"), discover: [] } })).toEqual({ error: "home_empty" });
+  expect(await stub.save({ selection: { home: [null, 5, { name: 7 }] } as never })).toEqual({ error: "home_empty" });
+  expect(await stub.save({ selection: null as never })).toEqual({ error: "home_empty" });
+});
+
+test("kaynaksız kayıt reddedilir", async () => {
+  expect(await fresh().save({ selection })).toEqual({ error: "invalid_input" });
+});
+
+test("okunamayan yeni kaynak kaydedilmez", async () => {
+  const { stub, metas } = await saved();
+  expect(await stub.save({ source: account("reddet"), selection })).toEqual({ error: "refused" });
+  expect(await metas(row("Spor"))).toHaveLength(2);
+  expect((await stub.status()).lastError).toBeUndefined();
+});
+
+test("sınama kategorileri ve varsayılan seçimi verir, hiçbir şey kaydetmez", async () => {
+  const stub = fresh();
+  const result = await stub.probe(account("kullanici"));
+  if ("error" in result) throw new Error(result.error);
+  expect(result.categories.map((c) => [c.name, c.count, c.adult])).toEqual([
+    ["Ulusal Kanallar", 3, false], ["Spor", 2, false], ["Haber", 1, false], ["Çocuk & Aile", 1, false], ["Yetişkin", 1, true],
+  ]);
+  expect(result.defaults.home).toEqual([]);
+  expect(result.defaults.discover).toHaveLength(4);
+  expect(result.account.status).toBe("active");
+  expect(await stub.status()).toEqual({ categories: [], revision: 0 });
+});
+
+test("sağlayıcı değişirken aynı adlı kategorilerin seçimi önerilir", async () => {
+  const { stub } = await saved();
+  const result = await stub.probe(account("kullanici"));
+  expect(result).toMatchObject({ defaults: selection });
+});
+
+test("sınama kayıtlı kaynağı bozmaz", async () => {
+  const { stub } = await saved();
+  expect(await stub.probe(account("reddet"))).toEqual({ error: "refused" });
+  expect((await stub.status()).lastError).toBeUndefined();
+});
+
+test("sayısal adrese istek gitmez", async () => {
+  const source = { ...account("kullanici"), server: "http://1.2.3.4:8080" };
+  const before = await panelCount();
+  expect(await fresh().probe(source)).toEqual({ error: "numeric_address" });
+  expect(await fresh().save({ source, selection })).toEqual({ error: "numeric_address" });
+  expect(await panelCount()).toBe(before);
+});
+
+test("adres değişince eskisi ölür", async () => {
+  const { stub, get } = await saved();
+  const { token } = await stub.rotate();
+  expect(token).toMatch(/^[\w-]{43}$/);
+  expect((await get("/manifest.json")).status).toBe(404);
+  expect((await stub.addon(token, "/manifest.json")).status).toBe(200);
+});
+
+test("diskte ve durumda açık bilgi yok", async () => {
+  const { stub } = await saved();
+  const status = await stub.status();
+  expect(status.source).toEqual({ kind: "xtream", host: "panel.example:8080", user: "ku***" });
+  expect(JSON.stringify(status)).not.toMatch(/parola|kullanici/);
+  await runInDurableObject(stub, (_, state) => {
+    let cells = 0;
+    for (const table of ["chunk", "kv", "state"]) {
+      for (const record of state.storage.sql.exec(`SELECT * FROM ${table}`)) {
+        for (const cell of Object.values(record)) {
+          cells++;
+          const shown = cell instanceof ArrayBuffer ? new TextDecoder().decode(cell) : String(cell);
+          expect(shown).not.toMatch(/parola|kullanici|panel\.example|Haber/);
+        }
+      }
+    }
+    expect(cells).toBeGreaterThan(10);
+  });
+});
+
+test("her şeyi sil", async () => {
+  const { stub, get } = await saved();
+  await stub.wipe();
+  expect(await stub.status()).toEqual({ categories: [], revision: 0 });
+  expect((await get("/manifest.json")).status).toBe(404);
+});

@@ -115,6 +115,10 @@ test("programı olmayan kanalda boş liste", async () => {
   expect(await fetchShortEpg(xtream(), "x1", reply([]))).toEqual([]);
 });
 
+test("program bilgisi gecikirse beklenmez", async () => {
+  await expect(fetchShortEpg(xtream("yavas"), "x1", viaPanel, 50)).rejects.toEqual(new SourceError("unreachable"));
+});
+
 test("yayın adresi kaçışlanır", () => {
   expect(liveUrl(xtream("a/b", "p&?"), "x1", "ts")).toBe("http://panel.example:8080/live/a%2Fb/p%26%3F/1.ts");
 });

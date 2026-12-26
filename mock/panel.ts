@@ -1,7 +1,7 @@
 /**
  * Uydurma IPTV sağlayıcısı. Testlerde, yerelde ve TV provasında aynı kod çalışır.
  * Davranışı kullanıcı adı belirler, şifre hep "parola"dır:
- *   kullanici, suresi-dolmus, kapali, yavas, bozuk, reddet, bos, buyuk
+ *   kullanici, suresi-dolmus, kapali, yavas, bozuk, reddet, bos, buyuk, tek-kategori
  */
 
 interface Stream {
@@ -55,6 +55,9 @@ const big = (() => {
       streams: Array.from({ length: 20_000 }, (_, i) => channel(i + 1, `Uydurma Kanal ${i} ğüşıöç HD`, String(i % 200))),
     });
 })();
+
+/** 20.000 kanalın hepsi tek kategoride. */
+const flat = () => ({ categories: CATEGORIES.slice(0, 1), streams: big().streams.map((s) => ({ ...s, category_id: "1" })) });
 
 let failing = false;
 let listRequests = 0;
@@ -133,8 +136,12 @@ export async function panel(request: Request): Promise<Response> {
   if (url.pathname === "/get.php") return new Response(playlist(url.origin, username, password));
   if (url.pathname !== "/player_api.php") return new Response("", { status: 404 });
 
-  const data =
-    username === "buyuk" ? big() : username === "bos" ? { categories: [], streams: [] } : { categories: CATEGORIES, streams: STREAMS };
+  const lists: Record<string, () => { categories: typeof CATEGORIES; streams: Stream[] }> = {
+    buyuk: big,
+    "tek-kategori": flat,
+    bos: () => ({ categories: [], streams: [] }),
+  };
+  const data = lists[username]?.() ?? { categories: CATEGORIES, streams: STREAMS };
   switch (url.searchParams.get("action")) {
     case null:
       return Response.json(account(username));
