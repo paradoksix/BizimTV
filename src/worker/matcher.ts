@@ -1,3 +1,4 @@
+import { hash53 } from "../core/text.ts";
 import type { Info } from "../core/library.ts";
 import { findImdb, matchKey, type Query, queryOf, UNDATED } from "../core/match.ts";
 import type { Fetch, Kind, Title } from "../core/types.ts";
@@ -32,6 +33,14 @@ interface Row {
   imdb: string | null;
   /** Eşleşmeyen ad bu zamandan sonra yeniden sorulur. */
   retry: number;
+}
+
+export interface Match {
+  kind: Kind;
+  name: string;
+  /** "bilgi-yok": sağlayıcı ayrıntı vermedi, sonra yeniden sorulur. */
+  state: "eslesti" | "bulunamadi" | "bilgi-yok" | "bekliyor";
+  imdb?: string;
 }
 
 export interface Round {
@@ -132,9 +141,31 @@ export class Matcher {
     return round;
   }
 
-  /** Yılsız adların kararı sağlayıcının kimliklerine bağlıdır; başka sunucuda aynı kimlik başka filmdir. */
-  forgetUndated(): void {
-    this.#sql.exec("DELETE FROM match WHERE substr(key, 1, 1) = ?", UNDATED);
+  /** Bütün adlar, sorulunca ne çıktığıyla. */
+  list(titles: Item[], now: number): Match[] {
+    const rows = this.#rows();
+    return titles.map(({ key, kind, title: { name } }) => {
+      const row = rows.get(key);
+      if (row?.imdb) return { kind, name, state: "eslesti", imdb: row.imdb };
+      if (isWaiting(row, now)) return { kind, name, state: "bekliyor" };
+      return { kind, name, state: row!.retry - now <= RETRY_POSTPONED_MS ? "bilgi-yok" : "bulunamadi" };
+    });
+  }
+
+  /**
+   * Yılsız adların kararı sağlayıcının kimliklerine bağlıdır; başka sunucuda aynı kimlik başka filmdir.
+   * Eski sunucunun kararları kenara konur, yenisininkiler varsa geri gelir.
+   */
+  changeServer(from: string, to: string): void {
+    const kept = shelfOf(to);
+    this.#sql.exec("UPDATE OR REPLACE match SET key = ? || key WHERE substr(key, 1, 1) = ?", shelfOf(from), UNDATED);
+    this.#sql.exec("UPDATE OR REPLACE match SET key = substr(key, ?) WHERE substr(key, 1, ?) = ?", kept.length + 1, kept.length, kept);
+  }
+
+  /** Kaldırılan sunucunun kenarda duran kararlarını siler. */
+  forgetServer(server: string): void {
+    const kept = shelfOf(server);
+    this.#sql.exec("DELETE FROM match WHERE substr(key, 1, ?) = ?", kept.length, kept);
   }
 
   clear(): void {
@@ -146,5 +177,8 @@ export class Matcher {
     return new Map(rows.map((row) => [row.key, row]));
   }
 }
+
+/** Kenara konan anahtarların başı. */
+const shelfOf = (server: string): string => `~${hash53(server)}~`;
 
 const isWaiting = (row: Row | undefined, now: number): boolean => !row || (row.imdb === null && now >= row.retry);

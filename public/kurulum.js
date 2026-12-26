@@ -234,7 +234,8 @@
     if (!library) return;
     const number = (value) => value.toLocaleString("tr-TR");
     $("eslesme-sayisi").textContent = `Eşleşen: ${number(library.matched)} / ${number(library.titles)}`
-      + (library.waiting > 0 ? ` · Eşleştirme sürüyor, ${number(library.waiting)} ad kaldı` : "");
+      + (library.waiting > 0 ? ` · Eşleştirme sürüyor, ${number(library.waiting)} ad kaldı`
+        : library.titles > library.matched ? ` · Bitti; ${number(library.titles - library.matched)} ad eşleşmedi` : " · Bitti");
     if (library.waiting > 0) polling = setTimeout(() => pollLibrary(library), POLL_MS);
   }
 
@@ -285,10 +286,82 @@
     say("oynatma-durumu", "");
   }
 
-  function openForm(open) {
+  // Düzenlenen kayıtlı kaynak; yeni eklenirken yoktur.
+  let editing;
+  let sources = [];
+
+  /** `source` verilirse form onun bilgileriyle açılır. Şifre sunucudan gelmez. */
+  function openForm(open, source) {
+    editing = source;
+    const kind = source?.kind ?? "xtream";
+    for (const radio of document.getElementsByName("tur")) radio.checked = radio.value === kind;
+    showKind(kind);
+    $("sunucu").value = kind === "xtream" ? source?.server ?? "" : "";
+    $("kullanici").value = source?.username ?? "";
+    $("sifre").value = $("liste").value = "";
+    $("sifre-notu").textContent = kind === "xtream"
+      ? "Şifre güvenlik için gösterilmez. Değişmediyse boş bırakın; sunucu ya da kullanıcı adı değişirse yeniden yazın."
+      : "Liste adresi güvenlik için gösterilmez. Değişmediyse boş bırakın.";
+    show("sifre-notu", Boolean(source));
+    show("form-kapat", Boolean(saved));
     show("kaynak-formu", open);
     show("kaynak-ozeti", !open);
     say("kaynak-durumu", "");
+  }
+
+  function showKind(kind) {
+    show("xtream-alanlari", kind === "xtream");
+    show("m3u-alanlari", kind === "m3u");
+  }
+
+  /** Formdaki kaynak. Düzenlerken gizli bilgi boşsa ve gerisi aynıysa kayıtlı olan kullanılır. */
+  function typedSource() {
+    const kind = document.querySelector("input[name=tur]:checked").value;
+    const [server, username, password, url] = ["sunucu", "kullanici", "sifre", "liste"].map((id) => $(id).value.trim());
+    if (editing?.kind === kind) {
+      const same = kind === "m3u" ? !url : !password && server === editing.server && username === editing.username;
+      if (same) return { saved: editing.id };
+    }
+    return kind === "xtream" ? { kind, server, username, password } : { kind, url };
+  }
+
+  function drawSources() {
+    const others = sources.filter(({ active }) => !active);
+    show("kayitli-kaynaklar", others.length > 0);
+    $("kaynak-listesi").replaceChildren(...others.map((source) => {
+      const row = document.createElement("li");
+      const name = [source.kind === "xtream" ? "Xtream" : "M3U", source.host, source.user].filter(Boolean).join(" · ");
+      const buttons = document.createElement("div");
+      buttons.className = "yan-yana";
+      const button = (label, work) => {
+        const made = document.createElement("button");
+        made.type = "button";
+        made.textContent = label;
+        made.setAttribute("aria-label", `${label}: ${name}`);
+        made.addEventListener("click", () => work(made));
+        return made;
+      };
+      buttons.append(button("Bu kaynağa geç", (made) => switchTo(source, made)), button("Kaldır", () => forget(source, name)));
+      row.append(name, buttons);
+      return row;
+    }));
+  }
+
+  async function switchTo(source, button) {
+    say("gecis-durumu", "Kaynağa geçiliyor, büyük listelerde bir dakika sürebilir.");
+    const result = await busy(button, "Geçiliyor…", () => call("kaydet", { source: { saved: source.id } }));
+    if (!result.ok) return say("gecis-durumu", result.text, "hata");
+    await load();
+    say("gecis-durumu", "Kaynak değişti. Şimdi TV’de Addons → Sync addons’a basın.", "iyi");
+  }
+
+  async function forget(source, name) {
+    if (!(await confirmed("Kaynak kaldırılsın mı?", `${name} listeden silinir. Yeniden kullanmak için bilgilerini yazmanız gerekir.`, "Kaldır"))) return;
+    const result = await call("unut", { id: source.id });
+    if (!result.ok) return say("gecis-durumu", result.text, "hata");
+    sources = sources.filter((other) => other !== source);
+    drawSources();
+    say("gecis-durumu", "Kaynak kaldırıldı.", "iyi");
   }
 
   async function load() {
@@ -300,12 +373,15 @@
       }
       return;
     }
-    const { source, account, lastError, fetchedAt, categories: list, selection: chosen, token, openings, library, settings } = result.data;
+    const { source, account, lastError, fetchedAt, categories: list, selection: chosen, token, openings, library, settings, sources: known } = result.data;
+    sources = known;
     pendingSource = undefined;
     dirty = false;
     saved = source ? { list, chosen } : undefined;
     openStage("ayarlar");
     openForm(!source);
+    drawSources();
+    say("gecis-durumu", "");
     show("bakim", Boolean(source));
     show("kur", Boolean(source));
     show("kategoriler", Boolean(source));
@@ -347,10 +423,7 @@
   });
 
   for (const radio of document.getElementsByName("tur")) {
-    radio.addEventListener("change", () => {
-      show("xtream-alanlari", radio.value === "xtream");
-      show("m3u-alanlari", radio.value === "m3u");
-    });
+    radio.addEventListener("change", () => showKind(radio.value));
   }
 
   $("goster").addEventListener("change", () => { $("sifre").type = $("goster").checked ? "text" : "password"; });
@@ -361,13 +434,24 @@
     if (result.ok) drawOpenings(result.data.openings);
   });
 
-  $("kaynak-degistir").addEventListener("click", () => openForm(true));
+  $("kaynak-ekle").addEventListener("click", () => openForm(true));
+  $("kaynak-duzenle").addEventListener("click", async () => {
+    const active = sources.find((source) => source.active);
+    const result = await busy($("kaynak-duzenle"), "Açılıyor…", () => call("kaynak", { id: active.id }));
+    if (!result.ok) return say("gecis-durumu", result.text, "hata");
+    openForm(true, { ...active, ...result.data });
+  });
+  $("form-kapat").addEventListener("click", () => {
+    if (pendingSource) return load();
+    openForm(false);
+  });
 
   $("kaynak-formu").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const source = document.querySelector("input[name=tur]:checked").value === "xtream"
-      ? { kind: "xtream", server: $("sunucu").value, username: $("kullanici").value, password: $("sifre").value }
-      : { kind: "m3u", url: $("liste").value };
+    const source = typedSource();
+    if (editing && source.kind === "xtream" && !source.password) {
+      return say("kaynak-durumu", "Sunucu ya da kullanıcı adı değişti; şifreyi de yazın.", "hata");
+    }
     say("kaynak-durumu", "Sağlayıcıya bağlanılıyor, büyük listelerde bir dakika sürebilir.");
     const result = await busy($("sina"), "Sınanıyor…", () => call("sina", { source }));
     if (!result.ok) {
@@ -400,6 +484,22 @@
     if (matched.length + unmatched.length === 0) return say("eslesme-durumu", "Henüz sorulan ad yok, birkaç dakika sonra yeniden deneyin.");
     drawSamples(result.data);
     show("ornekler", true);
+  });
+
+  const STATES = { eslesti: "Eşleşti", bulunamadi: "Katalogda bulunamadı", "bilgi-yok": "Sağlayıcı bilgi vermedi", bekliyor: "Henüz sorulmadı" };
+
+  $("eslesme-indir").addEventListener("click", async () => {
+    say("eslesme-durumu", "");
+    const result = await busy($("eslesme-indir"), "Hazırlanıyor…", () => call("eslesme-listesi", {}));
+    if (!result.ok) return say("eslesme-durumu", result.text, "hata");
+    const lines = result.data.liste.map(({ kind, name, state, imdb }) =>
+      [STATES[state], KINDS[kind].label, name.replace(/\s+/g, " "), imdb ?? ""].join("\t"));
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob(["\ufeff" + ["Durum\tTür\tAd\tIMDb", ...lines].join("\r\n")], { type: "text/plain" }));
+    link.download = "bizimtv-eslesmeler.txt";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    say("eslesme-durumu", "Liste indirildi: bizimtv-eslesmeler.txt", "iyi");
   });
 
   $("kaydet").addEventListener("click", async () => {

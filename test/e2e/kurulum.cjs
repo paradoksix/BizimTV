@@ -161,7 +161,7 @@ async function run() {
   await page.unroute("**/api/durum");
   await progress({ titles: 3, matched: 2, waiting: 0 });
   await page.reload();
-  await visible("Eşleşen: 2 / 3");
+  await visible("Eşleşen: 2 / 3 · Bitti; 1 ad eşleşmedi");
   assert.equal(await page.getByText("Eşleştirme sürüyor").isVisible(), false);
   await page.route("**/api/eslesmeler", (route) => route.fulfill({ json: {
     matched: [{ name: "Yaşayan Ölülerin Gecesi (1968) [TR Dublaj]", imdb: "tt0063350", title: "Night of the Living Dead (1968)" }],
@@ -255,8 +255,39 @@ async function run() {
   await visible("Yeni bağlantı hazır");
   assert.equal((await fetch(address)).status, 404);
 
+  // Düzenleme formu dolu açılır, şifre gelmez; değişmeyen hesap şifresiz sınanır
+  await page.getByRole("button", { name: "Kaynağı düzenle" }).click();
+  assert.deepEqual(await page.locator("#sunucu, #kullanici, #sifre").evaluateAll((all) => all.map((i) => i.value)), [PANEL, "kullanici", ""]);
+  await page.getByRole("button", { name: "Bağlantıyı sına" }).click();
+  await visible("Hesap etkin · bitiş");
+  await page.getByLabel("Kullanıcı adı").fill("html");
+  await page.getByRole("button", { name: "Bağlantıyı sına" }).click();
+  await visible("şifreyi de yazın");
+  // İkinci kaynak eklenir, öncekine tek düğmeyle dönülür
+  await page.getByLabel("Şifre", { exact: true }).fill("parola");
+  await page.getByRole("button", { name: "Bağlantıyı sına" }).click();
+  await visible("<img src=x");
+  await box("<img src=x onerror=window.bozuldu=1>", "Ana sayfada").check();
+  await page.waitForFunction(() => !document.querySelector("#kaydet").disabled);
+  await save.click();
+  await visible("Kayıtlı diğer kaynaklar");
+  await shot("8-kaynaklar");
+  await page.getByRole("button", { name: /^Bu kaynağa geç/ }).click();
+  await visible("Kaynak değişti");
+  assert.equal(await box("Spor", "Ana sayfada").isChecked(), true);
+  await page.getByRole("button", { name: /^Kaldır/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Kaldır" }).click();
+  await visible("Kaynak kaldırıldı");
+  assert.equal(await page.getByText("Kayıtlı diğer kaynaklar").isVisible(), false);
+
+  // Tam eşleşme listesi
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tam listeyi indir" }).click()]);
+  const lines = require("node:fs").readFileSync(await download.path(), "utf8").split("\r\n");
+  assert.equal(lines.length, 7);
+  assert.match(lines[1], /^[^\t]+\tFilm\t[^\t]+\t(tt\d+)?$/);
+
   // Çok kategorili kaynak ve HTML içeren ad
-  await page.getByRole("button", { name: "Kaynağı değiştir" }).click();
+  await page.getByRole("button", { name: "Yeni kaynak ekle" }).click();
   await fillSource("buyuk", "parola");
   await box("Büyük Kategori 199", "Keşfet'te").waitFor();
   await visible("200 kategori");

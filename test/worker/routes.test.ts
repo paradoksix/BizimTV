@@ -57,7 +57,7 @@ test("Stremio'daki Ayarla düğmesi kurulum sayfasına gider", async () => {
 
 test("oturumsuz istekler geri çevrilir", async () => {
   expect((await visit("/api/durum")).status).toBe(401);
-  for (const path of ["sina", "boyut", "kaydet", "yenile", "adres", "ayarlar", "sil"]) expect((await post(`/api/${path}`)).status).toBe(401);
+  for (const path of ["sina", "boyut", "kaydet", "yenile", "adres", "ayarlar", "unut", "kaynak", "eslesme-listesi", "sil"]) expect((await post(`/api/${path}`)).status).toBe(401);
 });
 
 test("doğru parola oturum açar", async () => {
@@ -67,7 +67,7 @@ test("doğru parola oturum açar", async () => {
   expect(cookie).toMatch(/^oturum=\d+\.[\w-]{43}; Path=\/; Max-Age=43200; HttpOnly; Secure; SameSite=Strict$/);
   const status = await visit("/api/durum", { headers: cookieOf(cookie) });
   expect([status.status, status.headers.get("cache-control")]).toEqual([200, "no-store"]);
-  expect(await status.json()).toEqual({ categories: [], revision: 0, openings: [], settings: { order: "hls", guideShiftMin: 0 } });
+  expect(await status.json()).toEqual({ categories: [], revision: 0, openings: [], sources: [], settings: { order: "hls", guideShiftMin: 0 } });
 });
 
 test("yanlış ya da biçimsiz parola", async () => {
