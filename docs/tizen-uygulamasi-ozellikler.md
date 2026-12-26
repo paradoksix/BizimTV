@@ -73,3 +73,4 @@ Cihaz sınırlarına ve oynatıcıya ait bilgiler kullanıcının paylaştığı
 - Sıfırdan mı yazılacak, var olan açık kaynak bir uygulamadan mı türetilecek (lisansı da denetlenerek)
 - Hesap bilgisi yalnızca TV'de mi duracak, eklentinin bulut kaydı mı kullanılacak
 - Eklenti uygulamayla birlikte sürecek mi
+- Samsung TV mağazasında yayınlama: kullanıcı istiyor. İlk sürüm yalnızca kendi TV'sine mi kurulacak, yoksa doğrudan mağazaya mı hazırlanacak; Samsung'un IPTV uygulamaları için koşulları önce denetlenmeli
