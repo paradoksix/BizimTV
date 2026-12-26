@@ -84,6 +84,7 @@
 
 **Yayın biçimi ve codec (2025, Tizen 9)**
 - Önce `tv-model-groups` ile TV'nin grubunu bul, sonra codec tablosunda o grubun başlığına bak; sınırlar gruba göre değişir.
+- Hedef TV U8000F, `25TV_BASIC1` grubunda: H.264 4K'da 30, FHD'de 60 kare/sn; HEVC 4K'da 60 kare/sn; ikisi de en çok 50 Mbps. `U8000F_X22` ise `25TV_BASIC3` grubundadır ve sınırları farklıdır; kesin model kodunu TV'den doğrula.
 - TS içinde H.264, HEVC, MPEG-2 ve AV1 bütün 2025 gruplarında var. HEVC yalnızca MKV, MP4 ve TS kaplarında çalışır.
 - Ses: AAC, HE-AAC, AC3, DD+ ve MP3 var. **DTS yok**: DTS'li yayında başka ses izi seçilmeli. MP2 tabloda adıyla geçmiyor; TV'de sına.
 - MSE FHD ile sınırlıdır. 4K yayın için AVPlay kullan.
