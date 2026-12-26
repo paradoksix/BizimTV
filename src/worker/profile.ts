@@ -50,7 +50,13 @@ interface State {
   fetchedAt: number;
   failedAt: number;
   lastError: ErrorCode;
+  /** Son yanlış parola denemelerinin zamanları. */
+  attempts: number[];
+  lockedUntil: number;
 }
+
+const LOCK_MS = 15 * 60_000;
+const MAX_ATTEMPTS = 5;
 
 const STALE_MS = 6 * 3_600_000;
 const RETRY_MS = 60_000;
@@ -210,8 +216,24 @@ export class Profile extends DurableObject<Env> {
     this.#epoch++;
     this.#epg.clear();
     this.ctx.storage.transactionSync(() => {
-      this.ctx.storage.sql.exec("DELETE FROM chunk; DELETE FROM kv; DELETE FROM state;");
+      this.ctx.storage.sql.exec("DELETE FROM chunk; DELETE FROM kv");
+      // Parola kilidi kalır; silme, deneme hakkını tazelememelidir.
+      this.ctx.storage.sql.exec("DELETE FROM state WHERE key NOT IN ('attempts', 'lockedUntil')");
     });
+  }
+
+  /** Kurulum parolası denemesini sayar. Kilitliyken doğru parola da kabul edilmez. */
+  async attempt(correct: boolean): Promise<{ allowed: boolean; retryAfterSec: number }> {
+    const now = this.now();
+    const lockedUntil = this.#get("lockedUntil") ?? 0;
+    if (now < lockedUntil) return { allowed: false, retryAfterSec: Math.ceil((lockedUntil - now) / 1000) };
+    if (correct) {
+      this.#set({ attempts: [] });
+      return { allowed: true, retryAfterSec: 0 };
+    }
+    const attempts = [...(this.#get("attempts") ?? []).filter((at) => now - at < LOCK_MS), now];
+    this.#set(attempts.length < MAX_ATTEMPTS ? { attempts } : { attempts: [], lockedUntil: now + LOCK_MS });
+    return { allowed: false, retryAfterSec: 0 };
   }
 
   async addon(token: string, rawPath: string): Promise<Reply> {
