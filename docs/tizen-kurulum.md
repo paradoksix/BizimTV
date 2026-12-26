@@ -12,8 +12,8 @@ Bu depo herkese açık. Sertifika, sertifika parolası, DUID, seri numarası ve 
 | SDK | Tizen SDK 10.0 ve TV-SAMSUNG-Public 10.0; Tizen 9 profili (`tv-samsung-9.0`) içinde gelir |
 | Beceriler | `tizen-sdk-skills` 1.15.0, `.claude/settings.json` içinde sabit |
 | Proje | `tizen-create-project`: tür `tv`, şablon `Basic_Empty`, `--platform-version 9.0` |
-| Proje adı | `BizimTVApp` (araç en az 10 karakter ister) |
-| TV'de görünen ad | `config.xml` içinde `<name>BizimTV</name>` |
+| Proje adı | `ViTVPlayer` (araç en az 10 karakter ister) |
+| TV'de görünen ad | `config.xml` içinde `<name>ViTV</name>` |
 
 Bulutta bu değerlerle imzalı bir `.wgt` üretildi. İmza deneme sertifikasıyladır, TV'ye kurulmaz.
 

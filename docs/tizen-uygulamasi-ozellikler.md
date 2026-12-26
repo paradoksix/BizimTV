@@ -1,4 +1,4 @@
-# BizimTV Tizen uygulaması: özellik listesi
+# ViTV (Tizen uygulaması): özellik listesi
 
 Durum: taslak, kullanıcı onayı bekliyor. Tasarım ya da plan değildir. Hedef: Samsung U8000F, Tizen 9; sonra 2025 ve üzeri modeller.
 
@@ -72,6 +72,7 @@ Cihaz sınırlarına ve oynatıcıya ait bilgiler kullanıcının paylaştığı
 
 Kullanıcının verdikleri:
 
+- Uygulamanın adı ViTV. Stremio eklentisinin adı BizimTV olarak kalır.
 - İlk hedef kendi TV'si. Mağaza sonraya kalır.
 - Eklenti geliştirmesi ayrıca sürer.
 - IPTV hesabı, en azından şifresi, uygulamanın çalıştığı cihazda şifreli saklanır.
