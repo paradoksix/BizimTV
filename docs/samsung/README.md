@@ -76,7 +76,7 @@
 | Bellek kullanımını azaltma | [web-app-memory-optimization-guide](5-uygulama-gelistirme/web-app-memory-optimization-guide.md), [pms-api](5-uygulama-gelistirme/pms-api.md) |
 | Açılışı hızlandırma, başarım, paket boyutu | [launch-time-optimization](5-uygulama-gelistirme/launch-time-optimization.md), [application-performance-improvement](5-uygulama-gelistirme/application-performance-improvement.md), [web-app-flash-storage-optimization-guide](5-uygulama-gelistirme/web-app-flash-storage-optimization-guide.md) |
 | Ön yükleme, açılış videosu | [prelaunching-applications](5-uygulama-gelistirme/prelaunching-applications.md), [video-splash-screen](5-uygulama-gelistirme/video-splash-screen.md) |
-| Güvenlik ve gizli bilgi saklama | [application-security](5-uygulama-gelistirme/application-security.md), [keymanager-api](5-uygulama-gelistirme/keymanager-api.md) |
+| Güvenlik ve gizli bilgi saklama | [application-security](5-uygulama-gelistirme/application-security.md), [keymanager-api](5-uygulama-gelistirme/keymanager-api.md) (artık kullanılamıyor) |
 | Yazı girişi ve ekran klavyesi | [keyboardime](5-uygulama-gelistirme/keyboardime.md) |
 | Fare, giriş yöntemlerine genel bakış | [mouse](5-uygulama-gelistirme/mouse.md), [user-interaction](5-uygulama-gelistirme/user-interaction.md) |
 | Erişilebilirlik ve sesli okuma | [accessibility](5-uygulama-gelistirme/accessibility.md), [text-to-speech](5-uygulama-gelistirme/text-to-speech.md) |
@@ -122,7 +122,7 @@
 | Arayüz açıklama dosyası, yaş sınırı | [application-ui-description](9-magaza/application-ui-description.md), [age-rating](9-magaza/age-rating.md) |
 | Reddedilince, Samsung'a soru sorma | [resolving-defect](9-magaza/resolving-defect.md), [asking-question](9-magaza/asking-question.md), [11-qa-categories](9-magaza/11-qa-categories.md) |
 
-## BizimTV uygulaması için öne çıkanlar
+## ViTV için öne çıkanlar
 
 **Kurulum ve imza**
 - Her uygulama imzalı olmalı. Sertifikaya hedef TV'nin DUID'i eklenir. Eylül 2025'ten beri sertifika için Samsung Certificate Extension 2.0.73 ya da üstü gerekir.

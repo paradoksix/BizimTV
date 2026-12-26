@@ -1,8 +1,10 @@
 # ViTV (Tizen uygulaması): özellik listesi
 
-Durum: kapsam kullanıcıyla kararlaştırıldı (5. bölüm). Tasarım ya da plan değildir; sırada 4. bölümdeki TV denemeleri, sonra tasarım var. Hedef: Samsung U8000F, Tizen 9; sonra 2025 ve üzeri modeller.
+Durum: kapsam kullanıcıyla kararlaştırıldı. Bu belge **neyin** yapılacağını söyler; sıra, denemeler ve çalışma düzeni `docs/vitv-yol-haritasi.md` içindedir. Hedef: kullanıcının Samsung U8000F'i, sonra 2025 ve üzeri modeller. En düşük sürüm Tizen 9.0; kullanıcının TV'si kendini 10.0 bildiriyor.
 
-"Var" yazanların mantığı eklentide (`src/core`) hazırdır, uygulamada yeniden kullanılabilir. Film, dizi ve program bilgisi yalnızca Xtream için hazırdır; M3U'dan yalnızca kanallar gelir.
+Kararların iki türü var: 5. bölüm kullanıcının açıkça söylediğidir ve bağlayıcıdır. "(öneri)" yazanlar gözden geçirmede eklendi; tasarım onayında kullanıcıya gösterilir. Kalan maddeleri kullanıcı görüp itiraz etmedi.
+
+"Var" yazanların mantığı eklentide (`src/core`) hazırdır; TV'ye uyarlanacak yerleri yol haritasının 5. bölümündedir. Film, dizi ve program bilgisi yalnızca Xtream için hazırdır; M3U'dan yalnızca kanallar gelir.
 
 ## 1. İlk sürüm
 
@@ -13,10 +15,12 @@ Canlı TV, film ve dizi birlikte gelir.
 - Bağlantıyı sınama, hesabın durumu, bitiş tarihi ve yayın hakkı (var)
 - Bilgileri telefondan girip TV'ye kodla aktarma; kumandayla girme yedek yol olur
 - Hesabı TV'den silme
+- Hesap yokken eşleştirme ekranı açılır; süresi dolmuş ya da ulaşılamayan hesapta son iyi liste nedeniyle birlikte görünür. Hesabı silmek ve değiştirmek onay ister (öneri)
 
 **Canlı TV**
 - Kategoriler, kanal listesi, arama (var)
-- Kategori gizleme ve sıralama (var); yetişkin kategorileri baştan gizli (tanıma var)
+- Kategori gizleme ve sıralama (yeni yazılır; eklentideki seçim Stremio'nun sınırlarına göredir ve büyük listede kategori düşürür); yetişkin kategorileri baştan gizli (tanıma var)
+- Gizli kategorinin içeriği aramada, son izlenenlerde ve CH ile geçişte çıkmaz; gizlenenler Ayarlar'dan açılır (öneri)
 - Favoriler, son izlenenler, son kanala dönme
 - CH tuşlarıyla ve numarayla kanal değiştirme
 - Oynatırken açılan kanal listesi ve bilgi çubuğu
@@ -27,20 +31,24 @@ Canlı TV, film ve dizi birlikte gelir.
 - Kaldığı yerden devam, izlendi işareti, sonraki bölüm
 
 **Oynatma**
-- TS ve HLS; biri açılmazsa ötekine kendiliğinden geçme
-- Kopunca ya da görüntü donunca yeniden bağlanma, artan aralıklarla
+- TS ve HLS; yalnızca sağlayıcının verdikleri denenir. İlk açılışta biri açılmazsa ötekine geçer, kopmada biçim değiştirmez (öneri)
+- Kopunca ya da görüntü donunca yeniden bağlanma, artan aralıklarla ve bir sınıra kadar; sonra durup nedenini ve "Yeniden dene"yi gösterir (öneri). Sınır olmazsa tek bağlantılı hesapta ViTV ile Stremio birbirini sürekli keser
 - Ayarlanabilir buffer (Samsung'un alt sınırı 4 saniye)
 - Ses ve altyazı seçimi, dil tercihi; renkli tuşlardan da açılır
 - Görüntü oranı
-- TV'nin çalamadığı ses (DTS) ve H.264 4K kare hızı için uyarı
+- TV'nin çalamadığı ses (DTS) ve H.264 4K kare hızı için uyarı (sınırlar Samsung'un 2025 codec tablosundan, TV'de D9 ile sınanır)
 - İnternet kesilince uyarı, gelince devam
 - Anlaşılır hata iletileri
 - Basit tanılama ekranı: model, codec, çözünürlük, hata kodu
 
 **Ayar olmayan, hep geçerli kurallar**
 - Yeni yayından önce eskisini tam kapatma (tek bağlantılı hesaplar)
-- Şifreyi kayıtlarda ve tanılamada gizleme
+- Sunucu adresini, kullanıcı adını, şifreyi ve M3U bağlantısını kayıtlarda ve tanılamada göstermeme; AVPlay hata iletisi olduğu gibi yazılmaz (öneri; kullanıcı şifre için söyledi)
 - Uygulama arka plana geçince yayını bırakma, dönünce yeniden açma
+- Samsung'un istediği üç davranış (öneri):
+  - Video oynarken ekran koruyucu kapanır, durunca açılır
+  - Ana ekranda Geri tuşu çıkış onayı sorar, öteki ekranlarda bir geri gider
+  - Oynatıcının ekranda, yön tuşları ve Ok ile kullanılan denetimleri olur
 
 **İzleyen profili**
 - Profile özel: favoriler, son izlenenler, izlemeye devam et, izlendi işaretleri, gizlenen kategoriler ve sıraları, ses ve altyazı dili
@@ -58,7 +66,8 @@ Canlı TV, film ve dizi birlikte gelir.
 | Sarı | Favoriye ekle ya da çıkar | Favoriye ekle ya da çıkar |
 | Mavi | Görüntü oranı | Ara |
 
-- İlk basış seçenekleri açar, aynı tuşa yeniden basmak sonrakine geçer ve hemen uygular. Kullanıcının kumandasında renkler ekrandaki menüden, yön tuşlarıyla basılıyor; menüyü kapatıp listede gezmek gerekmesin.
+- Ses, altyazı, görüntü oranı ve sıralamada ilk basış seçenekleri açar, aynı tuşa yeniden basmak sonrakine geçer ve hemen uygular. Kullanıcının kumandasında renkler ekrandaki menüden, yön tuşlarıyla basılıyor; menüyü kapatıp listede gezmek gerekmesin.
+- Favori tek basışta değişir. Kategoriyi gizle bir kez çalışır ve "Geri al" gösterir. Ara, arama ekranını açar. Oynatırken açılan kanal listesinde "Listelerde" sütunu geçerlidir (öneri).
 - Tuşların görevi ekranda renkleriyle yazar.
 - Hepsine renkli tuş olmadan, yön tuşları ve Ok ile de ulaşılır (`docs/samsung/8-tasarim/input-methods.md`).
 
@@ -72,7 +81,7 @@ Canlı TV, film ve dizi birlikte gelir.
 - Altyazı boyutu, rengi ve gecikmesi
 - Açılışta son kanal, favoriler ya da ana sayfa
 - HLS kalite sınırı, özel User-Agent
-- Ayar, favori ve kalınan yeri yedekleme; yeni sürüm kurulunca veri siliniyorsa ilk sürüme alınır
+- Ayar, favori ve kalınan yeri yedekleme. Samsung belgesi deneme kurulumunun eski sürümü ve verisini sildiğini yazıyor; TV'de doğrulanırsa **ilk sürüme alınır**, hesap da kapsama girer. Yedeğin yeri kararlaştırılmadı, kullanıcıya sorulur (profiller yalnızca TV'de duracaktı)
 
 ## 3. Olmayacaklar
 
@@ -81,18 +90,9 @@ Canlı TV, film ve dizi birlikte gelir.
 - Performans profili ve zap gecikmesi ayarı: uygulama baştan hafif yazılır, doğru gecikmeyi biz belirleriz
 - Kanal ya da içerik sağlama
 
-## 4. Başlamadan sınanacaklar
+## 4. Sınanacaklar
 
-Cihaz sınırlarına ve oynatıcıya ait bilgiler kullanıcının paylaştığı bir sohbetten geldi; Samsung belgelerinden ve TV'de doğrulanmadı.
-
-- Uygulamanın TV'ye kurulması: yapıldı, uygulama TV kapanıp açılınca duruyor (`docs/tizen-kurulum.md`)
-- Üzerine yeni sürüm kurulunca kayıtlı verinin (hesap, favoriler, kaldığı yer) kalıp kalmadığı
-- AVPlay'in kesintisiz TS yayınını açması ve kopmayı bildirmesi
-- En düşük buffer süresi, 4K ve ses codec sınırları
-- Uygulamanın sağlayıcıya TV'den doğrudan bağlanabilmesi
-- Büyük arşivin TV belleğinde hızlı gezilebilmesi
-- Renk menüsünün uygulamada açılması, tuşların uygulamaya ulaşması ve menünün art arda basışta açık kalması
-- Film içindeki SRT altyazısının görünmesi (Samsung'un listesinde yok)
+Denemeler, nasıl yapılacakları ve sonuçları: `docs/vitv-yol-haritasi.md`, 3. bölüm.
 
 ## 5. Kararlar
 
@@ -102,8 +102,8 @@ Kullanıcının verdikleri:
 - İlk hedef kendi TV'si. Mağaza sonraya kalır.
 - Eklenti geliştirmesi ayrıca sürer.
 - IPTV hesabı, en azından şifresi, uygulamanın çalıştığı cihazda şifreli saklanır.
-- Kurulum sitesi eklentiyle ortaktır ve aynı sunucuyu kullanır. İki ayrı sayfa olur: "eklenti kurulumu" ve "IPTV kurulumu ve ayarları".
-- Uygulama sıfırdan yazılır, `src/core` yeniden kullanılır. OpenIPTV yalnızca başvuru kaynağıdır.
+- Kurulum sitesi eklentiyle ortaktır ve aynı sunucuyu kullanır. İki ayrı sayfa olur: "eklenti kurulumu" ve "IPTV kurulumu ve ayarları". Amaç verimlilik, maliyetin artmaması.
+- Uygulama sıfırdan yazılır, `src/core` yeniden kullanılır. OpenIPTV (MIT) yalnızca başvuru kaynağıdır.
 - Telefondan girilen hesap TV'ye kodla eşleştirilerek geçer. Sunucudaki geçici kopya, TV hesabı alınca hemen, almazsa 10 dakika sonra silinir.
 - Numarayla kanal değiştirme olur. Kullanıcının kendi kumandasında sayı tuşu yok, onun için öncelikli değil.
 - Buffer kullanıcı tarafından ayarlanabilir.
