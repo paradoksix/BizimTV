@@ -32,7 +32,7 @@ During streaming playback, if playback is not possible, check that it is handled
 Pass criteria:
 
 - When the network connection or the video is unavailable, an appropriate error message or loading banner is shown and appropriate error handling is implemented.
-- Related Info: [Checking Network Status](https://developer.samsung.com/SmartTV/develop/guides/fundamentals/checking-network-status.html)
+- Related Info: [Checking Network Status](../5-uygulama-gelistirme/checking-network-status.md)
 
 **VI-GP-03** (TV: Yes, HTV: Yes, Signage: Yes)
 
@@ -88,7 +88,7 @@ Pass criteria:
 - After being left running for a long time, the application remains responsive and functions normally.
 - Pause video playback and wait until the screensaver switches on. Clicking play resumes playback.
 - After video playback has finished, no green or pink noise is shown on the screen.
-- Related Info: [Setting Screensaver](https://developer.samsung.com/SmartTV/develop/guides/fundamentals/setting-screensaver.html)
+- Related Info: [Setting Screensaver](../5-uygulama-gelistirme/setting-screensaver.md)
 
 **VI-GP-09** (TV: Yes, HTV: Yes, Signage: Yes)
 
@@ -259,7 +259,7 @@ Check that subtitles are synchronized with the audio and video during playback.
 Pass criteria:
 
 - The subtitles are synchronized with the audio and video.
-- Related Info: [Subtitles](https://developer.samsung.com/SmartTV/develop/guides/multimedia/subtitles.html)
+- Related Info: [Subtitles](../5-uygulama-gelistirme/subtitles.md)
 
 **VI-SY-03** (TV: Yes, HTV: Yes, Signage: Yes)
 
@@ -269,4 +269,4 @@ Pass criteria:
 
 - When video playback is paused, subtitle display is paused.
 - When video playback is resumed, subtitle display resumes and is synchronized with the media.
-- Related Info: [Subtitles](https://developer.samsung.com/SmartTV/develop/guides/multimedia/subtitles.html)
+- Related Info: [Subtitles](../5-uygulama-gelistirme/subtitles.md)

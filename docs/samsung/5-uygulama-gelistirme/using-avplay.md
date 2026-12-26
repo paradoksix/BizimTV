@@ -15,9 +15,9 @@ This topic describes how your application can play media content using the AVPla
 
 ---
 
-In general, common media formats can be played using the HTML5 `<video>` and `<audio>` elements. To play media content with features not supported in HTML5, such as [adaptive streaming](https://developer.samsung.com/SmartTV/develop/guides/multimedia/adaptive-streaming.html), additional [subtitle formats](https://developer.samsung.com/SmartTV/develop/guides/multimedia/subtitles.html), and [4K UHD video](https://developer.samsung.com/SmartTV/develop/guides/multimedia/4k-8k-uhd-video.html), use the Samsung Product [AVPlay API](avplay-api.md).
+In general, common media formats can be played using the HTML5 `<video>` and `<audio>` elements. To play media content with features not supported in HTML5, such as [adaptive streaming](adaptive-streaming.md), additional [subtitle formats](subtitles.md), and [4K UHD video](https://developer.samsung.com/SmartTV/develop/guides/multimedia/4k-8k-uhd-video.html), use the Samsung Product [AVPlay API](avplay-api.md).
 
-For information on the supported media containers, streaming format and DRM combinations, and network protocols, see the [General Specifications](https://developer.samsung.com/SmartTV/develop/specifications/general-specifications.html).
+For information on the supported media containers, streaming format and DRM combinations, and network protocols, see the [General Specifications](../6-ozellikler/general-specifications.md).
 
 ## AVPlay Life-cycle
 
@@ -362,11 +362,11 @@ And, as using `ondrmevent()` callback function, you can handle errors caused by 
 
 Below figures are sequence diagram for each drm case, you can refer to the detailed information at the link.
 
-- [drm support in streaming contents](https://developer.samsung.com/SmartTV/develop/specifications/general-specifications.html#streaming-feature-support)
+- [drm support in streaming contents](../6-ozellikler/general-specifications.md)
 - [setDrm()](avplay-api.md) method
 - [ondrmevent()](avplay-api.md) callback
-- [drm version](https://developer.samsung.com/smarttv/develop/specifications/general-specifications.html)
-- [MSE/EME](https://developer.samsung.com/smarttv/develop/specifications/media-specifications.html)
+- [drm version](../6-ozellikler/general-specifications.md)
+- [MSE/EME](../6-ozellikler/media-specifications.md)
 
 1. PlayReady getrights case
 

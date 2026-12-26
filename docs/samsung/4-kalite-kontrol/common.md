@@ -51,7 +51,7 @@ Pass criteria:
 
 - The application runs normally.
 - Unnecessary updates are not initiated.
-- Related Info: [Terminating Applications](https://developer.samsung.com/SmartTV/develop/guides/fundamentals/terminating-applications.html)
+- Related Info: [Terminating Applications](../5-uygulama-gelistirme/terminating-applications.md)
 
 **CO-GE-06** (TV: Yes, HTV: Yes, Signage: Yes)
 
@@ -70,7 +70,7 @@ Pass criteria:
 - When the return or exit key is clicked, the application is terminated.
 - When the Smart Hub key is clicked, the application is moved to the background and the Smart Hub first screen is shown.
 - For TV models that do not support multitasking, when the Smart Hub key is clicked, the application is terminated and the Smart Hub first screen is shown.
-- Related Info: [Multitasking](../5-uygulama-gelistirme/multitasking.md), [Terminating Applications](https://developer.samsung.com/SmartTV/develop/guides/fundamentals/terminating-applications.html)
+- Related Info: [Multitasking](../5-uygulama-gelistirme/multitasking.md), [Terminating Applications](../5-uygulama-gelistirme/terminating-applications.md)
 
 **CO-GE-08** (TV: Yes, HTV: No, Signage: Yes)
 
@@ -92,7 +92,7 @@ Pass criteria:
 - The application does not freeze when the network connection is lost.
 - If the network is disconnected and reconnected, while the application is launching, it is not stuck on loading and the return key is functional.
 - When the network is reconnected, the network disconnected message is dismissed.
-- Related Info: [Checking Network Status](https://developer.samsung.com/SmartTV/develop/guides/fundamentals/checking-network-status.html)
+- Related Info: [Checking Network Status](../5-uygulama-gelistirme/checking-network-status.md)
 
 **CO-CN-02** (TV: Yes, HTV: Yes, Signage: Yes)
 
@@ -102,7 +102,7 @@ Pass criteria:
 
 - When the network connection is lost, a message is shown.
 - When the network disconnected message is shown, the application does not lock up the device or cause it to reboot.
-- Related Info: [Checking Network Status](https://developer.samsung.com/SmartTV/develop/guides/fundamentals/checking-network-status.html)
+- Related Info: [Checking Network Status](../5-uygulama-gelistirme/checking-network-status.md)
 
 **Note**: If your application content cannot be accessed due to [HTTP client or server issues](https://en.wikipedia.org/wiki/List_of_HTTP_status_codes), you must show a clear error message with information on what to do or who to contact for support. Remember that Samsung cannot provide support to TV users with issues related to content availability within your application.
 
@@ -640,7 +640,7 @@ Pass criteria:
 - On the application home page, clicking the return key closes the application and shows the Smart Hub.
 - Since 2016 models, on the application home page, clicking the return key closes the application and shows the TV channel screen.
 - Launch the application from the Samsung Apps screen. Clicking the return key closes the application and shows the Smart Hub.
-- Related Info: [Terminating Applications](https://developer.samsung.com/SmartTV/develop/guides/fundamentals/terminating-applications.html)
+- Related Info: [Terminating Applications](../5-uygulama-gelistirme/terminating-applications.md)
 
 **CO-US-06** (TV: Yes, HTV: Yes, Signage: No)
 
