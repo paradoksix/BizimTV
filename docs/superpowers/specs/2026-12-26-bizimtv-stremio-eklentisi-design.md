@@ -96,7 +96,9 @@ Yayınlar:  ▸ HLS     ▸ TS (HLS açılmazsa)
 
 **Yayınlar**
 - Xtream'de sağlayıcının izin verdiği biçimler sunulur, HLS önce, TS sonra. M3U'da listedeki adres aynen verilir.
-- TV videoyu doğrudan sağlayıcıdan alır.
+- Cihaz videoyu doğrudan sağlayıcıdan alır. Stremio'ya verilen adres ise eklentinin **yayın kapısıdır**: isteği yapan oynatıcıysa sağlayıcıya yönlendirir, Stremio'nun altyazı için yaptığı yan istekse geri çevirir. Tek bağlantılı hesapta bu istekler görüntüyü kesiyordu.
+- Windows'taki Stremio kesilen canlı TS yayınına yeniden bağlanmaz. Kapı ona kendini yenileyen tek parçalı bir liste verir; kesilen yayın 5 saniyede bir yeniden denenir. Bir kanal dakikada 6 kez açıldıysa bırakılır, böylece aynı hesabı kullanan iki uygulama birbirini sonsuza dek kesmez.
+- Kurulum sayfası son 30 açılışı gösterir: saat, kanal, cihaz, sonuç.
 - M3U bağlantısı Xtream biçimindeyse (`get.php?username=…`) kendiliğinden Xtream olarak denenir; olmazsa M3U olarak okunur.
 
 **Güncellik**
@@ -111,9 +113,9 @@ Yayınlar:  ▸ HLS     ▸ TS (HLS açılmazsa)
 
 - **Stremio'daki adres** yalnızca rastgele bir anahtar taşır. Adresi bilen kanalları izleyebilir, bu yüzden paylaşılmamalıdır. "Bağlantıyı değiştir" eskisini geçersiz kılar.
 - **IPTV bilgileri ve listeler** kullanıcının Cloudflare hesabında, ayrı tutulan bir anahtarla şifrelenerek saklanır. Şifre sayfada bir daha gösterilmez.
-- **Kaçınılmaz olan:** Xtream yayın adresleri kullanıcı adını ve şifreyi içerir. TV'ye giderken https ile korunur; TV'den sağlayıcıya giderken korunması sağlayıcının https desteğine bağlıdır. Bu, her IPTV uygulamasında böyledir.
+- **Kaçınılmaz olan:** Xtream yayın adresleri kullanıcı adını ve şifreyi içerir. Stremio'nun gördüğü adreste bunlar yoktur; oynatma anındaki yönlendirme yanıtında bulunur. TV'ye giderken https ile korunur; TV'den sağlayıcıya giderken korunması sağlayıcının https desteğine bağlıdır. Bu, her IPTV uygulamasında böyledir.
 - **Kurulum sayfası** parolalıdır. 15 dakikada 5 yanlış denemeden sonra giriş 15 dakika kapanır; TV'deki kanallar bundan etkilenmez.
-- **Kayıtlar:** Cloudflare istek kayıtları kapalıdır, çünkü adres anahtarını yazarlar. Hata kayıtlarına adres, kullanıcı adı ya da şifre yazılmaz.
+- **Kayıtlar:** Cloudflare istek kayıtları kapalıdır, çünkü adres anahtarını yazarlar. Hata kayıtlarına adres, kullanıcı adı ya da şifre yazılmaz. Açılış kaydı izleme geçmişi sayılır, şifreli saklanır ve "Her şeyi sil" ile gider.
 - **Depo:** Gerçek yanıtlar, sağlayıcı adı ve kurulum adresi girmez. Testler uydurma veri kullanır.
 - **Yapay zekâ yardımcısı** gerçek bilgileri istemez, okumaz, sohbete yazdırmaz.
 

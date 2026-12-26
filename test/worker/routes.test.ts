@@ -3,13 +3,15 @@ import { env, exports } from "cloudflare:workers";
 import { beforeEach, expect, test } from "vitest";
 import worker, { type Profile } from "../../src/worker/index.ts";
 import { issueSession, SESSION_MS } from "../../src/worker/session.ts";
+import { importKey, unseal } from "../../src/worker/vault.ts";
 import { account, advance, refs, row, selection } from "./helpers.ts";
 
 const SITE = "https://bizimtv.example";
 const profile = () => env.PROFILE.get(env.PROFILE.idFromName("profil"));
 
 beforeEach(() =>
-  runInDurableObject<Profile, void>(profile(), (instance, state) => {
+  runInDurableObject<Profile, void>(profile(), async (instance, state) => {
+    await instance.wipe();
     instance.now = Date.now;
     for (const table of ["chunk", "kv", "state"]) state.storage.sql.exec(`DELETE FROM ${table}`);
   }),
@@ -63,7 +65,7 @@ test("doğru parola oturum açar", async () => {
   expect(cookie).toMatch(/^oturum=\d+\.[\w-]{43}; Path=\/; Max-Age=43200; HttpOnly; Secure; SameSite=Strict$/);
   const status = await visit("/api/durum", { headers: cookieOf(cookie) });
   expect([status.status, status.headers.get("cache-control")]).toEqual([200, "no-store"]);
-  expect(await status.json()).toEqual({ categories: [], revision: 0 });
+  expect(await status.json()).toEqual({ categories: [], revision: 0, openings: [] });
 });
 
 test("yanlış ya da biçimsiz parola", async () => {
@@ -145,7 +147,7 @@ test("kurulumdan yayına uçtan uca", async () => {
   const catalog = await addon(row("Spor"));
   const id = encodeURIComponent(catalog.metas[0].id);
   expect((await addon(`/meta/tv/${id}.json`)).meta.name).toBe("ŞİMŞEK SPOR HD");
-  expect((await addon(`/stream/tv/${id}.json`)).streams[0].url).toBe("http://panel.example:8080/live/kullanici/parola/4.m3u8");
+  expect((await addon(`/stream/tv/${id}.json`)).streams[0].url).toMatch(/^https:\/\/bizimtv\.example\/[\w-]{43}\/yayin\/x4\.m3u8$/);
 });
 
 test("kurulum hataları Türkçe metinle döner", async () => {
@@ -185,4 +187,97 @@ test("hiçbir kurulum yanıtı şifreyi ya da kullanıcı adını geri vermez", 
     expect(reply.status).toBe(200);
     expect(await reply.text()).not.toMatch(/"parola"|kullanici/);
   }
+});
+
+// Yayın kapısı
+
+const TV = { "user-agent": "Mozilla/5.0 (SMART-TV; Linux; Tizen 9.0)" };
+const MPV = { "user-agent": "libmpv" };
+const LIVE = "http://panel.example:8080/live/kullanici/parola";
+
+async function gate() {
+  const { session, token } = await install();
+  const open = (file: string, headers: Record<string, string> = {}, method = "GET") => visit(`/${token}/yayin/${file}`, { method, headers });
+  const status = async () => (await visit("/api/durum", { headers: session })).json<any>();
+  return { session, token, open, status };
+}
+
+test("TV doğrudan sağlayıcıya yönlendirilir", async () => {
+  const { open } = await gate();
+  const reply = await open("x1.ts", TV);
+  expect([reply.status, reply.headers.get("location"), reply.headers.get("cache-control")]).toEqual([302, `${LIVE}/1.ts`, "no-store"]);
+  expect((await open("x1.m3u8", TV)).headers.get("location")).toBe(`${LIVE}/1.m3u8`);
+  expect((await open("x1.ts", TV, "HEAD")).status).toBe(302);
+});
+
+test("Windows oynatıcısına düz TS için kendini yenileyen liste verilir", async () => {
+  const { open, token } = await gate();
+  const list = await open("x1.ts", MPV);
+  expect([list.status, list.headers.get("content-type"), list.headers.get("cache-control")]).toEqual([200, "application/vnd.apple.mpegurl", "no-store"]);
+  const part = /^\/.*$/m.exec(await list.text())![0];
+  expect(part).toMatch(new RegExp(`^/${token}/yayin/x1\\.ts\\?n=\\d+$`));
+  expect((await visit(part, { headers: MPV })).headers.get("location")).toBe(`${LIVE}/1.ts`);
+  expect((await open("x1.m3u8", MPV)).headers.get("location")).toBe(`${LIVE}/1.m3u8`);
+});
+
+test("Stremio'nun yan istekleri sağlayıcıya ulaşmaz", async () => {
+  const { open } = await gate();
+  for (const reply of [
+    await open("x1.ts", { range: "bytes=0-0" }),
+    await open("x1.ts", { range: "bytes=0-65535" }),
+    await open("x1.ts", { "user-agent": "node-fetch/1.0 (+https://github.com/bitinn/node-fetch)" }, "HEAD"),
+  ]) expect([reply.status, reply.headers.get("location")]).toEqual([403, null]);
+});
+
+test("aynı kanal dakikada altı kez açılınca liste biter, bir dakika sonra yeniden sürer", async () => {
+  const { open, status } = await gate();
+  const ended = async (file: string) => (await (await open(file, MPV)).text()).includes("#EXT-X-ENDLIST");
+  for (let i = 0; i < 6; i++) {
+    expect(await ended("x1.ts")).toBe(false);
+    expect((await open(`x1.ts?n=${i}`, MPV)).status).toBe(302);
+  }
+  expect([await ended("x1.ts"), await ended("x1.ts"), await ended("x2.ts")]).toEqual([true, true, false]);
+  expect((await status()).openings.map((o: { result: string }) => o.result)).toEqual(["durdu", ...Array(5).fill("yeniden"), "acildi"]);
+  await advance(profile(), 61_000);
+  expect(await ended("x1.ts")).toBe(false);
+});
+
+test("bilinmeyen kanal, bozuk ad ve geçersiz adres 404", async () => {
+  const { open, token, session } = await gate();
+  for (const file of ["x999.ts", "x1.akis", "x1.mp4", "bilgi-expired.ts", "x1.ts/ek"]) expect((await open(file, TV)).status).toBe(404);
+  expect((await visit(`/${"x".repeat(43)}/yayin/x1.ts`, { headers: TV })).status).toBe(404);
+  await post("/api/adres", {}, session);
+  expect((await visit(`/${token}/yayin/x1.ts`, { headers: TV })).status).toBe(404);
+});
+
+test("açılışlar kurulum sayfasında adres olmadan görünür", async () => {
+  const { open, status, session } = await gate();
+  await open("x1.ts", TV);
+  await open("x4.ts?n=5", MPV);
+  await open("x4.ts", { range: "bytes=0-0" });
+  await open("x4.ts", { range: "bytes=0-65535" });
+  const { openings } = await status();
+  expect(openings).toEqual([
+    { at: expect.any(Number), channel: "ŞİMŞEK SPOR HD", agent: "", client: "probe", result: "geri" },
+    { at: expect.any(Number), channel: "ŞİMŞEK SPOR HD", agent: "libmpv", client: "mpv", result: "acildi" },
+    { at: expect.any(Number), channel: "TRT 1", agent: TV["user-agent"], client: "player", result: "acildi" },
+  ]);
+  await post("/api/sil", {}, session);
+  expect((await status()).openings).toEqual([]);
+});
+
+test("aynı anda gelen açılışların hepsi yazılır, kayıt şifreli saklanır ve otuzu geçmez", async () => {
+  const { open, status } = await gate();
+  await Promise.all(Array.from({ length: 35 }, (_, i) => open(`x${(i % 8) + 1}.ts`, { "user-agent": `Tizen ${i} ${"u".repeat(200)}` })));
+  const { openings } = await status();
+  expect(openings).toHaveLength(30);
+  expect(new Set(openings.map((o: { agent: string }) => o.agent)).size).toBe(30);
+  expect(openings[0].agent).toHaveLength(80);
+  await expect.poll(() =>
+    runInDurableObject(profile(), async (_, state) => {
+      const { iv, data } = state.storage.sql.exec<{ iv: ArrayBuffer; data: ArrayBuffer }>("SELECT iv, data FROM kv WHERE key = 'openings'").one();
+      expect(new TextDecoder().decode(data)).not.toContain("Tizen");
+      return (await unseal<unknown[]>(await importKey(env.CONFIG_KEY!), { iv, data })).length;
+    }),
+  ).toBe(30);
 });

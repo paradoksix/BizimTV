@@ -6,6 +6,7 @@ import type { Profile } from "../../src/worker/index.ts";
 import { importKey, seal, unseal } from "../../src/worker/vault.ts";
 
 const PANEL = "http://panel.example:8080";
+export const ORIGIN = "https://bizimtv.example";
 
 export const account = (username: string) => ({ kind: "xtream", server: PANEL, username, password: "parola" });
 export const refs = (...names: string[]) => names.map((name) => ({ id: categoryId(name), name }));
@@ -22,8 +23,8 @@ export async function saved(username = "kullanici", chosen = selection) {
   return {
     stub,
     token: result.token,
-    get: (path: string) => stub.addon(result.token, path),
-    metas: async (path: string) => JSON.parse((await stub.addon(result.token, path)).body).metas as { id: string; name: string }[],
+    get: (path: string) => stub.addon(result.token, path, ORIGIN),
+    metas: async (path: string) => JSON.parse((await stub.addon(result.token, path, ORIGIN)).body).metas as { id: string; name: string }[],
   };
 }
 
