@@ -105,8 +105,8 @@ For more information on Samsung Product API privileges supported on Samsung TV, 
 | --- | --- | --- |
 | `http://developer.samsung.com/privilege/allshare` | Public | [ASFService API](https://developer.samsung.com/SmartTV/develop/api-references/samsung-product-api-references/asfservice-api.html) |
 | `http://developer.samsung.com/privilege/drmplay` | Public | [AVPlay API](avplay-api.md) |
-| `http://developer.samsung.com/privilege/network.public` | Public | [Network API](https://developer.samsung.com/SmartTV/develop/api-references/samsung-product-api-references/network-api.html) |
-| `http://developer.samsung.com/privilege/productinfo` | Public | [ProductInfo API](https://developer.samsung.com/SmartTV/develop/api-references/samsung-product-api-references/productinfo-api.html) |
+| `http://developer.samsung.com/privilege/network.public` | Public | [Network API](network-api.md) |
+| `http://developer.samsung.com/privilege/productinfo` | Public | [ProductInfo API](productinfo-api.md) |
 | `http://developer.samsung.com/privilege/tvinfo` | Public | [TvInfo API](https://developer.samsung.com/SmartTV/develop/api-references/samsung-product-api-references/tvinfo-api.html) |
 | `http://developer.samsung.com/privilege/widgetdata` | Public | [WidgetData API](https://developer.samsung.com/SmartTV/develop/api-references/samsung-product-api-references/widgetdata-api.html) |
 

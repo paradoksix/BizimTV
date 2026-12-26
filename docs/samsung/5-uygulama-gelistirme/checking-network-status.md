@@ -11,19 +11,19 @@ This topic describes how to monitor network status changes and retrieve the curr
 
 ### Related Info
 
-- [Network API](https://developer.samsung.com/SmartTV/develop/api-references/samsung-product-api-references/network-api.html)
+- [Network API](network-api.md)
 
 ---
 
 Most Web applications use a network connection to, for example, play media and download files. Because the network connection can disconnect and reconnect unexpectedly, checking the network status regularly is very important for application stability.
 
-You can use the Samsung Product [Network API](https://developer.samsung.com/SmartTV/develop/api-references/samsung-product-api-references/network-api.html) to monitor network status changes and retrieve the current network status.
+You can use the Samsung Product [Network API](network-api.md) to monitor network status changes and retrieve the current network status.
 
 **Note**: If your application content cannot be accessed due to [HTTP client or server issues](https://en.wikipedia.org/wiki/List_of_HTTP_status_codes), you must show a clear error message with information on what to do or who to contact for support. Remember that Samsung cannot provide support to TV users with issues related to content availability within your application.
 
 ## Prerequisites
 
-To use the [Network API](https://developer.samsung.com/SmartTV/develop/api-references/samsung-product-api-references/network-api.html), the application has to request permission by adding the following privilege to the "config.xml" file:
+To use the [Network API](network-api.md), the application has to request permission by adding the following privilege to the "config.xml" file:
 
 ```
 <tizen:privilege name='http://developer.samsung.com/privilege/network.public'>

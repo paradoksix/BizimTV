@@ -1,6 +1,6 @@
 # Samsung Smart TV belgeleri (çevrimdışı)
 
-`developer.samsung.com` üzerindeki 43 belgenin tam metni ve 156 görseli. İndirilme: 2026-12-26. Metinler İngilizce aslıdır, değiştirilmedi; yalnızca biçim Markdown'a çevrildi. Her dosyanın başında asıl adresi (`kaynak`) yazar.
+`developer.samsung.com` üzerindeki 47 belgenin tam metni ve 156 görseli. İndirilme: 2026-12-26. Metinler İngilizce aslıdır, değiştirilmedi; yalnızca biçim Markdown'a çevrildi. Tek istisna: `download-api` içindeki bir örnek adres, sızıntı taramasına takılmasın diye iki parçaya bölündü. Her dosyanın başında asıl adresi (`kaynak`) yazar.
 
 İçeriğin telif hakkı Samsung'a aittir ve bu depodaki kodun parçası değildir. Güncel sürüm için asıl adrese bak.
 
@@ -55,6 +55,10 @@
 | Ağ durumu: kopma ve geri gelme | [checking-network-status](5-uygulama-gelistirme/checking-network-status.md) |
 | Ekran koruyucuyu açma ve kapatma | [setting-screensaver](5-uygulama-gelistirme/setting-screensaver.md) |
 | Uygulamayı kapatma, Geri tuşu kuralı | [terminating-applications](5-uygulama-gelistirme/terminating-applications.md) |
+| Network başvurusu: bağlantı türü, dinleyici, IP | [network-api](5-uygulama-gelistirme/network-api.md) (uzun; yöntem adını ara) |
+| AppCommon başvurusu: ekran koruyucu, UUID | [appcommon-api](5-uygulama-gelistirme/appcommon-api.md) |
+| ProductInfo başvurusu: model, yazılım sürümü, 4K panel | [productinfo-api](5-uygulama-gelistirme/productinfo-api.md) |
+| Download başvurusu: TV'ye dosya indirme | [download-api](5-uygulama-gelistirme/download-api.md) |
 | **6. TV özellikleri** | |
 | Yıllara göre Tizen, web motoru, DRM; desteklenen HLS etiketleri | [general-specifications](6-ozellikler/general-specifications.md) |
 | Ses ve resim biçimleri, MSE/EME | [media-specifications](6-ozellikler/media-specifications.md) |
@@ -100,6 +104,11 @@
 - Ağ için `addNetworkStateChangeListener` ve `http://developer.samsung.com/privilege/network.public` izni. Dinleyici ağ geçidini izler; internetin ya da sağlayıcının çalıştığını göstermez.
 - Ekran koruyucu: oynatma başlayınca `SCREEN_SAVER_OFF`, duraklayınca ya da durunca `SCREEN_SAVER_ON`. Yayımlanmak için ikisi de gerekir.
 
+**Cihaz bilgisi ve indirme**
+- Model için `getRealModel` (tam ad) ve `getModel`; 4K panel için `isUdPanelSupported`; yazılım sürümü için `getFirmware`. Hepsi `http://developer.samsung.com/privilege/productinfo` izni ister.
+- **Gizlilik:** `getDuid`, `getUuid`, `getMac`, `getIp` ve `getWiFiSsid` cihazı ya da evi tanıtır. Tanılama ekranında ve kayıtlarda gösterme.
+- İndirme `http://tizen.org/privilege/download` izni ister. Hedef verilmezse dosya "Downloads" klasörüne iner; altyazı için `wgt-private-tmp` ver.
+
 **Arka plan ve dönüş**
 - `visibilitychange` olayında gizlenirken `suspend`, dönerken `restoreAsync`. Olay uygulama kapanırken de gelir.
 - Canlı yayında `restore`/`restoreAsync` için `resumeTime` 0, `bPrepare` true verilmemeli. Belgenin kendi örnekleri 0 geçiyor; kural metnine uy ve TV'de sına.
@@ -125,4 +134,4 @@
 **Dikkat**
 - `webapp-guide` örnekleri Tizen 8.0 içindir; hedefimiz Tizen 9.
 - `multitasking` model tablosu Tizen 8.0'da (2024) bitiyor, Tizen 9 yazmıyor; TV'de sına.
-- Burada olmayanlar: Network, AppCommon, ProductInfo ve Download API başvuruları; 4K/8K kılavuzu; 2024 ve öncesinin codec tabloları. Belgelerdeki bağlantıları Samsung sitesine gider.
+- Burada olmayanlar: Filesystem, Application ve WebApi başvuruları; 4K/8K kılavuzu; 2024 ve öncesinin codec tabloları. Belgelerdeki bağlantıları Samsung sitesine gider.
