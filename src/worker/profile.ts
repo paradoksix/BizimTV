@@ -12,13 +12,13 @@ import {
   ALL_IDS, buildManifest, catalogBody, checkSelection, defaultSelection, ID_PREFIX, infoCard, infoCodeOf, metaBody,
   parseRoute, readRefs, refOf, type Route, search, SEARCH_ID, searchChannels, type SelectionProblem, streamBody, streamTarget, withShelves,
 } from "../core/stremio.ts";
-import { refId } from "../core/text.ts";
+import { refId, hash53 } from "../core/text.ts";
 import { type FileOption, type Shown, titleMeta, titleRow, titleStreams } from "../core/titles.ts";
 import type {
   Account, Category, CategoryRef, Channel, Fetch, Kind, Programme, Selection, Settings, Shelf, Snapshot, Source, Title,
 } from "../core/types.ts";
 import { fetchGuide } from "../core/xtream.ts";
-import { type Counts, Matcher, type Item } from "./matcher.ts";
+import { type Counts, type Item, type Match, Matcher } from "./matcher.ts";
 import { importKey, seal, type Sealed, unseal } from "./vault.ts";
 
 /** "changed": kayıt sürerken profil silindi ya da başka bir kayıt araya girdi. */
@@ -46,8 +46,27 @@ export interface Status {
   token?: string;
   openings: OpeningLog[];
   settings: Settings;
+  /** Kullanılan başta. Şifre ve M3U adresi verilmez. */
+  sources: SourceInfo[];
   /** Eşleştirmenin ilerleyişi. Açık film ya da dizi rafı yoksa bulunmaz. */
   library?: Counts;
+}
+
+export interface SourceInfo {
+  id: string;
+  kind: "xtream" | "m3u";
+  host: string;
+  /** Yalnızca ilk iki harfi açıktır. */
+  user?: string;
+  active: boolean;
+}
+
+/** Şu an kullanılmayan kaynak, bırakıldığı andaki seçimiyle. */
+interface SavedSource {
+  source: Source;
+  selection: Selection;
+  /** O sırada görülen kategoriler; dönünce yalnızca yeniler varsayılanı alır. */
+  known: string[];
 }
 
 /** Eşleşmelerin elle denetlenmesi için rastgele örnekler. */
@@ -199,6 +218,19 @@ const infosOf = ({ categories, shelves }: Snapshot): CategoryInfo[] => [
 const isLive = ({ kind }: CategoryRef): boolean => kind === undefined;
 const openIds = ({ home, discover }: Selection): Set<string> => new Set([...home, ...discover].map(({ id }) => id));
 
+const MAX_SAVED = 9;
+const serverOf = (source: Source | undefined): string => (source?.kind === "xtream" ? source.base : "");
+/** Aynı hesap yeni şifreyle girilirse de aynı kaynaktır. */
+const sourceId = (source: Source): string =>
+  hash53(source.kind === "xtream" ? `xtream|${source.base}|${source.username}` : `m3u|${source.url}`);
+const sourceInfo = (source: Source, active: boolean): SourceInfo => ({
+  id: sourceId(source),
+  kind: source.kind,
+  host: new URL(source.kind === "xtream" ? source.base : source.url).host,
+  ...(source.kind === "xtream" ? { user: `${source.username.slice(0, 2)}***` } : {}),
+  active,
+});
+
 const sameServer = (a: Source | undefined, b: Source | undefined): boolean =>
   a?.kind === "xtream" && b?.kind === "xtream" && a.base === b.base;
 
@@ -256,10 +288,11 @@ export class Profile extends DurableObject<Env> {
 
   async probe(input: unknown): Promise<TestOk | { error: ErrorCode }> {
     try {
-      const snapshot = await loadSnapshot(cloudSource(input), request, this.now());
+      const { source, saved } = await this.#chosenSource(input);
+      const snapshot = await loadSnapshot(source, request, this.now());
       const categories = infosOf(snapshot);
-      const selection = await this.#secret<Selection>("selection");
-      const known = new Set((await this.#secret<Index>("index"))?.categories.map((c) => c.id));
+      const selection = saved?.selection ?? (await this.#secret<Selection>("selection"));
+      const known = new Set(saved?.known ?? (await this.#secret<Index>("index"))?.categories.map((c) => c.id));
       return {
         account: snapshot.account,
         categories,
@@ -270,13 +303,14 @@ export class Profile extends DurableObject<Env> {
     }
   }
 
-  async save(input: { source?: unknown; selection: Selection }): Promise<{ token: string } | { error: SaveProblem }> {
+  async save(input: { source?: unknown; selection?: Selection }): Promise<{ token: string } | { error: SaveProblem }> {
     const epoch = this.#epoch;
     let source: Source | undefined;
+    let saved: SavedSource | undefined;
     let snapshot: Snapshot | undefined;
     if (input.source !== undefined) {
       try {
-        source = cloudSource(input.source);
+        ({ source, saved } = await this.#chosenSource(input.source));
         snapshot = await loadSnapshot(source, request, this.now());
       } catch (error) {
         return { error: codeOf(error) };
@@ -284,13 +318,66 @@ export class Profile extends DurableObject<Env> {
     }
     const known = snapshot ? infosOf(snapshot) : (await this.#secret<Index>("index"))?.categories;
     if (!known) return { error: "invalid_input" };
-    const selection = pick(input.selection, known);
+    // Kayıtlı kaynağa dönerken seçim gönderilmez; bırakıldığı gibi açılır.
+    const selection = input.selection || !saved
+      ? pick(input.selection, known)
+      : defaultSelection(known, { known: new Set(saved.known), selection: saved.selection });
     const problem = checkSelection(selection);
     if (problem) return { error: problem };
 
     // Kaynak, liste ve seçim birlikte yazılır; arada silinen ya da değişen profil geri getirilmez.
     const stored = await this.#store({ epoch, snapshot, source, selection });
     return stored ? { token: this.#get("token")! } : { error: "changed" };
+  }
+
+  /** Yeni yazılan kaynak ya da `{ saved: kimlik }` ile kayıtlı olan. */
+  async #chosenSource(input: unknown): Promise<{ source: Source; saved?: SavedSource | undefined }> {
+    const id = (input as { saved?: unknown } | null | undefined)?.saved;
+    if (id === undefined) return { source: cloudSource(input) };
+    const active = await this.#secret<Source>("source");
+    if (active && sourceId(active) === id) return { source: active };
+    const saved = (await this.#savedSources()).find(({ source }) => sourceId(source) === id);
+    if (!saved) throw new SourceError("invalid_input");
+    return { source: saved.source, saved };
+  }
+
+  /** Düzenleme formunu doldurur. Şifre ve M3U adresi hiçbir zaman verilmez. */
+  async sourceFields(id: unknown): Promise<{ server?: string; username?: string } | { error: ErrorCode }> {
+    try {
+      const { source } = await this.#chosenSource({ saved: id ?? null });
+      return source.kind === "xtream" ? { server: source.base, username: source.username } : {};
+    } catch (error) {
+      return { error: codeOf(error) };
+    }
+  }
+
+  async #savedSources(): Promise<SavedSource[]> {
+    return (await this.#secret<SavedSource[]>("sources")) ?? [];
+  }
+
+  /** Kullanılmayan bir kaynağı unutur. */
+  forget(id: unknown): Promise<{ ok: true } | { error: "invalid_input" | "changed" }> {
+    const work = this.#storing.then(async () => {
+      const epoch = this.#epoch;
+      const all = await this.#savedSources();
+      const gone = all.find(({ source }) => sourceId(source) === id);
+      if (!gone) return { error: "invalid_input" as const };
+      const rest = all.filter((saved) => saved !== gone);
+      const active = await this.#secret<Source>("source");
+      const sealed = await seal(await this.#vaultKey(), rest);
+      if (epoch !== this.#epoch) return { error: "changed" as const };
+      this.#putSecret("sources", sealed);
+      const server = serverOf(gone.source);
+      if (![active, ...rest.map(({ source }) => source)].some((source) => serverOf(source) === server)) this.#matcher.forgetServer(server);
+      return { ok: true as const };
+    });
+    this.#storing = work.catch(() => undefined);
+    return work;
+  }
+
+  /** Açık raflardaki bütün adlar ve eşleşmeleri. */
+  async matches(): Promise<Match[]> {
+    return this.#matcher.list(await this.#openTitles(), this.now());
   }
 
   async status(): Promise<Status> {
@@ -321,6 +408,7 @@ export class Profile extends DurableObject<Env> {
         .slice(0, SHOWN_OPENINGS)
         .map(({ at, channel, agent, client, result }) => ({ at, channel, agent, client, result })),
       settings: await this.#settings(),
+      sources: [...(source ? [sourceInfo(source, true)] : []), ...(await this.#savedSources()).map((saved) => sourceInfo(saved.source, false))],
       ...(titles.length > 0 ? { library: this.#matcher.counts(titles, this.now()) } : {}),
     };
   }
@@ -716,6 +804,17 @@ export class Profile extends DurableObject<Env> {
       if (wider && wider.discover.length > current.discover.length) selection = wider;
     }
     const source = change.source && (await seal(key, change.source));
+    let sources: Sealed | undefined;
+    if (change.source) {
+      const formerSelection = await this.#secret<Selection>("selection");
+      const formerIndex = await this.#secret<Index>("index");
+      const former: SavedSource[] = formerSource && formerSelection && formerIndex
+        ? [{ source: formerSource, selection: formerSelection, known: formerIndex.categories.map(({ id }) => id) }]
+        : [];
+      const id = sourceId(change.source);
+      const kept = [...former, ...(await this.#savedSources()).filter((saved) => !formerSource || sourceId(saved.source) !== sourceId(formerSource))];
+      sources = await seal(key, kept.filter((saved) => sourceId(saved.source) !== id).slice(0, MAX_SAVED));
+    }
     const chosen = selection && (await seal(key, selection));
 
     if (epoch !== this.#epoch) return false;
@@ -734,7 +833,8 @@ export class Profile extends DurableObject<Env> {
       }
       if (source) {
         this.#putSecret("source", source);
-        if (!sameServer(formerSource, change.source)) this.#matcher.forgetUndated();
+        if (sources) this.#putSecret("sources", sources);
+        if (!sameServer(formerSource, change.source)) this.#matcher.changeServer(serverOf(formerSource), serverOf(change.source));
       }
       if (chosen) {
         this.#putSecret("selection", chosen);

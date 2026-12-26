@@ -340,3 +340,27 @@ test("eşleşmeyen film ve dizi eklentinin kendi sayfasında açılır", async (
   expect(await meta("/meta/movie/bizimtv%3Af4.json")).toMatchObject({ name: "Yılsız Film", posterShape: "poster" });
   await panelFail(false);
 });
+
+const other = () => ({ ...account("kullanici"), server: "http://panel.example:8083" });
+
+test("bütün eşleşmeler tek listede verilir", async () => {
+  const { stub } = await saved("kullanici", chosen);
+  await match(stub);
+  const list = await stub.matches();
+  expect(list).toHaveLength(6);
+  expect(list.filter((m) => m.state === "eslesti")).toHaveLength(4);
+  expect(list).toContainEqual({ kind: "movie", name: "Yaşayan Ölülerin Gecesi (1968) [TR Dublaj]", state: "eslesti", imdb: "tt0063350" });
+  expect(list).toContainEqual({ kind: "movie", name: "Köyün Traktörü", state: "bulunamadi" });
+  expect(JSON.stringify(list)).not.toContain("Gece Filmi"); // yetişkin raf
+});
+
+test("kaynaklar arasında gidip gelince eşleşmeler yeniden sorulmaz", async () => {
+  const { stub } = await saved("kullanici", chosen);
+  await match(stub);
+  const before = await library(stub);
+  await stub.save({ source: other(), selection: chosen });
+  expect((await library(stub))!.waiting).toBe(3);
+  const id = (await stub.status()).sources.find((s) => !s.active)!.id;
+  expect(await stub.save({ source: { saved: id } })).toHaveProperty("token");
+  expect(await library(stub)).toEqual(before);
+});

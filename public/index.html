@@ -38,7 +38,15 @@
         <p id="kaynak-adi"></p>
         <p id="kaynak-hesabi"></p>
         <p class="kucuk" id="tek-baglanti" hidden>Bu hesap aynı anda tek yayın verir. Başka bir cihaz ya da IPTV uygulaması aynı hesabı kullanırsa buradaki yayın kesilir.</p>
-        <button type="button" id="kaynak-degistir">Kaynağı değiştir</button>
+        <div class="yan-yana">
+          <button type="button" id="kaynak-duzenle">Kaynağı düzenle</button>
+          <button type="button" id="kaynak-ekle">Yeni kaynak ekle</button>
+        </div>
+        <div id="kayitli-kaynaklar" hidden>
+          <h3>Kayıtlı diğer kaynaklar</h3>
+          <ul id="kaynak-listesi"></ul>
+        </div>
+        <p class="durum" id="gecis-durumu" role="status"></p>
       </div>
       <form id="kaynak-formu" hidden>
         <fieldset class="secenek">
@@ -59,7 +67,11 @@
           <label for="liste">Liste adresi</label>
           <input id="liste" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="http://…">
         </div>
-        <button id="sina">Bağlantıyı sına</button>
+        <p class="kucuk" id="sifre-notu" hidden></p>
+        <div class="yan-yana">
+          <button id="sina">Bağlantıyı sına</button>
+          <button type="button" id="form-kapat" hidden>Formu kapat</button>
+        </div>
         <p class="durum" id="kaynak-durumu" role="status"></p>
       </form>
     </section>
@@ -95,6 +107,7 @@
       <p id="eslesme-sayisi" role="status"></p>
       <button type="button" id="eslesme-denetle">Eşleşmeleri denetle</button>
       <p class="durum" id="eslesme-durumu" role="status"></p>
+      <button type="button" id="eslesme-indir">Tam listeyi indir</button>
       <div id="ornekler" hidden>
         <h3>Eşleşenlerden örnekler</h3>
         <p class="kucuk">Üstte sizin listenizdeki ad, altta bulunan yapım.</p>

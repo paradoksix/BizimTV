@@ -245,7 +245,7 @@ test("sınama kategorileri ve varsayılan seçimi verir, hiçbir şey kaydetmez"
   expect(result.defaults.home).toEqual([]);
   expect(result.defaults.discover).toHaveLength(7);
   expect(result.account.status).toBe("active");
-  expect(await stub.status()).toEqual({ categories: [], revision: 0, openings: [], settings: { order: "hls", guideShiftMin: 0 } });
+  expect(await stub.status()).toEqual({ categories: [], revision: 0, openings: [], sources: [], settings: { order: "hls", guideShiftMin: 0 } });
 });
 
 test("sağlayıcı değişirken aynı adlı kategorilerin seçimi önerilir", async () => {
@@ -268,7 +268,7 @@ test("kaydedilirken silinen profil geri gelmez", async () => {
   const saving = stub.save({ source: account("buyuk"), selection: { home: refs("Büyük Kategori 1"), discover: [] } });
   await stub.wipe();
   expect(await saving).toEqual({ error: "changed" });
-  expect(await stub.status()).toEqual({ categories: [], revision: 0, openings: [], settings: { order: "hls", guideShiftMin: 0 } });
+  expect(await stub.status()).toEqual({ categories: [], revision: 0, openings: [], sources: [], settings: { order: "hls", guideShiftMin: 0 } });
 });
 
 test("sınama kayıtlı kaynağı bozmaz", async () => {
@@ -317,6 +317,47 @@ test("her şeyi sil", async () => {
   const { stub, get } = await saved();
   await stub.setSettings({ order: "ts", guideShiftMin: 60 });
   await stub.wipe();
-  expect(await stub.status()).toEqual({ categories: [], revision: 0, openings: [], settings: { order: "hls", guideShiftMin: 0 } });
+  expect(await stub.status()).toEqual({ categories: [], revision: 0, openings: [], sources: [], settings: { order: "hls", guideShiftMin: 0 } });
   expect((await get("/manifest.json")).status).toBe(404);
+});
+
+const second = { ...account("html"), server: "http://panel.example:8080" };
+const secondRows = { home: refs("<img src=x onerror=window.bozuldu=1>"), discover: [] };
+
+test("önceki kaynak saklanır, seçimiyle geri dönülür, şifre dışarı verilmez", async () => {
+  const { stub, token } = await saved();
+  await stub.save({ source: second, selection: secondRows });
+  const { sources } = await stub.status();
+  expect(sources.map((s) => [s.user, s.active])).toEqual([["ht***", true], ["ku***", false]]);
+  expect(sources[0]).toMatchObject({ kind: "xtream", host: "panel.example:8080" });
+  expect(await stub.sourceFields(sources[1]!.id)).toEqual({ server: "http://panel.example:8080", username: "kullanici" });
+  expect(await stub.sourceFields(undefined)).toEqual({ error: "invalid_input" });
+  expect(JSON.stringify(await stub.status())).not.toContain("parola");
+
+  expect(await stub.save({ source: { saved: sources[1]!.id } })).toEqual({ token });
+  const back = await stub.status();
+  expect([back.selection, back.sources.map((s) => [s.user, s.active])]).toEqual([selection, [["ku***", true], ["ht***", false]]]);
+});
+
+test("kayıtlı kaynak şifre yazmadan sınanır, bilinmeyen kimlik geri çevrilir", async () => {
+  const { stub } = await saved();
+  const [current] = (await stub.status()).sources;
+  expect(await stub.probe({ saved: current!.id })).toMatchObject({ account: { status: "active" }, defaults: selection });
+  expect(await stub.probe({ saved: "yok" })).toEqual({ error: "invalid_input" });
+  expect(await stub.save({ source: { saved: "yok" }, selection })).toEqual({ error: "invalid_input" });
+});
+
+test("aynı hesap yeniden girilince ikinci kez eklenmez", async () => {
+  const { stub } = await saved();
+  await stub.save({ source: account("kullanici"), selection });
+  expect((await stub.status()).sources).toHaveLength(1);
+});
+
+test("kullanılmayan kaynak kaldırılır, kullanılan kaldırılmaz", async () => {
+  const { stub } = await saved();
+  await stub.save({ source: second, selection: secondRows });
+  const [active, old] = (await stub.status()).sources;
+  expect(await stub.forget(active!.id)).toEqual({ error: "invalid_input" });
+  expect(await stub.forget(old!.id)).toEqual({ ok: true });
+  expect((await stub.status()).sources).toEqual([active]);
 });
