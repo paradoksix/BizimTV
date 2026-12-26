@@ -4,6 +4,7 @@
  *   kullanici, suresi-dolmus, kapali, yavas, bozuk, reddet, bos, buyuk, tek-kategori, html,
  *   arsivsiz (canlı kanallar var, film ve dizi istekleri 500 döner), yarim-arsiv (yalnızca dizi istekleri 500 döner),
  *   apisiz (API 404 döner, get.php çalışır), genis-arsiv (100 film, iki yayın hakkı),
+ *   buyuk-arsiv (20.000 kanal, 4.000 film, 2.000 dizi),
  *   on-dakika (saat başından itibaren on dakika etkin, on dakika süresi dolmuş, sırayla)
  */
 
@@ -102,6 +103,23 @@ const ARCHIVE = {
   ],
 };
 
+/** TV'de bellek ve gezinme denemesi için. Afişler /afis/N.jpg adresindedir (mock/prova.ts). */
+const hugeArchive = (() => {
+  let cached: Record<string, object[]> | undefined;
+  const shelves = (from: number, count: number, name: string) =>
+    Array.from({ length: count }, (_, i) => ({ category_id: String(from + i), category_name: `${name} ${i + 1}` }));
+  return () =>
+    (cached ??= {
+      get_vod_categories: shelves(1000, 40, "Film Rafı"),
+      get_vod_streams: Array.from({ length: 4_000 }, (_, i) =>
+        film(i + 1, `Uydurma Film ${i + 1} ğüşıöç (${1960 + (i % 60)})`, String(1000 + (i % 40)), i, { stream_icon: `/afis/${i + 1}.jpg` })),
+      get_series_categories: shelves(2000, 20, "Dizi Rafı"),
+      get_series: Array.from({ length: 2_000 }, (_, i) => ({
+        series_id: i + 1, name: `Uydurma Dizi ${i + 1}`, category_id: String(2000 + (i % 20)), cover: `/afis/${4_001 + i}.jpg`, releaseDate: "", last_modified: String(i),
+      })),
+    });
+})();
+
 const FILM_INFO: Record<string, object> = {
   "3": { plot: "Bir köy, bir traktör.", genre: "Komedi, Dram", cast: "Uydurma Oyuncu, Öteki Oyuncu", releasedate: "2016-03-01", tmdb_id: "", backdrop_path: [POSTER] },
   "4": { releasedate: "1968-10-04", tmdb_id: "10331" },
@@ -114,8 +132,14 @@ const SERIES_INFO: Record<string, object> = {
 };
 
 /** Arşiv yanıtı; bilinmeyen istekte undefined. */
-function archive(username: string, query: URLSearchParams): unknown {
+function archive(username: string, query: URLSearchParams, origin: string): unknown {
   const action = query.get("action") ?? "";
+  if (username === "buyuk-arsiv" && action in ARCHIVE) {
+    return hugeArchive()[action]!.map((item) => {
+      const { stream_icon, cover } = item as { stream_icon?: string; cover?: string };
+      return { ...item, ...(stream_icon ? { stream_icon: origin + stream_icon } : {}), ...(cover ? { cover: origin + cover } : {}) };
+    });
+  }
   if (action === "get_vod_info") return { info: FILM_INFO[query.get("vod_id") ?? ""] ?? [], movie_data: {} };
   if (action === "get_series_info") return SERIES_INFO[query.get("series_id") ?? ""] ?? [];
   if (!(action in ARCHIVE)) return undefined;
@@ -227,6 +251,7 @@ export async function panel(request: Request): Promise<Response> {
 
   const lists: Record<string, () => { categories: typeof CATEGORIES; streams: Stream[] }> = {
     buyuk: big,
+    "buyuk-arsiv": big,
     "tek-kategori": flat,
     html,
     bos: () => ({ categories: [], streams: [] }),
@@ -247,7 +272,7 @@ export async function panel(request: Request): Promise<Response> {
     default: {
       const isSeries = /series/.test(url.searchParams.get("action") ?? "");
       if (username === "arsivsiz" || (username === "yarim-arsiv" && isSeries)) return new Response("", { status: 500 });
-      return Response.json(archive(username, url.searchParams) ?? []);
+      return Response.json(archive(username, url.searchParams, url.origin) ?? []);
     }
   }
 }

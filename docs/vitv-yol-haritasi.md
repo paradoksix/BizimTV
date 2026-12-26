@@ -2,7 +2,7 @@
 
 ViTV işine başlayan her oturum önce bunu okur. Kapsam ve kararlar `docs/tizen-uygulamasi-ozellikler.md`, kurulum değerleri `docs/tizen-kurulum.md` içindedir.
 
-**Şu an:** Aşama 0 başlamadı. Uygulama kodu yok; TV'de yalnızca boş deneme uygulaması kurulu.
+**Şu an:** Aşama 0 ve 1'in bulut hazırlığı bitti, TV oturumu bekleniyor (2026-12-26). Uydurma sağlayıcının eksikleri ve deneme uygulaması (`tv-deneme/`) `claude/friendly-fermat-9r52s5` dalındadır; Chromium 120'de taklit AVPlay ile baştan sona yürüdü, TV'de henüz hiçbir D satırı denenmedi. Sıradaki: `bizimtv-prova`'yı yeniden yayımlama ve TV'ye kurma, ikisi de kullanıcı onayıyla.
 
 Aşama bitince bu satırı ve 3. bölümdeki sonuç sütununu güncelle. Yeni oturum buradan devam eder.
 
@@ -49,9 +49,9 @@ Her aşama bitti ölçütü sağlanınca kapanır. 2. aşamanın tasarımı onay
 
 Önce uydurma sağlayıcı (`mock/`) ve herkese açık test yayınları kullanılır. Gerçek hesap isteyenler (G) biriktirilir ve bir seferde yapılır; D satırları bitmeden hesap istenmez.
 
-**Deneme uygulaması:** çalışma dalında `tv-deneme/` klasöründe durur, kendi kimliğiyle açılır, `main`'e girmez ve denemeler bitince silinir. TV'deki boş ViTV'nin üstüne kurulmaz; o, D13 için yerinde kalır.
+**Deneme uygulaması:** çalışma dalında `tv-deneme/` klasöründe durur, kendi kimliğiyle açılır, `main`'e girmez ve denemeler bitince silinir. TV'deki boş ViTV'nin üstüne kurulmaz; o, D13 için yerinde kalır. Menüden seçilir ya da bilgisayardan `calistir("D7")` ile başlatılır. `node tv-deneme/dene.cjs` onu TV'siz yürütür. G denemeleri içinde yoktur; hesap girişi D sonuçlarından sonra eklenir.
 
-**Uydurma sağlayıcı:** `bizimtv-prova` adıyla yayında (`wrangler.prova.jsonc`), `http` üzerinden de yanıt veriyor ve CORS başlığı göndermiyor, yani D4'e uygun. Eklenecekler, önce testle: hiç bitmeyen ve istenince kesilen TS (D3), gelen User-Agent'ı geri söyleme (D4), büyük arşiv (D10), örnek dosyalar (D8, D9). Örnekler buluttaki `ffmpeg` ile üretilir. Yeniden yayımlamadan önce kullanıcıya sorulur.
+**Uydurma sağlayıcı:** `bizimtv-prova` adıyla yayında (`wrangler.prova.jsonc`), `http` üzerinden de yanıt veriyor ve CORS başlığı göndermiyor, yani D4'e uygun. Eklenenler `mock/prova.ts` başında yazar: bitmeyen ve üç türlü kesilen TS (D3), User-Agent (D4), örnek dosyalar (D8, D9; `tv-deneme/ornek.sh` üretir), `buyuk-arsiv` hesabı (D10), anahtarla açılan sonuç kaydı (D1 olmazsa yedek yol). **Yeni hâli henüz yayımlanmadı**; önce kullanıcıya sorulur. Örnekleri GitHub'daki çalışma dalından okur, dal silinmeden önce prova da kaldırılır. `test/core/prova.test.ts` örnek dosyalara bağlıdır, `tv-deneme/` silinince birlikte silinir.
 
 **G denemeleri:** hesabı kullanıcı sağlar ve bilgileri yalnızca kendisi, TV'de girer. Hesap tek bağlantılı olabilir ve yalnızca TS verebilir; o sırada başka yerde açılmaz. Hata ayıklama bağlantısı kapalı tutulur, çünkü istek adreslerinde şifre görünür. Bitince uygulamanın verisi silinir.
 

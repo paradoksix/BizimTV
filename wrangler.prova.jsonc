@@ -7,5 +7,9 @@
   "workers_dev": true,
   "preview_urls": false,
   "send_metrics": false,
-  "observability": { "enabled": false }
+  "observability": { "enabled": false },
+  "vars": { "ORNEK": "https://raw.githubusercontent.com/paradoksix/BizimTV/refs/heads/claude/friendly-fermat-9r52s5/tv-deneme/ornek/" },
+  // KAYIT_ANAHTARI gizli değer olarak durur; yoksa kayıt adresi kapalıdır.
+  "durable_objects": { "bindings": [{ "name": "PROVA", "class_name": "Prova" }] },
+  "exports": { "Prova": { "type": "durable-object", "storage": "sqlite" } }
 }
