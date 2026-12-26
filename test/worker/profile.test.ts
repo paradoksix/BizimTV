@@ -1,7 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterEach, expect, test, vi } from "vitest";
 import { importKey, seal, unseal } from "../../src/worker/vault.ts";
-import { account, advance, breakAccount, endAccount, fresh, HOUR, ORIGIN, panelCount, panelFail, refs, row, saved, selection } from "./helpers.ts";
+import { account, advance, breakAccount, endAccount, fresh, HOUR, ORIGIN, panelCount, panelFail, refs, row, saved, selection, shelfRefs } from "./helpers.ts";
 
 afterEach(() => panelFail(false));
 
@@ -196,17 +196,20 @@ test("sınama kategorileri ve varsayılan seçimi verir, hiçbir şey kaydetmez"
   if ("error" in result) throw new Error(result.error);
   expect(result.categories.map((c) => [c.name, c.count, c.adult])).toEqual([
     ["Ulusal Kanallar", 3, false], ["Spor", 2, false], ["Haber", 1, false], ["Çocuk & Aile", 1, false], ["Yetişkin", 1, true],
+    ["Klasikler", 2, false], ["Yerli", 2, false], ["Yetişkin Filmler", 1, true], ["Yerli", 2, false],
   ]);
+  expect(result.categories.map((c) => c.kind).slice(4)).toEqual([undefined, "movie", "movie", "movie", "series"]);
   expect(result.defaults.home).toEqual([]);
-  expect(result.defaults.discover).toHaveLength(4);
+  expect(result.defaults.discover).toHaveLength(7);
   expect(result.account.status).toBe("active");
   expect(await stub.status()).toEqual({ categories: [], revision: 0, openings: [] });
 });
 
 test("sağlayıcı değişirken aynı adlı kategorilerin seçimi önerilir", async () => {
-  const { stub } = await saved();
+  const chosen = { ...selection, discover: [...selection.discover, ...shelfRefs("movie", "Yerli")] };
+  const { stub } = await saved("kullanici", chosen);
   const result = await stub.probe(account("kullanici"));
-  expect(result).toMatchObject({ defaults: selection });
+  expect(result).toMatchObject({ defaults: chosen });
 });
 
 test("başka sağlayıcı sınanırken yeni kategoriler açık önerilir", async () => {

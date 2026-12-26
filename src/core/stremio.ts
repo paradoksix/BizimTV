@@ -180,6 +180,13 @@ export function defaultSelection(lists: Listed[], previous?: PreviousChoice): Se
   return { home, discover: [...refs.values()].filter(({ id }) => open.has(id)) };
 }
 
+/** Önceden kurulmuş bir seçime, yetişkin olmayan rafları Keşfet'te açık olarak ekler; gerisine dokunmaz. */
+export function withShelves({ home, discover }: Selection, shelves: Listed[]): Selection {
+  const chosen = [...discover, ...home].map((ref) => ({ ...ref, adult: false }));
+  const known = new Set(chosen.map(({ id }) => id));
+  return defaultSelection([...chosen, ...shelves], { known, selection: { home, discover } });
+}
+
 export function searchChannels(categories: Category[], query: string): Channel[] {
   const words = fold(query).split(" ").filter(Boolean);
   const found: Channel[] = [];
