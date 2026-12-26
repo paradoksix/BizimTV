@@ -1,4 +1,4 @@
-# BizimTV Tizen uygulaması: özellik listesi
+# ViTV (Tizen uygulaması): özellik listesi
 
 Durum: taslak, kullanıcı onayı bekliyor. Tasarım ya da plan değildir. Hedef: Samsung U8000F, Tizen 9; sonra 2025 ve üzeri modeller.
 
@@ -68,9 +68,20 @@ Cihaz sınırlarına ve oynatıcıya ait bilgiler kullanıcının paylaştığı
 - Uygulamanın sağlayıcıya TV'den doğrudan bağlanabilmesi
 - Büyük arşivin TV belleğinde hızlı gezilebilmesi
 
-## 5. Karar bekleyenler
+## 5. Kararlar
 
-- Sıfırdan mı yazılacak, var olan açık kaynak bir uygulamadan mı türetilecek (lisansı da denetlenerek)
-- Hesap bilgisi yalnızca TV'de mi duracak, eklentinin bulut kaydı mı kullanılacak
-- Eklenti uygulamayla birlikte sürecek mi
-- Samsung TV mağazasında yayınlama: kullanıcı istiyor. İlk sürüm yalnızca kendi TV'sine mi kurulacak, yoksa doğrudan mağazaya mı hazırlanacak; Samsung'un IPTV uygulamaları için koşulları önce denetlenmeli
+Kullanıcının verdikleri:
+
+- Uygulamanın adı ViTV. Stremio eklentisinin adı BizimTV olarak kalır.
+- İlk hedef kendi TV'si. Mağaza sonraya kalır.
+- Eklenti geliştirmesi ayrıca sürer.
+- IPTV hesabı, en azından şifresi, uygulamanın çalıştığı cihazda şifreli saklanır.
+- Kurulum sitesi eklentiyle ortaktır ve aynı sunucuyu kullanır. İki ayrı sayfa olur: "eklenti kurulumu" ve "IPTV kurulumu ve ayarları".
+
+Bekleyenler:
+
+- Sıfırdan mı yazılacak, OpenIPTV'den mi türetilecek (öneri: `src/core` üzerinde sıfırdan; OpenIPTV başvuru kaynağı)
+- Telefonda girilen hesabın TV'ye nasıl aktarılacağı ve sunucuda ne kadar duracağı
+- Bu listeye eklenecek ve çıkarılacak özellikler
+
+SDK, sertifika ve TV'ye ilk deneme: `docs/tizen-kurulum.md`
