@@ -120,7 +120,7 @@ Pass criteria:
 - Clicking the seek (fast-forward and rewind) keys does not cause the application to freeze or lock up the device.
 - Playback can be paused using the pause key.
 - Clicking the seek keys does not cause the video to be stuck on loading.
-- Related Info: [Media Playback](https://developer.samsung.com/SmartTV/develop/guides/multimedia/media-playback/using-video-elements.html), [Remote Control](https://developer.samsung.com/SmartTV/develop/guides/user-interaction/remote-control.html)
+- Related Info: [Media Playback](https://developer.samsung.com/SmartTV/develop/guides/multimedia/media-playback/using-video-elements.html), [Remote Control](../5-uygulama-gelistirme/remote-control.md)
 
 **VI-PC-02** (TV: Yes, HTV: Yes, Signage: Yes)
 
@@ -137,7 +137,7 @@ Pass criteria:
 - Clicking the seek keys skips through the video at an appropriate rate.
 - Clicking the seek keys does not cause excessive buffering.
 - Enabling 2x playback does not cause the application to go to the main screen.
-- Related Info: [Media Playback](https://developer.samsung.com/SmartTV/develop/guides/multimedia/media-playback/using-video-elements.html), [Playing Video](https://developer.samsung.com/SmartTV/design/media-player.html#playing-video), [Remote Control](https://developer.samsung.com/SmartTV/develop/guides/user-interaction/remote-control.html)
+- Related Info: [Media Playback](https://developer.samsung.com/SmartTV/develop/guides/multimedia/media-playback/using-video-elements.html), [Playing Video](https://developer.samsung.com/SmartTV/design/media-player.html#playing-video), [Remote Control](../5-uygulama-gelistirme/remote-control.md)
 
 **VI-PC-03** (TV: Yes, HTV: Yes, Signage: Yes)
 
@@ -148,7 +148,7 @@ Pass criteria:
 - Clicking the seek keys does not cause the application to freeze or lock up the device.
 - Clicking the seek keys does not cause excessive buffering.
 - Enabling 2x playback does not cause the application to go to the main screen.
-- Related Info: [Remote Control](https://developer.samsung.com/SmartTV/develop/guides/user-interaction/remote-control.html)
+- Related Info: [Remote Control](../5-uygulama-gelistirme/remote-control.md)
 
 **VI-PC-04** (TV: Yes, HTV: Yes, Signage: Yes)
 
@@ -159,7 +159,7 @@ Pass criteria:
 - The play, pause, and stop keys are functional.
 - Clicking the play, pause, or stop key does not cause the application to freeze or lock up the device.
 - Clicking the play, pause, or stop key does not cause excessive buffering.
-- Related Info: [Media Playback](https://developer.samsung.com/SmartTV/develop/guides/multimedia/media-playback/using-video-elements.html), [Remote Control](https://developer.samsung.com/SmartTV/develop/guides/user-interaction/remote-control.html)
+- Related Info: [Media Playback](https://developer.samsung.com/SmartTV/develop/guides/multimedia/media-playback/using-video-elements.html), [Remote Control](../5-uygulama-gelistirme/remote-control.md)
 
 **VI-PC-05** (TV: Yes, HTV: Yes, Signage: Yes)
 
@@ -175,7 +175,7 @@ Pass criteria:
 - Playback can be resumed after pausing.
 - Resuming playback after pausing does not cause excessive buffering.
 - After resuming playback, the playback control keys are functional.
-- Related Info: [Media Playback](https://developer.samsung.com/SmartTV/develop/guides/multimedia/media-playback/using-video-elements.html), [Remote Control](https://developer.samsung.com/SmartTV/develop/guides/user-interaction/remote-control.html)
+- Related Info: [Media Playback](https://developer.samsung.com/SmartTV/develop/guides/multimedia/media-playback/using-video-elements.html), [Remote Control](../5-uygulama-gelistirme/remote-control.md)
 
 **VI-PC-06** (TV: Yes, HTV: Yes, Signage: Yes)
 
@@ -184,7 +184,7 @@ When a playback control key or UI button is clicked, check that it becomes deact
 Pass criteria:
 
 - When a playback control key is clicked, it is deactivated but the other playback control keys are clickable and functional. For example, if the play key has been clicked, it is deactivated but other keys, such as fast-forward, rewind, and stop, are functional.
-- Related Info: [Remote Control](https://developer.samsung.com/SmartTV/develop/guides/user-interaction/remote-control.html)
+- Related Info: [Remote Control](../5-uygulama-gelistirme/remote-control.md)
 
 ## Screen Modes
 

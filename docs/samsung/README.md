@@ -1,6 +1,6 @@
 # Samsung Smart TV belgeleri (çevrimdışı)
 
-`developer.samsung.com` üzerindeki 27 belgenin tam metni ve 144 görseli. İndirilme: 2026-12-26. Metinler İngilizce aslıdır, değiştirilmedi; yalnızca biçim Markdown'a çevrildi. Her dosyanın başında asıl adresi (`kaynak`) yazar.
+`developer.samsung.com` üzerindeki 33 belgenin tam metni ve 154 görseli. İndirilme: 2026-12-26. Metinler İngilizce aslıdır, değiştirilmedi; yalnızca biçim Markdown'a çevrildi. Her dosyanın başında asıl adresi (`kaynak`) yazar.
 
 İçeriğin telif hakkı Samsung'a aittir ve bu depodaki kodun parçası değildir. Güncel sürüm için asıl adrese bak.
 
@@ -43,6 +43,13 @@
 | Video testleri (VI-…, 24 madde) | [video](4-kalite-kontrol/video.md) |
 | Hesap testleri (AC-…, 10 madde) | [account](4-kalite-kontrol/account.md) |
 | Smart View testleri (SV-…, 2 madde) | [smart-view-sdk](4-kalite-kontrol/smart-view-sdk.md) |
+| **5. Uygulama geliştirme** | |
+| AVPlay ile oynatma: akış, durumlar, ses izi, hız | [using-avplay](5-uygulama-gelistirme/using-avplay.md) |
+| AVPlay başvurusu: her yöntem, olay ve hata kodu | [avplay-api](5-uygulama-gelistirme/avplay-api.md) (uzun; `grep -n '^#'` ile bölümü bul) |
+| Kumanda tuşları ve kodları | [remote-control](5-uygulama-gelistirme/remote-control.md) |
+| Tuş kaydetme başvurusu | [tvinputdevice-api](5-uygulama-gelistirme/tvinputdevice-api.md) |
+| Çoklu görev: arka plana geçme ve dönme | [multitasking](5-uygulama-gelistirme/multitasking.md) |
+| `config.xml`: izinler, ağ erişimi, üst veri | [configuring-tv-applications](5-uygulama-gelistirme/configuring-tv-applications.md) |
 
 ## BizimTV uygulaması için öne çıkanlar
 
@@ -56,6 +63,27 @@
 - Simülatör HLS'yi sahte videoyla taklit eder. Emülatör UHD'yi ve güvenli WebSocket'i desteklemez. Yayın ve oynatma kararları gerçek TV'de sınanmalı.
 - Web Inspector uygulamadan sonra açılır; açılış kayıtlarını görmek için F5 ile yeniden yükle.
 
+**Oynatma (AVPlay)**
+- `index.html` içinde `$WEBAPIS/webapis/webapis.js` yüklenmeli. Sıra: `open` → `setListener` → `setDisplayRect` → `prepareAsync` → `play`; bitince `stop` ve `close`.
+- `prepare` arayüzü dondurur, `prepareAsync` kullan. `setDisplayRect` her zaman 1920x1080'e göre hesaplanır.
+- Tampon yalnızca IDLE durumunda ayarlanır ve en az 4 saniyedir; "Hızlı" profil bunun altına inemez. Varsayılan: 32 MB ya da 10 saniye, zaman aşımı 20 saniye.
+- Özel User-Agent `setStreamingProperty("USER_AGENT", …)` ile, yine IDLE durumunda verilir.
+- **Gizlilik:** `onerrormsg` iletisi yayın adresini ve HTTP başlıklarını içerir. Xtream adresinde kullanıcı adı ve şifre bulunur; bu iletiyi olduğu gibi kaydetme ya da gösterme, yalnızca `error_code` al.
+- `onresourceconflicted` Tizen 10.0 ile geldi, Tizen 9'da ona güvenme.
+
+**Arka plan ve dönüş**
+- `visibilitychange` olayında gizlenirken `suspend`, dönerken `restoreAsync`. Olay uygulama kapanırken de gelir.
+- Canlı yayında `restore`/`restoreAsync` için `resumeTime` 0, `bPrepare` true verilmemeli. Belgenin kendi örnekleri 0 geçiyor; kural metnine uy ve TV'de sına.
+- Gizliyken JavaScript durur: süre hesabına güvenme, dönüşte ağı yeniden denetle.
+
+**Kumanda**
+- Ok tuşları, Enter ve Back kendiliğinden gelir. CH, sayı, renk ve medya tuşları kaydedilmeli; `registerKeyBatch` açılışı hızlandırır.
+- `http://tizen.org/privilege/tv.inputdevice` izni gerekir. Akıllı kumandada Back'e uzun basmak Exit'tir.
+
+**`config.xml`**
+- Dış ağ varsayılan olarak kapalıdır, erişim açıkça tanımlanmalı.
+- `prelaunch.support` varsayılanı true: uygulama kullanıcı açmadan yüklenebilir. Tek bağlantılı hesaplar için ön yüklemede yayın açma.
+
 **Mağazaya kabul için baştan tasarlanacaklar**
 - İlk sayfa en çok 10 saniyede açılmalı, hedef 5 saniye.
 - Ağ kopunca bildirim çıkmalı, ağ gelince uygulama toparlanmalı (CO-CN-01, CO-CN-02).
@@ -67,4 +95,5 @@
 
 **Dikkat**
 - `webapp-guide` örnekleri Tizen 8.0 içindir; hedefimiz Tizen 9.
-- Bu küme AVPlay, kumanda tuşları, çoklu görev kodu ve `config.xml` kılavuzlarını içermez. Belgelerdeki bağlantıları Samsung sitesine gider.
+- `multitasking` model tablosu Tizen 8.0'da (2024) bitiyor, Tizen 9 yazmıyor; TV'de sına.
+- Burada olmayanlar: uyarlamalı yayın, altyazı, ağ durumu, ekran koruyucu, uygulamayı kapatma ve ortam (codec) özellikleri. Belgelerdeki bağlantıları Samsung sitesine gider.

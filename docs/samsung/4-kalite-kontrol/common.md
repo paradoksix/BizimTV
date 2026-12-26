@@ -70,7 +70,7 @@ Pass criteria:
 - When the return or exit key is clicked, the application is terminated.
 - When the Smart Hub key is clicked, the application is moved to the background and the Smart Hub first screen is shown.
 - For TV models that do not support multitasking, when the Smart Hub key is clicked, the application is terminated and the Smart Hub first screen is shown.
-- Related Info: [Multitasking](https://developer.samsung.com/SmartTV/develop/guides/fundamentals/multitasking.html), [Terminating Applications](https://developer.samsung.com/SmartTV/develop/guides/fundamentals/terminating-applications.html)
+- Related Info: [Multitasking](../5-uygulama-gelistirme/multitasking.md), [Terminating Applications](https://developer.samsung.com/SmartTV/develop/guides/fundamentals/terminating-applications.html)
 
 **CO-GE-08** (TV: Yes, HTV: No, Signage: Yes)
 
@@ -79,7 +79,7 @@ During media playback, switch off the device. When the device is switched on aga
 Pass criteria:
 
 - The application's previous screen or detail page is shown.
-- Related Info: [Multitasking](https://developer.samsung.com/SmartTV/develop/guides/fundamentals/multitasking.html)
+- Related Info: [Multitasking](../5-uygulama-gelistirme/multitasking.md)
 
 ## Connection
 
@@ -149,7 +149,7 @@ If the application requires privileges, check that the privileges required by th
 Pass criteria:
 
 - The privileges required by the application match those listed on the application details page.
-- Related Info: [Configuring Web Applications](https://developer.samsung.com/SmartTV/develop/guides/fundamentals/configuring-tv-applications.html)
+- Related Info: [Configuring Web Applications](../5-uygulama-gelistirme/configuring-tv-applications.md)
 
 ## Keyboard/IME
 
@@ -255,7 +255,7 @@ Pass criteria:
 
 - When the application resumes, media playback resumes in the same state as before, or the application shows the previous page.
 - If the application implements a shortcut key for resuming playback, it works properly.
-- Related Info: [Multitasking](https://developer.samsung.com/SmartTV/develop/guides/fundamentals/multitasking.html)
+- Related Info: [Multitasking](../5-uygulama-gelistirme/multitasking.md)
 
 **CO-MT-02** (TV: Yes, HTV: No, Signage: No)
 
@@ -264,7 +264,7 @@ While viewing a TV channel, launch the application. Click the Smart Hub key to s
 Pass criteria:
 
 - The same TV channel is shown before launching the application and after sending it to the background.
-- Related Info: [Multitasking](https://developer.samsung.com/SmartTV/develop/guides/fundamentals/multitasking.html)
+- Related Info: [Multitasking](../5-uygulama-gelistirme/multitasking.md)
 
 **CO-MT-03** (TV: Yes, HTV: No, Signage: No)
 
@@ -273,7 +273,7 @@ During media playback, click the Smart Hub key to send the application to the ba
 Pass criteria:
 
 - After resuming the application, audio and video playback work normally.
-- Related Info: [Multitasking](https://developer.samsung.com/SmartTV/develop/guides/fundamentals/multitasking.html)
+- Related Info: [Multitasking](../5-uygulama-gelistirme/multitasking.md)
 
 **CO-MT-04** (TV: Yes, HTV: No, Signage: No)
 
@@ -490,7 +490,7 @@ Pass criteria:
 - The focus can move between all items in a list.
 - When the focus moves to the beginning or ending of a list or content, the arrow keys for directions in which it is not possible to navigate are deactivated.
 - The focus does not disappear.
-- Related Info: [Remote Control](https://developer.samsung.com/SmartTV/develop/guides/user-interaction/remote-control.html)
+- Related Info: [Remote Control](../5-uygulama-gelistirme/remote-control.md)
 
 **CO-UI-05** (TV: Yes, HTV: Yes, Signage: Yes<br>(LFD only))
 
@@ -594,7 +594,7 @@ For 2014 models, the search box is shown in the following locations:
 - If there are keys which are not defined in the application description, they must not respond to clicks.
 - The screen does not flicker when keys are clicked.
 - While video playback is paused, skipping the video forward or backward does not cause double focus.
-- Related Info: [Remote Control](https://developer.samsung.com/SmartTV/develop/guides/user-interaction/remote-control.html)
+- Related Info: [Remote Control](../5-uygulama-gelistirme/remote-control.md)
 
 **CO-US-02** (TV: Yes, HTV: Yes, Signage: Yes<br>(LFD only))
 
@@ -607,7 +607,7 @@ Pass criteria:
 - When the return key is clicked, the application goes back to the previous page.
 - When the stop key is clicked, playback is stopped.
 - When the return or stop key is clicked, the loading indicator disappears.
-- Related Info: [Remote Control](https://developer.samsung.com/SmartTV/develop/guides/user-interaction/remote-control.html)
+- Related Info: [Remote Control](../5-uygulama-gelistirme/remote-control.md)
 
 **CO-US-03** (TV: Yes, HTV: Yes, Signage: Yes<br>(LFD only))
 
@@ -627,7 +627,7 @@ Pass criteria:
 - The exit key works during media playback.
 - On an application page, clicking the exit key closes the application and shows the TV channel screen. The TV channel outputs normally.
 - On BD players, clicking the exit key closes the application and shows the main menu.
-- Related Info: [Remote Control](https://developer.samsung.com/SmartTV/develop/guides/user-interaction/remote-control.html)
+- Related Info: [Remote Control](../5-uygulama-gelistirme/remote-control.md)
 
 **CO-US-05** (TV: Yes, HTV: Yes, Signage: Yes<br>(LFD only))
 
@@ -650,7 +650,7 @@ Pass criteria:
 
 - When the channel list, channel guide, and number keys are clicked, unexpected behavior does not occur.
 - If the number keys are assigned to actions in the application description, they work as described.
-- Related Info: [Remote Control](https://developer.samsung.com/SmartTV/develop/guides/user-interaction/remote-control.html)
+- Related Info: [Remote Control](../5-uygulama-gelistirme/remote-control.md)
 
 **CO-US-07** (TV: Yes, HTV: Yes, Signage: No)
 
@@ -660,4 +660,4 @@ Pass criteria:
 
 - The color keys work as described in the application description.
 - If the color keys are not assigned to actions, they do not respond to clicks.
-- Related Info: [Remote Control](https://developer.samsung.com/SmartTV/develop/guides/user-interaction/remote-control.html)
+- Related Info: [Remote Control](../5-uygulama-gelistirme/remote-control.md)
