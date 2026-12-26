@@ -80,6 +80,8 @@ export interface Settings {
   order: "hls" | "ts";
   /** Program saatlerine eklenen dakika. */
   guideShiftMin: number;
+  /** Filmde altyazı için yapılan yan istek, hesap tek yayın verse de geçer. Görüntüyü kesebilir. */
+  fileSubtitles?: true;
 }
 
 /** Zamanlar milisaniyedir. */

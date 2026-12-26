@@ -179,6 +179,8 @@
         <label for="kaydirma">Program saatleri</label>
         <select id="kaydirma"></select>
         <p class="kucuk">Kanal sayfasındaki “Şimdi” ve “Sonra” saatleri yayına uymuyorsa kaydırın.</p>
+        <label class="onay"><input type="checkbox" id="dosya-altyazisi"> Filmlerde gömülü altyazıyı dene</label>
+        <p class="kucuk">TV’de altyazı gelmiyorsa açın. Stremio altyazı için ikinci bir bağlantı kurar; tek yayın veren hesapta film kesilebilir. Kesilirse kapatın.</p>
         <button>Oynatmayı kaydet</button>
         <p class="durum" id="oynatma-durumu" role="status"></p>
       </form>
@@ -186,7 +188,7 @@
 
     <section id="acilislar" hidden>
       <h2>Son açılışlar</h2>
-      <p>Bir kanal açılmazsa ya da kesilirse nedenini burada arayın. Stremio’nun yan istekleri altyazı içindir; yayını kesmesin diye geri çevrilir.</p>
+      <p>Bir kanal açılmazsa ya da kesilirse nedenini burada arayın. Stremio’nun yan istekleri altyazı içindir; tek yayın veren hesapta yayını kesmesin diye geri çevrilir.</p>
       <ul id="acilis-listesi"></ul>
       <button type="button" id="acilis-guncelle">Güncelle</button>
     </section>

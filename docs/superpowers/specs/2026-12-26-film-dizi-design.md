@@ -58,6 +58,8 @@ Sorun: Stremio filmi IMDb numarasıyla sorar (`tt0816692`), sağlayıcı ise yal
 
 **Gizlilik:** Cinemeta'ya yalnızca film ve dizi adları gider; hesap bilgisi, izlenenler ve eklenti adresi gitmez. İstekler Cloudflare'den çıkar.
 
+**Gömülü altyazı:** TV'de Samsung oynatıcısının bildirmediği altyazıyı (ASS) Stremio, dosyaya ikinci bir istekle okur. Tek yayınlı hesapta bu istek geri çevrildiği için kurulum sayfasında kapalı gelen bir ayar isteğe izin verir. Görüntüyü kesip kesmediği TV'de sınanacak.
+
 **Hata:** Cinemeta yanıt vermezse eşleştirme sonra sürer. IPTV seçeneği bulunamazsa boş liste döner, Torrentio etkilenmez.
 
 ## Kapsam dışı

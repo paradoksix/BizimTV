@@ -229,7 +229,7 @@
     say("adres-durumu", "");
   }
 
-  const RESULTS = { acildi: "Açıldı", yeniden: "Yeniden bağlandı", geri: "Geri çevrildi", durdu: "Çok sık kesildi, bırakıldı", devretti: "Başka cihaz açtı, bırakıldı" };
+  const RESULTS = { acildi: "Açıldı", yeniden: "Yeniden bağlandı", geri: "Geri çevrildi", izin: "İzin verildi", durdu: "Çok sık kesildi, bırakıldı", devretti: "Başka cihaz açtı, bırakıldı" };
 
   function deviceOf({ client, agent }) {
     if (client === "probe") return "Stremio yan isteği";
@@ -302,7 +302,7 @@
   }
   for (let minutes = 12 * 60; minutes >= -12 * 60; minutes -= 30) $("kaydirma").add(new Option(shiftName(minutes), String(minutes)));
 
-  function openPlayback({ order, guideShiftMin }, formats) {
+  function openPlayback({ order, guideShiftMin, fileSubtitles }, formats) {
     // Sağlayıcı biçim bildirmediyse ikisi de sunulur.
     const only = formats.length === 1 ? FORMAT_NAMES[formats[0]] : undefined;
     $("bicimler").disabled = Boolean(only);
@@ -311,6 +311,7 @@
       : "Kanallar sık takılıyorsa ötekini deneyin. İkisi de kanal sayfasında görünmeye devam eder.";
     document.querySelector(`input[name=bicim][value=${order}]`).checked = true;
     $("kaydirma").value = String(guideShiftMin);
+    $("dosya-altyazisi").checked = fileSubtitles === true;
     say("oynatma-durumu", "");
   }
 
@@ -548,7 +549,9 @@
     event.preventDefault();
     say("oynatma-durumu", "");
     const order = document.querySelector("input[name=bicim]:checked").value;
-    const result = await busy(event.submitter, "Kaydediliyor…", () => call("ayarlar", { order, guideShiftMin: Number($("kaydirma").value) }));
+    const result = await busy(event.submitter, "Kaydediliyor…", () => call("ayarlar", {
+      order, guideShiftMin: Number($("kaydirma").value), fileSubtitles: $("dosya-altyazisi").checked,
+    }));
     if (result.status === 401) return;
     say("oynatma-durumu", result.ok ? "Oynatma ayarları kaydedildi." : result.text, result.ok ? "iyi" : "hata");
   });
