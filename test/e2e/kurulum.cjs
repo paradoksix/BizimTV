@@ -69,9 +69,12 @@ async function run() {
   assert.equal(headers.get("referrer-policy"), "no-referrer");
   assert.equal(headers.get("x-robots-tag"), "noindex");
   assert.equal(headers.get("cache-control"), "no-store");
+  const font = await fetch(`${SITE}/yazi/bricolage-grotesque-latin.woff2`);
+  assert.equal(font.headers.get("cache-control"), "public, max-age=31536000, immutable");
 
   // Giriş
   await page.goto(SITE);
+  assert.equal(await page.evaluate(() => document.fonts.load("16px 'Bricolage Grotesque'").then((faces) => faces.length > 0)), true);
   await page.getByLabel("Kurulum parolası").fill("yanlis-parola");
   await page.getByRole("button", { name: "Giriş yap" }).click();
   await visible("Parola yanlış");
@@ -88,6 +91,8 @@ async function run() {
 
   // Kaynak; başarısız sınama, önceki başarılı sınamayı kaydedilebilir bırakmaz
   await page.getByLabel("Sunucu").waitFor();
+  await visible("Kurulum üç adımda biter");
+  assert.equal(await page.getByRole("navigation", { name: "Bölümler" }).isVisible(), false);
   await fillSource("buyuk", "parola");
   await visible("200 kategori");
   const kind = (name) => page.getByRole("radio", { name, exact: true });
@@ -111,21 +116,28 @@ async function run() {
   await page.getByLabel("Kategori ara").fill("cocuk");
   assert.equal(await box("Spor", "Ana sayfada").isVisible(), false);
   assert.equal(await box("Çocuk & Aile", "Ana sayfada").isVisible(), true);
+  await page.getByLabel("Kategori ara").fill("olmayan");
+  await visible("Bu adla kategori yok");
   await page.getByLabel("Kategori ara").fill("");
+  assert.equal(await page.getByText("Bu adla kategori yok").isVisible(), false);
   // Film ve dizi rafları; işaretler sekme değişince durur, aynı adlı raflar karışmaz
   await kind("Film").check();
   await visible("3 kategori");
   assert.equal(await box("Spor", "Ana sayfada").count(), 0);
   assert.equal(await box("Yerli", "Keşfet'te").isChecked(), true);
   assert.equal(await box("Yetişkin Filmler", "Keşfet'te").isChecked(), false);
-  assert.match(await page.locator("#satirlar").innerText(), /Klasikler 2 film/);
+  assert.match(await page.locator("#satirlar").innerText(), /Klasikler\s+2 film/);
   await box("Yerli", "Ana sayfada").check();
   await kind("Dizi").check();
   assert.equal(await box("Yerli", "Ana sayfada").isChecked(), false);
-  assert.match(await page.locator("#satirlar").innerText(), /Yerli 2 dizi/);
+  assert.match(await page.locator("#satirlar").innerText(), /Yerli\s+2 dizi/);
   await kind("Canlı").check();
   assert.equal(await box("Spor", "Ana sayfada").isChecked(), true);
   assert.deepEqual(await page.locator("#onizleme span").allInnerTexts(), ["Spor", "Çocuk & Aile", "Yerli – Film"]);
+  await visible("Ana sayfada 3 / 10 satır");
+  // Kaydet, uzun listede de ekranda kalır
+  await page.locator("#satirlar tr").first().scrollIntoViewIfNeeded();
+  assert.equal(await save.evaluate((button) => button.getBoundingClientRect().bottom <= innerHeight), true);
   await page.waitForFunction(() => !document.querySelector("#kaydet").disabled);
   await kind("Film").check();
   await shot("2-kategoriler");
@@ -140,6 +152,11 @@ async function run() {
   const manifest = await (await fetch(address)).json();
   assert.deepEqual(manifest.catalogs.slice(0, 3).map((c) => [c.type, c.name]), [["tv", "Spor"], ["tv", "Çocuk & Aile"], ["movie", "Yerli"]]);
   await visible("Sync addons");
+  // Bölüm çubuğu yalnızca ekrandaki bölümlere götürür
+  const bar = page.getByRole("navigation", { name: "Bölümler" });
+  assert.deepEqual(await bar.getByRole("link").allInnerTexts(), ["Kaynak", "Kategoriler", "Film ve diziler", "TV’ye ekleme", "Oynatma", "Bakım"]);
+  await bar.getByRole("link", { name: "Bakım" }).click();
+  await page.locator("#bolum-cubugu a[aria-current]", { hasText: "Bakım" }).waitFor();
   await shot("3-kayitli");
 
   // Yeniden açınca bilgiler görünmez, seçim durur

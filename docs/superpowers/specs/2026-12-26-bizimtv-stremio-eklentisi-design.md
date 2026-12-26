@@ -66,7 +66,7 @@ Sonra    21:30–23:00  Yerli Dizi
 Yayınlar:  ▸ HLS     ▸ TS (HLS açılmazsa)
 ```
 
-**Kurulum sayfası** (telefon ya da bilgisayardan, Türkçe)
+**Kurulum sayfası** (önce telefon, sonra bilgisayar; Türkçe). Aşağıdaki çizim ilk akıştır; güncel görünüm ve kurallar `DESIGN.md` dosyasındadır.
 
 ```
 1  Kurulum parolası   [••••••••]

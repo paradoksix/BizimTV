@@ -1,7 +1,16 @@
 "use strict";
 {
   const $ = (id) => document.getElementById(id);
-  const show = (id, visible) => { $(id).hidden = !visible; };
+  const show = (id, visible) => {
+    $(id).hidden = !visible;
+    // Bölüm çubuğu yalnızca ekranda olan bölümleri gösterir.
+    const link = document.querySelector(`#bolum-cubugu a[href="#${id}"]`);
+    if (link) link.hidden = !visible;
+    if (id === "kategoriler") {
+      show("bolum-cubugu", visible);
+      show("baslangic", !visible);
+    }
+  };
 
   // Sınanmış ama henüz kaydedilmemiş kaynak yalnızca burada, bellekte durur.
   let pendingSource;
@@ -54,6 +63,8 @@
   function openStage(name) {
     show("yukleniyor", name === "yukleniyor");
     for (const id of ["ayarsiz", "giris", "ayarlar"]) show(id, id === name);
+    show("kaynak", name === "ayarlar");
+    if (name !== "ayarlar") drawScreen([]);
   }
 
   function openLogin(message) {
@@ -142,7 +153,9 @@
 
   function filter() {
     const wanted = plain($("ara").value.trim());
-    for (const row of $("satirlar").children) row.hidden = !row.dataset.ad.includes(wanted);
+    const rows = [...$("satirlar").children];
+    for (const row of rows) row.hidden = !row.dataset.ad.includes(wanted);
+    show("bos-arama", rows.length > 0 && rows.every((row) => row.hidden));
   }
 
   function selection() {
@@ -153,16 +166,31 @@
     };
   }
 
-  let measuring;
-  function refreshChoice() {
-    const chosen = selection();
-    $("onizleme").replaceChildren(...chosen.home.map(({ name, kind }) => {
+  const MAX_ROWS = 10;
+  let onScreen;
+
+  /** TV'deki satırlar. Yeni işaretlenen satırın ekranı yanarak açılır. */
+  function drawScreen(rows) {
+    const before = onScreen;
+    onScreen = new Set(rows.map(({ id }) => id));
+    $("onizleme").replaceChildren(...rows.map(({ id, name, kind }) => {
       const row = document.createElement("div");
+      if (before?.size && !before.has(id)) row.className = "yeni";
       const title = document.createElement("span");
       title.textContent = kind ? `${name} – ${KINDS[kind].label}` : name;
       row.append(title, document.createElement("i"));
       return row;
     }));
+    // Çok satırda adlar karelerin yanına geçer; TV telefonda ekranı kaplamaz.
+    $("onizleme").classList.toggle("sik", rows.length > 3);
+    $("satir-sayisi").textContent = rows.length ? `Ana sayfada ${rows.length} / ${MAX_ROWS} satır` : "";
+    $("satir-sayisi").dataset.tur = rows.length > MAX_ROWS ? "hata" : "";
+  }
+
+  let measuring;
+  function refreshChoice() {
+    const chosen = selection();
+    drawScreen(chosen.home);
     $("kaydet").disabled = true;
     clearTimeout(measuring);
     measuring = setTimeout(async () => {
@@ -305,6 +333,7 @@
     show("sifre-notu", Boolean(source));
     show("form-kapat", Boolean(saved));
     show("kaynak-formu", open);
+    $("kaynak").classList.toggle("duzenleniyor", open);
     show("kaynak-ozeti", !open);
     say("kaynak-durumu", "");
   }
@@ -400,6 +429,7 @@
     $("kaynak-adi").textContent = [source.kind === "xtream" ? "Xtream" : "M3U", source.host, source.user].filter(Boolean).join(" · ");
     const read = `son yenileme ${moment.format(fetchedAt)}`;
     $("kaynak-hesabi").textContent = lastError ? `${ERRORS[lastError] ?? "Liste yenilenemedi"} · ${read}` : `${describe(account)} · ${read}`;
+    $("kaynak-hesabi").dataset.tur = lastError ? "hata" : "";
     show("tek-baglanti", account?.maxConnections === 1);
     openAddress(token);
     openCategories(list, chosen);
@@ -507,9 +537,11 @@
     const result = await busy($("kaydet"), "Kaydediliyor…", () => call("kaydet", { source: pendingSource, selection: selection() }));
     if (!result.ok) return say("kayit-durumu", result.text, "hata");
     for (const id of ["sunucu", "kullanici", "sifre", "liste"]) $(id).value = "";
+    const first = !saved;
     await load();
     say("kayit-durumu", "Kaydedildi. Şimdi TV’de Addons → Sync addons’a basın.", "iyi");
-    $("kur").scrollIntoView({ block: "nearest" });
+    // İlk kurulumda sıradaki iş eklentiyi eklemektir; sonraki kayıtlarda sayfa yerinde kalır.
+    if (first) $("kur").scrollIntoView();
   });
 
   $("oynatma-formu").addEventListener("submit", async (event) => {
@@ -551,5 +583,26 @@
     say("kaynak-durumu", "Silindi. Yeniden kurmak için kaynağınızı girin.", "iyi");
   });
 
-  load();
+  // Bölüm çubuğunda bakılan bölüm işaretlenir.
+  const links = [...document.querySelectorAll("#bolum-cubugu a")];
+  function markSection() {
+    if ($("bolum-cubugu").hidden) return;
+    const shownLinks = links.filter((link) => link.offsetParent);
+    const line = $("bolum-cubugu").getBoundingClientRect().bottom + 40;
+    const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2 && window.scrollY > 0;
+    const passed = shownLinks.filter((link) => $(link.hash.slice(1)).getBoundingClientRect().top <= line);
+    const current = (atEnd ? shownLinks.at(-1) : passed.at(-1)) ?? shownLinks[0];
+    if (current.hasAttribute("aria-current")) return;
+    for (const link of links) {
+      if (link === current) link.setAttribute("aria-current", "true"); else link.removeAttribute("aria-current");
+    }
+    $("bolum-cubugu").scrollTo({ left: current.offsetLeft - 20 });
+  }
+  let marking;
+  addEventListener("scroll", () => {
+    cancelAnimationFrame(marking);
+    marking = requestAnimationFrame(markSection);
+  }, { passive: true });
+
+  load().then(markSection);
 }

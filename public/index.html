@@ -3,15 +3,68 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e6b63">
 <title>BizimTV kurulumu</title>
+<link rel="preload" href="/yazi/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/kurulum.css">
 <script src="/kurulum.js" defer></script>
 </head>
 <body>
-<header>
-  <h1>BizimTV</h1>
-  <p>IPTV kanallarınız, filmleriniz ve dizileriniz Stremio’da</p>
-</header>
+<svg class="tanim" aria-hidden="true"><symbol id="dantel" viewBox="-2 -2 334 108"><path d="M0 0h6v6h-6zM0 24h6v6h-6zM6 0h6v6h-6zM6 24h6v6h-6zM12 0h6v6h-6zM12 30h6v6h-6zM18 0h6v6h-6zM18 30h6v6h-6zM24 0h6v6h-6zM24 30h6v6h-6zM30 0h6v6h-6zM30 42h6v6h-6zM36 0h6v6h-6zM36 12h6v6h-6zM36 24h6v6h-6zM36 42h6v6h-6zM42 0h6v6h-6zM42 18h6v6h-6zM42 42h6v6h-6zM48 0h6v6h-6zM48 12h6v6h-6zM48 24h6v6h-6zM48 48h6v6h-6zM54 0h6v6h-6zM54 48h6v6h-6zM60 0h6v6h-6zM60 48h6v6h-6zM66 0h6v6h-6zM66 54h6v6h-6zM72 0h6v6h-6zM72 54h6v6h-6zM78 0h6v6h-6zM78 24h6v6h-6zM78 54h6v6h-6zM84 0h6v6h-6zM84 18h6v6h-6zM84 30h6v6h-6zM84 60h6v6h-6zM90 0h6v6h-6zM90 12h6v6h-6zM90 24h6v6h-6zM90 36h6v6h-6zM90 60h6v6h-6zM96 0h6v6h-6zM96 18h6v6h-6zM96 30h6v6h-6zM96 60h6v6h-6zM102 0h6v6h-6zM102 24h6v6h-6zM102 66h6v6h-6zM108 0h6v6h-6zM108 66h6v6h-6zM114 0h6v6h-6zM114 66h6v6h-6zM120 0h6v6h-6zM120 72h6v6h-6zM126 0h6v6h-6zM126 42h6v6h-6zM126 72h6v6h-6zM132 0h6v6h-6zM132 18h6v6h-6zM132 24h6v6h-6zM132 42h6v6h-6zM132 60h6v6h-6zM132 66h6v6h-6zM132 72h6v6h-6zM138 0h6v6h-6zM138 18h6v6h-6zM138 24h6v6h-6zM138 30h6v6h-6zM138 42h6v6h-6zM138 54h6v6h-6zM138 60h6v6h-6zM138 66h6v6h-6zM138 78h6v6h-6zM144 0h6v6h-6zM144 24h6v6h-6zM144 30h6v6h-6zM144 36h6v6h-6zM144 42h6v6h-6zM144 48h6v6h-6zM144 54h6v6h-6zM144 60h6v6h-6zM144 78h6v6h-6zM150 0h6v6h-6zM150 24h6v6h-6zM150 30h6v6h-6zM150 36h6v6h-6zM150 48h6v6h-6zM150 54h6v6h-6zM150 60h6v6h-6zM150 78h6v6h-6zM156 0h6v6h-6zM156 12h6v6h-6zM156 18h6v6h-6zM156 30h6v6h-6zM156 54h6v6h-6zM156 66h6v6h-6zM156 72h6v6h-6zM156 84h6v6h-6zM162 0h6v6h-6zM162 6h6v6h-6zM162 12h6v6h-6zM162 18h6v6h-6zM162 24h6v6h-6zM162 42h6v6h-6zM162 60h6v6h-6zM162 66h6v6h-6zM162 72h6v6h-6zM162 78h6v6h-6zM162 84h6v6h-6zM168 0h6v6h-6zM168 12h6v6h-6zM168 18h6v6h-6zM168 30h6v6h-6zM168 54h6v6h-6zM168 66h6v6h-6zM168 72h6v6h-6zM168 84h6v6h-6zM174 0h6v6h-6zM174 24h6v6h-6zM174 30h6v6h-6zM174 36h6v6h-6zM174 48h6v6h-6zM174 54h6v6h-6zM174 60h6v6h-6zM174 78h6v6h-6zM180 0h6v6h-6zM180 24h6v6h-6zM180 30h6v6h-6zM180 36h6v6h-6zM180 42h6v6h-6zM180 48h6v6h-6zM180 54h6v6h-6zM180 60h6v6h-6zM180 78h6v6h-6zM186 0h6v6h-6zM186 18h6v6h-6zM186 24h6v6h-6zM186 30h6v6h-6zM186 42h6v6h-6zM186 54h6v6h-6zM186 60h6v6h-6zM186 66h6v6h-6zM186 78h6v6h-6zM192 0h6v6h-6zM192 18h6v6h-6zM192 24h6v6h-6zM192 42h6v6h-6zM192 60h6v6h-6zM192 66h6v6h-6zM192 72h6v6h-6zM198 0h6v6h-6zM198 42h6v6h-6zM198 72h6v6h-6zM204 0h6v6h-6zM204 72h6v6h-6zM210 0h6v6h-6zM210 66h6v6h-6zM216 0h6v6h-6zM216 66h6v6h-6zM222 0h6v6h-6zM222 24h6v6h-6zM222 66h6v6h-6zM228 0h6v6h-6zM228 18h6v6h-6zM228 30h6v6h-6zM228 60h6v6h-6zM234 0h6v6h-6zM234 12h6v6h-6zM234 24h6v6h-6zM234 36h6v6h-6zM234 60h6v6h-6zM240 0h6v6h-6zM240 18h6v6h-6zM240 30h6v6h-6zM240 60h6v6h-6zM246 0h6v6h-6zM246 24h6v6h-6zM246 54h6v6h-6zM252 0h6v6h-6zM252 54h6v6h-6zM258 0h6v6h-6zM258 54h6v6h-6zM264 0h6v6h-6zM264 48h6v6h-6zM270 0h6v6h-6zM270 48h6v6h-6zM276 0h6v6h-6zM276 12h6v6h-6zM276 24h6v6h-6zM276 48h6v6h-6zM282 0h6v6h-6zM282 18h6v6h-6zM282 42h6v6h-6zM288 0h6v6h-6zM288 12h6v6h-6zM288 24h6v6h-6zM288 42h6v6h-6zM294 0h6v6h-6zM294 42h6v6h-6zM300 0h6v6h-6zM300 30h6v6h-6zM306 0h6v6h-6zM306 30h6v6h-6zM312 0h6v6h-6zM312 30h6v6h-6zM318 0h6v6h-6zM318 24h6v6h-6zM324 0h6v6h-6zM324 24h6v6h-6z" fill="currentColor" fill-opacity=".92"/><path d="M0 0v30M6 0v30M12 0v36M18 0v36M24 0v36M30 0v48M36 0v48M42 0v48M48 0v54M54 0v54M60 0v54M66 0v60M72 0v60M78 0v60M84 0v66M90 0v66M96 0v66M102 0v72M108 0v72M114 0v72M120 0v78M126 0v78M132 0v78M138 0v84M144 0v84M150 0v84M156 0v90M162 0v90M168 0v90M174 0v84M180 0v84M186 0v84M192 0v78M198 0v78M204 0v78M210 0v72M216 0v72M222 0v72M228 0v66M234 0v66M240 0v66M246 0v60M252 0v60M258 0v60M264 0v54M270 0v54M276 0v54M282 0v48M288 0v48M294 0v48M300 0v36M306 0v36M312 0v36M318 0v30M324 0v30M330 0v30M0 6H330M0 12H330M0 18H330M0 24H330M0 30H330M12 36H318M30 42H300M30 48H300M48 54H282M66 60H264M84 66H246M102 72H228M120 78H210M138 84H192M156 90H174" fill="none" stroke="currentColor"/><path d="M0 30a6 5.4 0 0 0 12 0M12 36a9 8.1 0 0 0 18 0M30 48a9 8.1 0 0 0 18 0M48 54a9 8.1 0 0 0 18 0M66 60a9 8.1 0 0 0 18 0M84 66a9 8.1 0 0 0 18 0M102 72a9 8.1 0 0 0 18 0M120 78a9 8.1 0 0 0 18 0M138 84a9 8.1 0 0 0 18 0M156 90a9 8.1 0 0 0 18 0M174 84a9 8.1 0 0 0 18 0M192 78a9 8.1 0 0 0 18 0M210 72a9 8.1 0 0 0 18 0M228 66a9 8.1 0 0 0 18 0M246 60a9 8.1 0 0 0 18 0M264 54a9 8.1 0 0 0 18 0M282 48a9 8.1 0 0 0 18 0M300 36a9 8.1 0 0 0 18 0M318 30a6 5.4 0 0 0 12 0" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 37.0h0M21 45.7h0M39 57.7h0M57 63.7h0M75 69.7h0M93 75.7h0M111 81.7h0M129 87.7h0M147 93.7h0M165 99.7h0M183 93.7h0M201 87.7h0M219 81.7h0M237 75.7h0M255 69.7h0M273 63.7h0M291 57.7h0M309 45.7h0M324 37.0h0" fill="none" stroke="currentColor" stroke-width="4.4" stroke-linecap="round"/></symbol></svg>
+<div class="duvar">
+  <header>
+    <h1>BizimTV</h1>
+    <p>IPTV kanallarınız, filmleriniz ve dizileriniz Stremio’da</p>
+  </header>
+  <section id="kaynak" hidden>
+    <h2>Kaynak</h2>
+    <div id="kaynak-ozeti" hidden>
+      <p id="kaynak-adi"></p>
+      <p id="kaynak-hesabi"></p>
+      <p class="kucuk" id="tek-baglanti" hidden>Bu hesap aynı anda tek yayın verir. Başka bir cihaz ya da IPTV uygulaması aynı hesabı kullanırsa buradaki yayın kesilir.</p>
+      <div class="yan-yana">
+        <button type="button" id="kaynak-duzenle">Kaynağı düzenle</button>
+        <button type="button" id="kaynak-ekle">Yeni kaynak ekle</button>
+      </div>
+      <div id="kayitli-kaynaklar" hidden>
+        <h3>Kayıtlı diğer kaynaklar</h3>
+        <ul id="kaynak-listesi"></ul>
+      </div>
+      <p class="durum" id="gecis-durumu" role="status"></p>
+    </div>
+    <form id="kaynak-formu" hidden>
+      <fieldset class="secenek dilimli">
+        <legend>Kaynak türü</legend>
+        <label><input type="radio" name="tur" value="xtream" checked> Xtream hesabı</label>
+        <label><input type="radio" name="tur" value="m3u"> M3U bağlantısı</label>
+      </fieldset>
+      <div id="xtream-alanlari">
+        <label for="sunucu">Sunucu</label>
+        <input id="sunucu" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="http://sunucu:port">
+        <label for="kullanici">Kullanıcı adı</label>
+        <input id="kullanici" autocapitalize="none" autocomplete="off" spellcheck="false">
+        <label for="sifre">Şifre</label>
+        <input id="sifre" type="password" autocomplete="off">
+        <label class="kucuk tek-satir"><input id="goster" type="checkbox"> Yazdığımı göster</label>
+      </div>
+      <div id="m3u-alanlari" hidden>
+        <label for="liste">Liste adresi</label>
+        <input id="liste" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="http://…">
+      </div>
+      <p class="kucuk" id="sifre-notu" hidden></p>
+      <div class="yan-yana">
+        <button class="ana" id="sina">Bağlantıyı sına</button>
+        <button type="button" id="form-kapat" hidden>Formu kapat</button>
+      </div>
+      <p class="durum" id="kaynak-durumu" role="status"></p>
+    </form>
+  </section>
+  <div class="tv">
+    <svg class="dantel" viewBox="-2 -2 334 108" aria-hidden="true"><use href="#dantel"/></svg>
+    <div class="ekran"><div id="onizleme" aria-hidden="true"></div></div>
+    <p class="kasa" id="satir-sayisi"></p>
+  </div>
+</div>
 <main>
   <p id="yukleniyor">Yükleniyor…</p>
   <noscript><p>Bu sayfa için tarayıcınızda JavaScript açık olmalı.</p></noscript>
@@ -32,55 +85,29 @@
   </section>
 
   <div id="ayarlar" hidden>
-    <section id="kaynak">
-      <h2>Kaynak</h2>
-      <div id="kaynak-ozeti" hidden>
-        <p id="kaynak-adi"></p>
-        <p id="kaynak-hesabi"></p>
-        <p class="kucuk" id="tek-baglanti" hidden>Bu hesap aynı anda tek yayın verir. Başka bir cihaz ya da IPTV uygulaması aynı hesabı kullanırsa buradaki yayın kesilir.</p>
-        <div class="yan-yana">
-          <button type="button" id="kaynak-duzenle">Kaynağı düzenle</button>
-          <button type="button" id="kaynak-ekle">Yeni kaynak ekle</button>
-        </div>
-        <div id="kayitli-kaynaklar" hidden>
-          <h3>Kayıtlı diğer kaynaklar</h3>
-          <ul id="kaynak-listesi"></ul>
-        </div>
-        <p class="durum" id="gecis-durumu" role="status"></p>
-      </div>
-      <form id="kaynak-formu" hidden>
-        <fieldset class="secenek">
-          <legend>Kaynak türü</legend>
-          <label><input type="radio" name="tur" value="xtream" checked> Xtream hesabı</label>
-          <label><input type="radio" name="tur" value="m3u"> M3U bağlantısı</label>
-        </fieldset>
-        <div id="xtream-alanlari">
-          <label for="sunucu">Sunucu</label>
-          <input id="sunucu" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="http://sunucu:port">
-          <label for="kullanici">Kullanıcı adı</label>
-          <input id="kullanici" autocapitalize="none" autocomplete="off" spellcheck="false">
-          <label for="sifre">Şifre</label>
-          <input id="sifre" type="password" autocomplete="off">
-          <label class="kucuk"><input id="goster" type="checkbox"> Yazdığımı göster</label>
-        </div>
-        <div id="m3u-alanlari" hidden>
-          <label for="liste">Liste adresi</label>
-          <input id="liste" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="http://…">
-        </div>
-        <p class="kucuk" id="sifre-notu" hidden></p>
-        <div class="yan-yana">
-          <button id="sina">Bağlantıyı sına</button>
-          <button type="button" id="form-kapat" hidden>Formu kapat</button>
-        </div>
-        <p class="durum" id="kaynak-durumu" role="status"></p>
-      </form>
+    <nav id="bolum-cubugu" aria-label="Bölümler" hidden>
+      <a href="#kaynak">Kaynak</a>
+      <a href="#kategoriler">Kategoriler</a>
+      <a href="#eslesme">Film ve diziler</a>
+      <a href="#kur">TV’ye ekleme</a>
+      <a href="#oynatma">Oynatma</a>
+      <a href="#acilislar">Son açılışlar</a>
+      <a href="#bakim">Bakım</a>
+    </nav>
+
+    <section id="baslangic" hidden>
+      <h2>Kurulum üç adımda biter</h2>
+      <ol class="adimlar">
+        <li><b>Kaynağınızı girin</b> Xtream hesabınızı ya da M3U bağlantınızı yazıp sınayın.</li>
+        <li><b>Kategorileri seçin</b> İşaretledikleriniz TV’de, Stremio’nun ana sayfasında birer satır olur.</li>
+        <li><b>Stremio’ya ekleyin</b> Kaydedince çıkan düğmeye basın, sonra TV’de eşitleyin.</li>
+      </ol>
     </section>
 
     <section id="kategoriler" hidden>
       <h2>Kategoriler</h2>
       <p>Ana sayfada en çok 10 satır olabilir; satırlar işaretleme sırasıyla dizilir. Diğerlerini Stremio’nun Keşfet bölümünde bulursunuz.</p>
-      <div id="onizleme" aria-hidden="true"></div>
-      <fieldset class="secenek" id="bolumler" hidden>
+      <fieldset class="secenek dilimli" id="bolumler" hidden>
         <legend>Gösterilen kategoriler</legend>
         <label><input type="radio" name="bolum" value="tv" checked> Canlı</label>
         <label><input type="radio" name="bolum" value="movie"> Film</label>
@@ -89,15 +116,20 @@
       <label for="ara">Kategori ara</label>
       <input id="ara" type="search" autocomplete="off">
       <div class="liste">
+        <p id="bos-arama" hidden>Bu adla kategori yok. Aramayı silince hepsi geri gelir.</p>
         <table>
           <thead><tr><th scope="col" id="kategori-sayisi">Kategori</th><th scope="col">Ana sayfada</th><th scope="col">Keşfet’te</th></tr></thead>
           <tbody id="satirlar"></tbody>
         </table>
       </div>
-      <label for="yer">Kullanılan yer <output id="yer-orani"></output></label>
-      <meter id="yer" min="0" max="1" high="0.95" value="0"></meter>
-      <button type="button" class="ana" id="kaydet" disabled>Kaydet</button>
-      <p class="durum" id="kayit-durumu" role="status"></p>
+      <div class="kayit">
+        <p class="durum" id="kayit-durumu" role="status"></p>
+        <div class="olcu">
+          <label for="yer">Kullanılan yer <output id="yer-orani"></output></label>
+          <meter id="yer" min="0" max="1" high="0.95" value="0"></meter>
+        </div>
+        <button type="button" class="ana" id="kaydet" disabled>Kaydet</button>
+      </div>
     </section>
 
     <section id="eslesme" hidden>
@@ -105,9 +137,11 @@
       <p>Eşleşen film ve diziler Stremio’nun kendi sayfasında, diğer kaynakların yanında “IPTV” seçeneğiyle çıkar. Eşleşmeyenleri yalnızca IPTV satırlarında bulursunuz.</p>
       <p class="kucuk">Eşleştirme için açık kategorilerdeki adlar Stremio’nun film kataloğunda aranır. Hesap bilgileriniz ve yetişkin kategorilerdeki adlar gönderilmez.</p>
       <p id="eslesme-sayisi" role="status"></p>
-      <button type="button" id="eslesme-denetle">Eşleşmeleri denetle</button>
+      <div class="yan-yana">
+        <button type="button" id="eslesme-denetle">Eşleşmeleri denetle</button>
+        <button type="button" id="eslesme-indir">Tam listeyi indir</button>
+      </div>
       <p class="durum" id="eslesme-durumu" role="status"></p>
-      <button type="button" id="eslesme-indir">Tam listeyi indir</button>
       <div id="ornekler" hidden>
         <h3>Eşleşenlerden örnekler</h3>
         <p class="kucuk">Üstte sizin listenizdeki ad, altta bulunan yapım.</p>
@@ -136,7 +170,7 @@
       <h2>Oynatma</h2>
       <p>Kaydedince geçerli olur, TV’de eşitleme gerekmez. Açık kanaldan çıkıp yeniden girin.</p>
       <form id="oynatma-formu">
-        <fieldset class="secenek" id="bicimler">
+        <fieldset class="secenek dilimli" id="bicimler">
           <legend>Kanallarda ilk sıradaki biçim</legend>
           <label><input type="radio" name="bicim" value="hls"> HLS</label>
           <label><input type="radio" name="bicim" value="ts"> TS</label>
