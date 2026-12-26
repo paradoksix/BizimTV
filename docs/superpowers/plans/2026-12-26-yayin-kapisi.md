@@ -45,7 +45,7 @@ Dışlanmayan üçüncü olasılık: küçültünce yalnızca **görüntünün**
 | Stremio'da kanalın yayın listesi | Uygulama içindeki tek seçim: aynı kanal için birden çok yayın seçeneği |
 | Stremio'nun kendi ayarları | Oynatıcının ayarları (donanım hızlandırma, Windows'ta küçültünce duraklatma ve mpv ayar dosyası). Eklenti bunları değiştiremez |
 
-**claude.ai sohbetindeki sonuçlar önce mi, sonra mı?** Önce **okunur**, sonra **uygulanır**. Sohbet özel olduğu için buradan açılamadı; kullanıcı son yanıtı yapıştırır. Görev 2 başlamadan her maddesi Görev 6'daki tabloyla sınıflandırılır. Bir madde bu kesintiyi zaten çözüyorsa plan ona göre değişir. Diğerleri kapı yayınlandıktan sonra eklenir: oynatmayla ilgili her ayar kapıya bağlanacak ve aynı anda iki değişiklik, hangisinin işe yaradığını gizler.
+**claude.ai sohbetindeki sonuçlar önce mi, sonra mı?** Önce **okundu**, düzeltmeden sonra **uygulanacak**. Kesintiyi zaten çözen hazır bir ayar çıkmadı (Görev 6). Yeni ayarlar kapı yayınlandıktan sonra eklenir: oynatmayla ilgili her ayar kapıya bağlanacak ve aynı anda iki değişiklik, hangisinin işe yaradığını gizler.
 
 ## Global Constraints
 
@@ -198,17 +198,38 @@ Status.openings: OpeningLog[];                            // en yenisi başta, e
   - TV'de kesilme görülürse kendini yenileyen liste TV'ye ikinci yayın seçeneği olarak denenir; doğrudan varsayılan yapılmaz.
   - Deneme hesabı bittiyse Windows ve TV denemesi `bizimtv-prova` ile yapılır; uzun izleme gerçek hesaba kalır.
 
-### Task 6: claude.ai sohbetindeki sonuçlar
+### Task 6: claude.ai sohbetindeki sonuçlar (değerlendirildi)
 
-- [ ] **Step 1: Kullanıcı** sohbetin son yanıtını yapıştırır (IPTV adresi, kullanıcı adı ve şifre olmadan).
-- [ ] **Step 2: Görev 2'den önce** her madde sınıflandırılır:
+Kullanıcı son yanıtı yapıştırdı. Liste, oynatıcısı kendisine ait bir Tizen uygulaması için yazılmış. BizimTV'de oynatıcı Stremio'nundur; bu yüzden maddeler dörde ayrılır.
 
-| Maddenin türü | Nereye girer |
+| Durum | Maddeler |
 |---|---|
-| Oynatmayla ilgili (biçim, yeniden bağlanma, cihaz adı) | Kapı; seçenek gerekiyorsa kurulum sayfasında "Oynatma" bölümü |
-| Liste, kategori, ad, logo, program bilgisi | `core`; seçenek kurulum sayfasında |
-| Stremio'nun kendi ayarı | Kod değil; kurulum sayfasında kısa yönerge |
-| Stremio'nun izin vermediği | Yapılmaz, nedeni kullanıcıya yazılır |
+| **Bu planla geliyor** | Donma/kesilme sonrası yeniden bağlanma (Windows, sabit değerlerle) · tek bağlantı koruması · tanılama ("Son açılışlar") · yayın adresinde şifre bulunmaması |
+| **Zaten var** | TS/HLS yedeği (ikisi de listelenir) · kategori gizleme ve satır sırası · şimdiki/sonraki program · yetişkin kategorilerin kapalı gelmesi · ayarların bütün TV'lerde ortak olması · codec sınırını TV'nin yönetmesi |
+| **Ayar olarak eklenir** (Görev 7) | Yayın biçimi sırası · program saatini kaydırma |
+| **Stremio'nun kendi ayarı** | Ses ve altyazı dili (birinci, ikinci) · altyazı boyutu, rengi, arka planı |
+| **Eklentiyle yapılamaz** | Buffer süreleri ve zaman aşımı · zap gecikmesi · performans profili · kumanda tuşları · açılış ekranı · PIN · görüntü oranı · HLS kalite sınırı · oynatıcının User-Agent'ı |
+| **Sonraya** | Birden çok hesap ve yedek sunucu · aynı kanalın FHD/4K sürümlerini tek sayfada toplama |
 
-- [ ] **Step 3:** Sonuç bir tabloyla kullanıcıya sunulur. Kesintiyi zaten çözen madde varsa bu plan değiştirilir.
-- [ ] **Step 4: Görev 5'ten sonra** onaylanan maddeler tasarıma eklenir ve kendi uygulama planıyla yapılır.
+**Sonuç:** Kesintiyi çözen hazır bir ayar yok. Listenin "en kritik" dediği madde (donma algılama ve yeniden bağlanma) kapının yaptığı iştir; plan değişmedi. Donma, bağlantı kesilmeden olursa kapı bunu göremez.
+
+### Task 7: Kurulum sayfasında "Oynatma" bölümü
+
+Görev 5 yayınlanıp denendikten sonra yapılır.
+
+**Files:** Modify: `src/core/{types,stremio}.ts`, `src/worker/{index,profile}.ts`, `public/{index.html,kurulum.js}`; testleri
+
+**Interfaces (Produces):**
+```ts
+export interface Settings { order: "hls" | "ts"; guideShiftMin: number }   // varsayılan: { order: "hls", guideShiftMin: 0 }
+Profile.setSettings(input: unknown): Promise<{ ok: true } | { error: "invalid_input" }>;   // POST /api/ayarlar
+Status.settings: Settings;
+```
+
+- [ ] **Step 1: Başarısız testler:** `order: "ts"` iken iki biçimli hesapta yayınlar `["TS", "HLS"]` sırasındadır. `guideShiftMin: 60` iken kanal sayfasındaki saatler bir saat ileridedir ve "Şimdi" kaydırılmış saate göre seçilir. `guideShiftMin` −720…720 dışında, 30'un katı değil ya da sayı değilse, `order` bilinmiyorsa `invalid_input` döner ve eski değer kalır. Kaynak değişince ayarlar korunur, "Her şeyi sil" sıfırlar.
+- [ ] **Step 2:** `npx vitest run` → FAIL. **Step 3: Uygula.** Ayarlar şifreli `kv` kaydında `settings` adıyla durur. Sayfa kaydeder kaydetmez geçerlidir, TV'de eşitleme gerekmez. Hesap tek biçim veriyorsa biçim seçimi kapalıdır ve "Sağlayıcınız yalnızca TS veriyor" yazar.
+- [ ] **Step 4:** `npm run check` ve `npm run e2e` → PASS. **Step 5: Commit** `Add playback settings`
+
+## Sonraki iş
+
+Film ve dizi: `docs/superpowers/specs/2026-12-26-film-dizi-design.md`. Oynatma kapıya dayandığı için bu plandan sonra gelir; onaylanınca kendi planı yazılır.
