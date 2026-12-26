@@ -2,7 +2,8 @@
  * Uydurma IPTV sağlayıcısı. Testlerde, yerelde ve TV provasında aynı kod çalışır.
  * Davranışı kullanıcı adı belirler, şifre hep "parola"dır:
  *   kullanici, suresi-dolmus, kapali, yavas, bozuk, reddet, bos, buyuk, tek-kategori, html,
- *   arsivsiz (canlı kanallar var, film ve dizi istekleri 500 döner), genis-arsiv (100 film, iki yayın hakkı),
+ *   arsivsiz (canlı kanallar var, film ve dizi istekleri 500 döner), yarim-arsiv (yalnızca dizi istekleri 500 döner),
+ *   apisiz (API 404 döner, get.php çalışır), genis-arsiv (100 film, iki yayın hakkı),
  *   on-dakika (saat başından itibaren on dakika etkin, on dakika süresi dolmuş, sırayla)
  */
 
@@ -115,7 +116,7 @@ function archive(username: string, query: URLSearchParams): unknown {
   if (username === "genis-arsiv" && action === "get_vod_streams") {
     return Array.from({ length: 100 }, (_, i) => film(i + 1, `Uydurma Film ${i} (2001)`, "10", i));
   }
-  return username === "kullanici" || username === "genis-arsiv" ? ARCHIVE[action as keyof typeof ARCHIVE] : [];
+  return ["kullanici", "genis-arsiv", "yarim-arsiv"].includes(username) ? ARCHIVE[action as keyof typeof ARCHIVE] : [];
 }
 
 /** Sunucu adına göre tutulur: yan yana koşan test dosyaları birbirini etkilemesin. */
@@ -188,6 +189,7 @@ export async function panel(request: Request): Promise<Response> {
   const username = inPath ? decodeURIComponent(liveUser ?? "") : url.searchParams.get("username") ?? "";
   const password = inPath ? decodeURIComponent(livePassword ?? "") : url.searchParams.get("password") ?? "";
 
+  if (username === "apisiz" && url.pathname === "/player_api.php") return new Response("", { status: 404 });
   if (username === "reddet") return new Response("", { status: 403 });
   if (username === "bozuk") return new Response("<html>bakımdayız</html>", { headers: { "content-type": "text/html" } });
   if (username === "yavas") {
@@ -221,7 +223,8 @@ export async function panel(request: Request): Promise<Response> {
     case "get_short_epg":
       return Response.json({ epg_listings: programmes() });
     default: {
-      if (username === "arsivsiz") return new Response("", { status: 500 });
+      const isSeries = /series/.test(url.searchParams.get("action") ?? "");
+      if (username === "arsivsiz" || (username === "yarim-arsiv" && isSeries)) return new Response("", { status: 500 });
       return Response.json(archive(username, url.searchParams) ?? []);
     }
   }

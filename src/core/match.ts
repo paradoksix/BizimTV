@@ -13,12 +13,6 @@ export interface Query {
   year?: number;
 }
 
-export interface Verdict {
-  imdb: string | null;
-  /** Harcanan dış istek; ücretsiz planda bir çalışmada 50 ile sınırlıdır. */
-  requests: number;
-}
-
 const PREFIX = "(?:TR|EN|DE|FR|AR|NF|AMZN|DSNP|HBO|4K|UHD|FHD|HD|VIP)";
 const LEADING = new RegExp(`^(?:\\|\\s*${PREFIX}\\s*\\||${PREFIX}\\s*(?:\\||:|\\s-\\s))\\s*`);
 const LANGUAGE = /^(TR|TUR|EN|ENG|DE|FR|AR)$/;
@@ -60,9 +54,16 @@ export function queryOf(title: Title, now: number): Query {
   return { text, ...(known ? { year: known } : {}) };
 }
 
-/** Eşleşmeler bununla saklanır; aynı ad her sağlayıcıda aynı anahtarı verir. */
-export function matchKey(kind: Kind, { text, year }: Query): string {
-  return hash53(`${kind}|${fold(text)}|${year ?? ""}`);
+/** Yılı bilinmeyen adın anahtarı bununla başlar. */
+export const UNDATED = "-";
+
+/**
+ * Eşleşmeler bununla saklanır; adı ve yılı belli olan içerik her sağlayıcıda aynı anahtarı verir.
+ * Yılı bilinmeyen adaşlar ("Aslan Kral") başka filmler olabilir, bu yüzden anahtara içeriğin kimliği de girer.
+ */
+export function matchKey(kind: Kind, { text, year }: Query, titleId: string): string {
+  const name = `${kind}|${fold(text)}|`;
+  return year ? hash53(name + year) : UNDATED + hash53(name + titleId);
 }
 
 async function ask(path: string, f: Fetch): Promise<Record<string, unknown>> {
@@ -104,17 +105,17 @@ export async function catalogEntry(kind: Kind, imdb: string, f: Fetch): Promise<
  * olmalıdır. Yıl bilinmiyorsa ya da bir yıl fark varsa sağlayıcının verdiği bilgi karar verir.
  * Ağ hatasında atar; "bulunamadı" ancak katalog yanıt verdiyse söylenir.
  */
-export async function findImdb(kind: Kind, query: Query, f: Fetch, info: () => Promise<Info>): Promise<Verdict> {
+export async function findImdb(kind: Kind, query: Query, f: Fetch, info: () => Promise<Info>): Promise<string | null> {
   const found = await first(kind, query.text, f);
   const year = Number(/^\d{4}/.exec(String(found?.releaseInfo ?? ""))?.[0]);
-  if (!found || !year) return { imdb: null, requests: 1 };
-  if (query.year === year) return { imdb: found.id, requests: 1 };
-  if (query.year !== undefined && Math.abs(query.year - year) > 1) return { imdb: null, requests: 1 };
+  if (!found || !year) return null;
+  if (query.year === year) return found.id;
+  if (query.year !== undefined && Math.abs(query.year - year) > 1) return null;
 
   const detail = await info();
   if (detail.tmdb) {
     const { tmdb } = await catalogEntry(kind, found.id, f);
-    return { imdb: tmdb === detail.tmdb ? found.id : null, requests: 3 };
+    return tmdb === detail.tmdb ? found.id : null;
   }
-  return { imdb: query.year === undefined && detail.year === year ? found.id : null, requests: 2 };
+  return query.year === undefined && detail.year === year ? found.id : null;
 }

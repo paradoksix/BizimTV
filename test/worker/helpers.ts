@@ -38,9 +38,9 @@ export const advance = (stub: Stub, ms: number) =>
   });
 
 /** Kayıtlı hesabın sonradan bozulmasını canlandırır. */
-export const breakAccount = (stub: Stub, username: string) =>
+export const breakAccount = (stub: Stub, username: string, extra: object = {}) =>
   runInDurableObject(stub, async (_, state) => {
-    const { iv, data } = await seal(await importKey(env.CONFIG_KEY!), { kind: "xtream", base: panel, username, password: "parola" });
+    const { iv, data } = await seal(await importKey(env.CONFIG_KEY!), { kind: "xtream", base: panel, username, password: "parola", ...extra });
     state.storage.sql.exec("UPDATE kv SET iv = ?, data = ? WHERE key = 'source'", iv, data);
   });
 

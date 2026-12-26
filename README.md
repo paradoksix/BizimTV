@@ -1,16 +1,17 @@
 # BizimTV
 
-Kendi Xtream ya da M3U kaynağınızdaki canlı kanalları, Stremio'nun ana sayfasında satır satır gösteren eklenti. Samsung TV (Tizen 9) düşünülerek hazırlandı.
+Kendi Xtream ya da M3U kaynağınızdaki canlı kanalları, Xtream'de film ve dizileri de, Stremio'da gösteren eklenti. Samsung TV (Tizen 9) düşünülerek hazırlandı.
 
 - Seçtiğiniz kategoriler ana sayfada birer satır olur, diğerleri Keşfet'te durur.
 - Kanallar Stremio aramasında çıkar. Xtream'de şu anki ve sonraki program yazar.
+- Bir film ya da dizi bölümü sağlayıcınızda varsa Stremio'daki sayfasında, öteki eklentilerin yanında IPTV seçeneği çıkar.
 - Sağlayıcı değişince TV'de yeniden kurulum gerekmez.
 
 Kanal ya da yayın sağlamaz; yalnızca sizin erişiminiz olan kaynağı gösterir.
 
 ## Nasıl çalışır?
 
-Eklenti kendi Cloudflare hesabınızda, ücretsiz planda çalışır. IPTV bilgileriniz ve kanal listesi orada şifrelenmiş durur. TV videoyu doğrudan sağlayıcıdan alır. Ayrıntılar [tasarım belgesinde](docs/superpowers/specs/2026-12-26-bizimtv-stremio-eklentisi-design.md).
+Eklenti kendi Cloudflare hesabınızda, ücretsiz planda çalışır. IPTV bilgileriniz ve kanal listesi orada şifrelenmiş durur. TV videoyu doğrudan sağlayıcıdan alır. Açık kategorilerdeki film ve dizi adları, Stremio'nun kataloğunda (Cinemeta) aranır; hesap bilgisi, izledikleriniz ve yetişkin kategorilerdeki adlar gönderilmez. Ayrıntılar [tasarım belgesinde](docs/superpowers/specs/2026-12-26-bizimtv-stremio-eklentisi-design.md).
 
 ## Kendi hesabınıza kurma
 

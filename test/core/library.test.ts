@@ -2,15 +2,16 @@ import { expect, test } from "vitest";
 import { fetchFilmInfo, fetchSeriesInfo, fetchShelves, fileUrl } from "../../src/core/library.ts";
 import { loadSnapshot } from "../../src/core/snapshot.ts";
 import { categoryId, refId } from "../../src/core/text.ts";
-import type { Fetch } from "../../src/core/types.ts";
+import type { Fetch, Shelves } from "../../src/core/types.ts";
 import { viaPanel, xtream } from "./helpers.ts";
 
 const reply = (body: unknown): Fetch => async () => Response.json(body);
+const all = ({ movie = [], series = [] }: Shelves) => [...movie, ...series];
 const only = (lists: Record<string, unknown>): Fetch => async (url) =>
   Response.json(lists[new URL(url).searchParams.get("action") ?? ""] ?? []);
 
 test("film ve dizi rafları okunur, boş raf atılır, yeni eklenen başta durur", async () => {
-  const shelves = await fetchShelves(xtream(), viaPanel);
+  const shelves = all(await fetchShelves(xtream(), viaPanel));
   expect(shelves.map(({ kind, name, adult, titles }) => [kind, name, adult, titles.map((t) => t.id)])).toEqual([
     ["movie", "Klasikler", false, ["f2", "f1"]],
     ["movie", "Yerli", false, ["f4", "f3"]],
@@ -34,7 +35,7 @@ test("aynı adlı canlı, film ve dizi kategorilerinin kimlikleri ayrıdır", ()
 });
 
 test("aynı adlı raflar birleşir, dosya uzantısı yoksa mp4 sayılır", async () => {
-  const shelves = await fetchShelves(xtream(), only({
+  const shelves = all(await fetchShelves(xtream(), only({
     get_vod_categories: [{ category_id: 1, category_name: "Dram" }, { category_id: 2, category_name: "DRAM " }],
     get_vod_streams: [
       { stream_id: 7, name: "Bir", category_id: "1" },
@@ -42,7 +43,7 @@ test("aynı adlı raflar birleşir, dosya uzantısı yoksa mp4 sayılır", async
       { name: "Kimliksiz", category_id: 1 },
       { stream_id: 9, name: "Rafsız", category_id: "99" },
     ],
-  }));
+  })));
   expect(shelves.map(({ name, titles }) => [name, titles])).toEqual([
     ["Dram", [{ id: "f7", name: "Bir", ext: "mp4", added: 0 }, { id: "f8", name: "Film 8", ext: "mp4", added: 0 }]],
     ["Diğer", [{ id: "f9", name: "Rafsız", ext: "mp4", added: 0 }]],
@@ -86,9 +87,15 @@ test("dosya adresi kodlanır", () => {
 test("raflar okunamazsa canlı kanallar etkilenmez", async () => {
   const snapshot = await loadSnapshot(xtream("arsivsiz"), viaPanel, 5);
   expect(snapshot.categories.length).toBeGreaterThan(0);
-  expect(snapshot.shelves).toBeUndefined();
-  expect((await loadSnapshot(xtream(), viaPanel, 5)).shelves).toHaveLength(4);
-  expect((await loadSnapshot(xtream("html"), viaPanel, 5)).shelves).toEqual([]);
+  expect(snapshot.shelves).toEqual({});
+  expect(all((await loadSnapshot(xtream(), viaPanel, 5)).shelves)).toHaveLength(4);
+  expect((await loadSnapshot(xtream("html"), viaPanel, 5)).shelves).toEqual({ movie: [], series: [] });
+  // Bozuk dizi listesi filmleri gizlemez.
+  const half = (await loadSnapshot(xtream("yarim-arsiv"), viaPanel, 5)).shelves;
+  expect([half.movie?.length, half.series]).toEqual([3, undefined]);
   const m3u: Fetch = async () => new Response("#EXTM3U\n#EXTINF:-1,A\nhttp://p.example/1");
-  expect((await loadSnapshot({ kind: "m3u", url: "http://liste.example/tv.m3u" }, m3u, 5)).shelves).toEqual([]);
+  expect((await loadSnapshot({ kind: "m3u", url: "http://liste.example/tv.m3u" }, m3u, 5)).shelves).toEqual({ movie: [], series: [] });
+  // API kapalıyken M3U yalnızca yedektir; "arşiv yok" demek değildir.
+  const spare = { ...xtream("apisiz"), m3uUrl: "http://panel.example:8080/get.php?username=apisiz&password=parola" };
+  expect(await loadSnapshot(spare, viaPanel, 5)).toMatchObject({ source: "m3u", shelves: {} });
 });

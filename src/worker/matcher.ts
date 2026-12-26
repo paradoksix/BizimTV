@@ -1,14 +1,18 @@
 import type { Info } from "../core/library.ts";
-import { findImdb, matchKey, type Query, queryOf } from "../core/match.ts";
+import { findImdb, matchKey, type Query, queryOf, UNDATED } from "../core/match.ts";
 import type { Fetch, Kind, Title } from "../core/types.ts";
 
 /** Ücretsiz planda bir çalışma en çok 50 dış istek yapabilir. */
 const MAX_REQUESTS = 45;
-/** Bir adın kararı en çok bu kadar istek harcar. */
-const MAX_PER_TITLE = 3;
+/** Panel yönlendirirse sağlayıcıya giden istek iki sayılır. */
+const INFO_COST = 2;
+/** Bir ad en çok bunu harcar: arama, bilgi, katalog kaydı. */
+const MAX_PER_TITLE = 2 + INFO_COST;
 const PARALLEL = 5;
 /** Kataloğa sonradan eklenen filmler için eşleşmeyen adlar arada bir yeniden sorulur. */
 const RETRY_UNMATCHED_MS = 30 * 24 * 3_600_000;
+/** Sağlayıcının bilgi veremediği ad kararsız kalır; ötekileri bekletmesin diye biraz ertelenir. */
+const RETRY_POSTPONED_MS = 6 * 3_600_000;
 
 /** Bir film ya da dizi, eşleşme anahtarıyla. */
 export interface Item {
@@ -25,9 +29,17 @@ export interface Counts {
 }
 
 interface Row {
-  key: string;
   imdb: string | null;
-  at: number;
+  /** Eşleşmeyen ad bu zamandan sonra yeniden sorulur. */
+  retry: number;
+}
+
+export interface Round {
+  done: Map<string, string | null>;
+  /** Sağlayıcı bilgi vermediği için karar verilemeyen anahtarlar. */
+  postponed: string[];
+  /** Katalog yanıt vermiyor; ara verilmelidir. */
+  failed: boolean;
 }
 
 /** Hangi adın hangi IMDb numarasına karşılık geldiğini tutar. Ad saklanmaz, yalnızca özeti durur. */
@@ -37,14 +49,14 @@ export class Matcher {
   constructor(sql: SqlStorage) {
     this.#sql = sql;
     sql.exec(`
-      CREATE TABLE IF NOT EXISTS match (key TEXT PRIMARY KEY, imdb TEXT, at INTEGER);
+      CREATE TABLE IF NOT EXISTS match (key TEXT PRIMARY KEY, imdb TEXT, retry INTEGER);
       CREATE INDEX IF NOT EXISTS match_imdb ON match (imdb);
     `);
   }
 
   static of(kind: Kind, title: Title, now: number): Item {
     const query = queryOf(title, now);
-    return { key: matchKey(kind, query), kind, title, query };
+    return { key: matchKey(kind, query, title.id), kind, title, query };
   }
 
   /** Bu içeriğe eşleşen adların anahtarları. */
@@ -78,56 +90,51 @@ export class Matcher {
     };
   }
 
-  write(done: Map<string, string | null>, now: number): void {
-    for (const [key, imdb] of done) this.#sql.exec("INSERT OR REPLACE INTO match VALUES (?, ?, ?)", key, imdb, now);
+  write({ done, postponed }: Round, now: number): void {
+    const put = (key: string, imdb: string | null, retry: number) =>
+      this.#sql.exec("INSERT OR REPLACE INTO match VALUES (?, ?, ?)", key, imdb, retry);
+    for (const [key, imdb] of done) put(key, imdb, now + RETRY_UNMATCHED_MS);
+    for (const key of postponed) put(key, null, now + RETRY_POSTPONED_MS);
   }
 
-  /**
-   * Bekleyen adların bir bölümünü sorar, sonucu yazmaz. `failed`: katalog ya da sağlayıcı yanıt vermiyor,
-   * ara verilmelidir. Sağlayıcı başka filmleri yanıtlarken yalnızca birinde hata veriyorsa o filmin bilgisi
-   * yok sayılır; yoksa tek bir bozuk kayıt bütün işi durdururdu.
-   */
-  async round(
-    pending: Item[],
-    f: Fetch,
-    info: (kind: Kind, titleId: string) => Promise<Info>,
-  ): Promise<{ done: Map<string, string | null>; failed: boolean }> {
-    const done = new Map<string, string | null>();
-    const withoutInfo: string[] = [];
-    let informed = false;
-    let failed = false;
+  /** Bekleyen adların bir bölümünü sorar, sonucu yazmaz. */
+  async round(pending: Item[], f: Fetch, info: (kind: Kind, titleId: string) => Promise<Info>): Promise<Round> {
+    const round: Round = { done: new Map(), postponed: [], failed: false };
     let budget = MAX_REQUESTS;
     let next = 0;
 
+    const ask = async ({ key, kind, title, query }: Item): Promise<void> => {
+      let spent = 0;
+      let informed = true;
+      const counted: Fetch = (url, init) => (spent++, f(url, init));
+      try {
+        const imdb = await findImdb(kind, query, counted, async () => {
+          spent += INFO_COST;
+          informed = false;
+          const detail = await info(kind, title.id);
+          informed = true;
+          return detail;
+        });
+        round.done.set(key, imdb);
+      } catch {
+        if (informed) round.failed = true;
+        else round.postponed.push(key);
+      }
+      budget += MAX_PER_TITLE - spent;
+    };
     const work = async (): Promise<void> => {
-      while (!failed && budget >= MAX_PER_TITLE && next < pending.length) {
-        const { key, kind, title, query } = pending[next++]!;
+      while (!round.failed && budget >= MAX_PER_TITLE && next < pending.length) {
         budget -= MAX_PER_TITLE;
-        let infoFailed = false;
-        try {
-          const { imdb, requests } = await findImdb(kind, query, f, async () => {
-            try {
-              const detail = await info(kind, title.id);
-              informed = true;
-              return detail;
-            } catch (error) {
-              infoFailed = true;
-              throw error;
-            }
-          });
-          budget += MAX_PER_TITLE - requests;
-          done.set(key, imdb);
-        } catch {
-          if (infoFailed) withoutInfo.push(key);
-          else failed = true;
-        }
+        await ask(pending[next++]!);
       }
     };
     await Promise.all(Array.from({ length: PARALLEL }, work));
+    return round;
+  }
 
-    if (informed) for (const key of withoutInfo) done.set(key, null);
-    else if (withoutInfo.length > 0) failed = true;
-    return { done, failed };
+  /** Yılsız adların kararı sağlayıcının kimliklerine bağlıdır; başka sunucuda aynı kimlik başka filmdir. */
+  forgetUndated(): void {
+    this.#sql.exec("DELETE FROM match WHERE substr(key, 1, 1) = ?", UNDATED);
   }
 
   clear(): void {
@@ -135,9 +142,9 @@ export class Matcher {
   }
 
   #rows(): Map<string, Row> {
-    const rows = this.#sql.exec<{ key: string; imdb: string | null; at: number }>("SELECT key, imdb, at FROM match").toArray();
+    const rows = this.#sql.exec<{ key: string; imdb: string | null; retry: number }>("SELECT key, imdb, retry FROM match").toArray();
     return new Map(rows.map((row) => [row.key, row]));
   }
 }
 
-const isWaiting = (row: Row | undefined, now: number): boolean => !row || (row.imdb === null && now - row.at >= RETRY_UNMATCHED_MS);
+const isWaiting = (row: Row | undefined, now: number): boolean => !row || (row.imdb === null && now >= row.retry);

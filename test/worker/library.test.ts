@@ -1,10 +1,10 @@
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, expect, test } from "vitest";
 import type { Selection } from "../../src/core/types.ts";
 import type { Profile } from "../../src/worker/index.ts";
 import { Matcher } from "../../src/worker/matcher.ts";
 import {
-  account, advance, askedNames, breakAccount, catalogFail, HOUR, panelFail, refs, rewrite, saved, selection, shelfRefs, type Stub, usePanel,
+  account, advance, askedNames, breakAccount, catalogFail, fresh, HOUR, panelFail, refs, rewrite, saved, selection, shelfRefs, type Stub, usePanel,
 } from "./helpers.ts";
 
 usePanel(8082);
@@ -20,6 +20,10 @@ const nextAlarm = (stub: Stub) => runInDurableObject(stub, async (_, state) => (
 async function match(stub: Stub): Promise<number> {
   for (let rounds = 0; ; rounds++) if (rounds > 20 || !(await runDurableObjectAlarm(stub))) return rounds;
 }
+
+const streams = async (get: (path: string) => Promise<{ body: string }>, path: string) =>
+  JSON.parse((await get(path)).body).streams as { description: string; url: string; behaviorHints: { bingeGroup?: string } }[];
+const EPISODE = "/stream/series/tt1748166%3A1%3A2.json";
 
 afterEach(() => catalogFail(false));
 
@@ -85,7 +89,7 @@ test("yenilemeden sonra yalnızca yeni adlar, eşleşmeyenler 30 günde bir soru
   await match(stub);
   expect(await askedNames()).toEqual([]);
   expect((await library(stub))!.matched).toBe(4);
-  await runInDurableObject(stub, (_, state) => void state.storage.sql.exec("UPDATE match SET at = at - ?", 31 * DAY));
+  await runInDurableObject(stub, (_, state) => void state.storage.sql.exec("UPDATE match SET retry = retry - ?", 31 * DAY));
   await stub.refreshNow();
   await match(stub);
   expect((await askedNames()).sort()).toEqual(["Köy Günlükleri", "Köyün Traktörü"]);
@@ -98,6 +102,34 @@ test("arşiv okunamazsa eski raflar kalır, kanallar yenilenir", async () => {
   expect(await stub.refreshNow()).toEqual({ ok: true });
   expect((await library(stub))!.titles).toBe(6);
   expect(await metas("/catalog/tv/ara/search=simsek.json")).toHaveLength(1);
+});
+
+const viaLink = { m3uUrl: "http://panel.example:8082/get.php?username=apisiz&password=parola" };
+
+test("API kapanıp M3U yedeğine düşülünce raflar kalır", async () => {
+  const { stub, get } = await saved("kullanici", chosen);
+  await match(stub);
+  await breakAccount(stub, "apisiz", viaLink);
+  expect(await stub.refreshNow()).toEqual({ ok: true });
+  expect(await library(stub)).toMatchObject({ titles: 6, matched: 4 });
+  expect(await streams(get, "/stream/movie/tt0063350.json")).toHaveLength(3);
+});
+
+test("yalnızca dizi listesi okunamazsa filmler yenilenir, eski dizi rafı kalır", async () => {
+  const { stub } = await saved("kullanici", chosen);
+  await breakAccount(stub, "yarim-arsiv");
+  expect(await stub.refreshNow()).toEqual({ ok: true });
+  expect((await stub.status()).categories.flatMap((c) => c.kind ?? [])).toEqual(["movie", "movie", "movie", "series"]);
+  expect((await library(stub))!.titles).toBe(6);
+});
+
+test("aynı sunucuda hesap değişince eşleşmeler durur, başka sunucuda yılsız adlar yeniden sorulur", async () => {
+  const { stub } = await saved("kullanici", chosen);
+  await match(stub);
+  await stub.save({ source: account("kullanici"), selection: chosen });
+  expect(await library(stub)).toEqual({ titles: 6, matched: 4, waiting: 0 });
+  await stub.save({ source: { ...account("kullanici"), server: "http://panel.example:8083" }, selection: chosen });
+  expect(await library(stub)).toEqual({ titles: 6, matched: 3, waiting: 3 });
 });
 
 test("başka sağlayıcıya geçince eskisinin rafları kalmaz", async () => {
@@ -127,22 +159,40 @@ test("güncellemeden gelen profile raflar bir kez kendiliğinden eklenir", async
   expect(await stub.status()).toMatchObject({ revision: 3, selection });
 });
 
+test("güncellemeden sonra ilk yenilemede okunamayan raflar, okununca eklenir", async () => {
+  const { stub } = await saved();
+  await rewrite<{ account: object; categories: { kind?: string }[] }>(stub, "index", ({ account, categories }) => ({
+    account, categories: categories.filter((c) => !c.kind),
+  }));
+  const kinds = async () => (await stub.status()).selection!.discover.flatMap(({ kind }) => kind ?? []);
+  await breakAccount(stub, "apisiz", viaLink);
+  await stub.refreshNow();
+  expect(await kinds()).toEqual([]);
+  await breakAccount(stub, "yarim-arsiv");
+  await stub.refreshNow();
+  expect(await kinds()).toEqual(["movie", "movie"]);
+  await breakAccount(stub, "kullanici");
+  await stub.refreshNow();
+  expect(await kinds()).toEqual(["movie", "movie", "series"]);
+});
+
 test("her şeyi silmek eşleşmeleri ve alarmı siler, süren tur geri yazmaz", async () => {
   const { stub } = await saved("kullanici", chosen);
   await runInDurableObject<Profile, void>(stub, async (instance, state) => {
     const round = instance.alarm();
     await instance.wipe();
     await round;
-    expect(state.storage.sql.exec("SELECT key FROM match").toArray()).toEqual([]);
+    for (const table of ["match", "info", "chunk"]) expect(state.storage.sql.exec(`SELECT * FROM ${table}`).toArray()).toEqual([]);
     expect(await state.storage.getAlarm()).toBeNull();
   });
 });
 
 test("saklanan veride film adı düz metin olarak bulunmaz", async () => {
-  const { stub } = await saved("kullanici", chosen);
+  const { stub, get } = await saved("kullanici", chosen);
   await match(stub);
+  await get(EPISODE);
   await runInDurableObject(stub, (_, state) => {
-    const rows = ["chunk", "kv", "state", "match"].flatMap((table) => state.storage.sql.exec(`SELECT * FROM ${table}`).toArray());
+    const rows = ["chunk", "kv", "state", "match", "info"].flatMap((table) => state.storage.sql.exec(`SELECT * FROM ${table}`).toArray());
     const plain = rows.flatMap((row) => Object.values(row)).map((v) => (v instanceof ArrayBuffer ? new TextDecoder().decode(v) : String(v))).join("\n");
     expect(plain).toContain("tt0063350");
     expect(plain).not.toMatch(/Gecesi|Pioneer|Traktör/i);
@@ -158,20 +208,48 @@ test("denetleme listesi sağlayıcının adıyla bulunan filmi yan yana verir", 
   expect(unmatched.sort()).toEqual(["Köy Günlükleri", "Köyün Traktörü"]);
 });
 
-test("tek filmin bilgisi bozuksa iş sürer, sağlayıcı hiç yanıt vermiyorsa ara verilir", async () => {
-  const { stub } = await saved("kullanici", chosen);
-  await runInDurableObject(stub, async (_, state) => {
-    const matcher = new Matcher(state.storage.sql);
-    const pending = ["1", "2"].map((id) => ({ ...Matcher.of("movie", { id: `f${id}`, name: "Yılsız Film", added: 0 }, Date.now()), key: id }));
-    const f = (url: string) => fetch(url);
-    const broken = await matcher.round(pending, f, async (_kind, id) => {
-      if (id === "f1") throw new Error("bozuk");
-      return { year: 1968 };
-    });
-    expect(broken).toEqual({ done: new Map([["2", "tt0063350"], ["1", null]]), failed: false });
-    expect(await matcher.round(pending, f, () => Promise.reject(new Error("kapalı")))).toEqual({ done: new Map(), failed: true });
-  });
-});
+const NOW = Date.UTC(2026, 11, 26);
+const f = (url: string) => fetch(url);
+const undated = (id: string) => Matcher.of("movie", { id, name: "Yılsız Film", added: 0 }, NOW);
+const withMatcher = (work: (matcher: Matcher) => Promise<void>) =>
+  runInDurableObject(fresh(), (_, state) => work(new Matcher(state.storage.sql)));
+
+test("adları aynı, yılları yazılmamış iki filmden yalnızca doğrusu eşleşir", () =>
+  withMatcher(async (matcher) => {
+    const films = [undated("f1"), undated("f2")];
+    const result = await matcher.round(films, f, async (_kind, id) => ({ year: id === "f1" ? 1968 : 2019 }));
+    matcher.write(result, NOW);
+    expect(matcher.imdbOf(films.map(({ key }) => key))).toEqual(new Map([[films[0]!.key, "tt0063350"]]));
+  }));
+
+test("sağlayıcı bilgi vermese de yılı belli filmler eşleşir, ötekiler eşleşmedi sayılmaz", () =>
+  withMatcher(async (matcher) => {
+    const dated = Array.from({ length: 200 }, (_, i) => ({
+      ...Matcher.of("movie", { id: `f${i}`, name: "Yaşayan Ölülerin Gecesi (1968)", added: 0 }, NOW), key: `yilli-${i}`,
+    }));
+    const films = [...Array.from({ length: 20 }, (_, i) => undated(`f9${i}`)), ...dated];
+    let rounds = 0;
+    for (let pending = films; pending.length > 0 && rounds < 12; rounds++) {
+      const result = await matcher.round(pending, f, () => Promise.reject(new Error("kapalı")));
+      expect(result.failed).toBe(false);
+      matcher.write(result, NOW);
+      pending = matcher.pending(films, NOW);
+    }
+    expect(rounds).toBeLessThan(12);
+    expect(matcher.counts(films, NOW)).toEqual({ titles: 220, matched: 200, waiting: 0 });
+    // Bilgisi alınamayanlar bir ay değil, 6 saat sonra yeniden sorulur.
+    expect(matcher.pending(films, NOW + 5 * HOUR)).toHaveLength(0);
+    expect(matcher.pending(films, NOW + 6 * HOUR)).toHaveLength(20);
+  }));
+
+test("sağlayıcı isteği yönlendirilse de bir tur 50 dış isteği aşmaz", () =>
+  withMatcher(async (matcher) => {
+    let requests = 0;
+    const films = Array.from({ length: 60 }, (_, i) => undated(`f${i}`));
+    await matcher.round(films, (url) => (requests++, fetch(url)), async () => ((requests += 2), { tmdb: 10331 }));
+    expect(requests).toBeGreaterThan(30);
+    expect(requests).toBeLessThanOrEqual(45);
+  }));
 
 test("satırlar istenirken kayıt da yapılırsa raf ekleme yeni seçimi ezmez", async () => {
   const { stub } = await saved();
@@ -182,10 +260,6 @@ test("satırlar istenirken kayıt da yapılırsa raf ekleme yeni seçimi ezmez",
   await Promise.all([stub.refreshNow(), stub.save({ selection: only })]);
   expect((await stub.status()).selection!.home).toEqual(only.home);
 });
-
-const streams = async (get: (path: string) => Promise<{ body: string }>, path: string) =>
-  JSON.parse((await get(path)).body).streams as { description: string; url: string; behaviorHints: { bingeGroup?: string } }[];
-const EPISODE = "/stream/series/tt1748166%3A1%3A2.json";
 
 test("satırda eşleşen film bir kez, IMDb numarasıyla çıkar", async () => {
   const { stub, metas } = await saved("kullanici", chosen);
@@ -243,6 +317,8 @@ test("dizi bölümü bulunur, bölüm listesi saklanır", async () => {
       description: "IPTV · Pioneer One", url: `https://bizimtv.example/${token}/yayin/d1-102.mp4`, behaviorHints: { bingeGroup: "bizimtv-d1" },
     });
     await panelFail(true);
+    // Boş duran eklentinin belleği birkaç saniyede silinir; liste bunu da atlatmalıdır.
+    await evictDurableObject(stub);
     expect(await streams(get, "/stream/series/tt1748166%3A1%3A1.json")).toHaveLength(1);
     expect(await streams(get, "/stream/series/tt1748166%3A9%3A9.json")).toEqual([]);
     await advance(stub, 7 * HOUR);

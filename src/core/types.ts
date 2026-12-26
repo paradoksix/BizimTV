@@ -62,14 +62,16 @@ export interface Shelf {
   titles: Title[];
 }
 
+/** Türlerine göre raflar. Okunamayan tür bulunmaz; sağlayıcıda olmayan tür boştur. */
+export type Shelves = Partial<Record<Kind, Shelf[]>>;
+
 export interface Snapshot {
   version: 1;
   source: "xtream" | "m3u";
   fetchedAt: number;
   account: Account;
   categories: Category[];
-  /** Okunamadıysa yoktur; sağlayıcının arşivi yoksa boştur. */
-  shelves?: Shelf[] | undefined;
+  shelves: Shelves;
 }
 
 /** Zamanlar milisaniyedir. */

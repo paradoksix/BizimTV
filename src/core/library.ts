@@ -1,7 +1,7 @@
 import { SourceError } from "./errors.ts";
 import { LIST_STALL_MS } from "./http.ts";
 import { isAdultName, refId, webAddress } from "./text.ts";
-import type { Fetch, Kind, Shelf, Title, XtreamSource } from "./types.ts";
+import type { Fetch, Kind, Shelf, Shelves, Title, XtreamSource } from "./types.ts";
 import { api, type Fields, isFields, rows, text } from "./xtream.ts";
 
 /** Sağlayıcının tek bir film ya da dizi için verdiği ayrıntı. */
@@ -78,8 +78,11 @@ async function shelvesOf(kind: Kind, source: XtreamSource, f: Fetch): Promise<Sh
   return filled;
 }
 
-export async function fetchShelves(source: XtreamSource, f: Fetch): Promise<Shelf[]> {
-  return [...(await shelvesOf("movie", source, f)), ...(await shelvesOf("series", source, f))];
+/** Türler ayrı okunur: bozuk ya da çok büyük bir liste ötekini ve canlı kanalları engellemez. */
+export async function fetchShelves(source: XtreamSource, f: Fetch): Promise<Shelves> {
+  const movie = await shelvesOf("movie", source, f).catch(() => undefined);
+  const series = await shelvesOf("series", source, f).catch(() => undefined);
+  return { ...(movie ? { movie } : {}), ...(series ? { series } : {}) };
 }
 
 const list = (value: unknown): string[] => text(value).split(",").map((part) => part.trim()).filter(Boolean);

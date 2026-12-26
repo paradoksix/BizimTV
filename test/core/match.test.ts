@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { cinemeta } from "../../mock/cinemeta.ts";
 import type { Info } from "../../src/core/library.ts";
-import { findImdb, matchKey, queryOf } from "../../src/core/match.ts";
+import { findImdb, matchKey, queryOf, UNDATED } from "../../src/core/match.ts";
 import type { Fetch, Title } from "../../src/core/types.ts";
 
 const NOW = Date.UTC(2026, 11, 26);
@@ -40,9 +40,16 @@ test("listenin verdiği yıl addakinden önce gelir", () => {
 });
 
 test("anahtar yazım farkına bakmaz, tür ve yıla bakar", () => {
-  const key = matchKey("movie", { text: "ŞİMŞEK", year: 2001 });
-  expect(matchKey("movie", { text: "simsek", year: 2001 })).toBe(key);
-  expect(new Set([key, matchKey("series", { text: "simsek", year: 2001 }), matchKey("movie", { text: "simsek" })]).size).toBe(3);
+  const key = matchKey("movie", { text: "ŞİMŞEK", year: 2001 }, "f1");
+  expect(matchKey("movie", { text: "simsek", year: 2001 }, "f2")).toBe(key);
+  expect(new Set([key, matchKey("series", { text: "simsek", year: 2001 }, "f1"), matchKey("movie", { text: "simsek" }, "f1")]).size).toBe(3);
+});
+
+test("yılı bilinmeyen adaşlar aynı kararı paylaşmaz", () => {
+  const [a, b] = ["f1", "f2"].map((id) => matchKey("movie", { text: "Aslan Kral" }, id));
+  expect(a).not.toBe(b);
+  expect([a, b].every((key) => key!.startsWith(UNDATED))).toBe(true);
+  expect(matchKey("movie", { text: "Aslan Kral", year: 1994 }, "f1").startsWith(UNDATED)).toBe(false);
 });
 
 const film = (text: string, year?: number) => ({ text, ...(year ? { year } : {}) });
@@ -61,11 +68,13 @@ test.each<[string, ReturnType<typeof film>, Info, string | null, number]>([
   ["doğrusu ikinci sırada", film("İkinci Sırada", 2005), {}, null, 1],
   ["sonucun tarihi yok", film("Tarihsiz", 2005), {}, null, 1],
 ])("eşleştirme: %s", async (_, query, info, imdb, requests) => {
-  expect(await findImdb("movie", query, viaCinemeta, async () => info)).toEqual({ imdb, requests });
+  let count = 0;
+  const f: Fetch = (url, init) => (count++, viaCinemeta(url, init));
+  expect([await findImdb("movie", query, f, async () => (count++, info)), count]).toEqual([imdb, requests]);
 });
 
 test("dizide yıl aralığının başı sayılır", async () => {
-  expect(await findImdb("series", film("Pioneer One", 2010), viaCinemeta, async () => ({}))).toEqual({ imdb: "tt1748166", requests: 1 });
+  expect(await findImdb("series", film("Pioneer One", 2010), viaCinemeta, async () => ({}))).toBe("tt1748166");
 });
 
 test("gereksizse sağlayıcıya sorulmaz", async () => {

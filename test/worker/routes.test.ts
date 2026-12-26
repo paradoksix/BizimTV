@@ -15,7 +15,7 @@ beforeEach(() =>
   runInDurableObject<Profile, void>(profile(), async (instance, state) => {
     await instance.wipe();
     instance.now = Date.now;
-    for (const table of ["chunk", "kv", "state", "match"]) state.storage.sql.exec(`DELETE FROM ${table}`);
+    for (const table of ["chunk", "kv", "state", "match", "info"]) state.storage.sql.exec(`DELETE FROM ${table}`);
   }),
 );
 

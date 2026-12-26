@@ -84,6 +84,7 @@ export interface OpenRequest {
 
 export type Opening = { kind: "redirect"; url: string } | { kind: "playlist"; body: string } | { kind: "refused" } | { kind: "missing" };
 
+type Detail = Info & { episodes?: Episode[] };
 type Page = Extract<Route, { kind: "meta" | "stream" }>;
 
 /** Kapının göstereceği yer. */
@@ -113,8 +114,8 @@ interface Index {
   account: Account;
   /** Canlı kategoriler, sonra raflar. */
   categories: CategoryInfo[];
-  /** Raflar en az bir kez okundu mu? Film desteğinden önce kaydedilmiş profilde yoktur. */
-  library?: boolean;
+  /** Rafları en az bir kez okunmuş türler. Film desteğinden önce kaydedilmiş profilde yoktur. */
+  read?: Kind[];
 }
 
 interface State {
@@ -185,10 +186,19 @@ function cloudSource(input: unknown): Source {
 
 const channelsInfo = ({ id, name, adult, channels }: Category): CategoryInfo => ({ id, name, adult, count: channels.length });
 const shelfInfo = ({ id, name, adult, kind, titles }: Shelf): CategoryInfo => ({ id, name, adult, kind, count: titles.length });
-const infosOf = ({ categories, shelves = [] }: Snapshot): CategoryInfo[] => [...categories.map(channelsInfo), ...shelves.map(shelfInfo)];
+const KINDS: Kind[] = ["movie", "series"];
+/** Rafların `chunk` kimlikleri türün harfiyle başlar. */
+const CHUNK_PREFIX: Record<Kind, string> = { movie: "f", series: "d" };
+const infosOf = ({ categories, shelves }: Snapshot): CategoryInfo[] => [
+  ...categories.map(channelsInfo),
+  ...KINDS.flatMap((kind) => shelves[kind] ?? []).map(shelfInfo),
+];
 
 const isLive = ({ kind }: CategoryRef): boolean => kind === undefined;
 const openIds = ({ home, discover }: Selection): Set<string> => new Set([...home, ...discover].map(({ id }) => id));
+
+const sameServer = (a: Source | undefined, b: Source | undefined): boolean =>
+  a?.kind === "xtream" && b?.kind === "xtream" && a.base === b.base;
 
 /** Rastgele en çok `count` öğe. */
 function sample<T>(items: T[], count: number): T[] {
@@ -223,7 +233,8 @@ export class Profile extends DurableObject<Env> {
   /** Kaynak her değiştiğinde artar; eski kaynağın süren yenilemesi böylece yazılmaz. */
   #epoch = 0;
   readonly #epg = new Map<string, { until: number; list: Programme[] }>();
-  readonly #infos = new Map<string, { until: number; info: Promise<Info & { episodes?: Episode[] }> }>();
+  /** Süren bilgi istekleri; Stremio aynı bölümü art arda sorabilir. */
+  readonly #asking = new Map<string, Promise<Detail>>();
   /** En yenisi başta. */
   #openings: Promise<StoredOpening[]> | undefined;
   #openingsWrite: Promise<void> = Promise.resolve();
@@ -236,6 +247,7 @@ export class Profile extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS chunk (cat TEXT, part INTEGER, iv BLOB, data BLOB, PRIMARY KEY (cat, part));
       CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, iv BLOB, data BLOB);
       CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT);
+      CREATE TABLE IF NOT EXISTS info (id TEXT PRIMARY KEY, until INTEGER, iv BLOB, data BLOB);
     `);
     this.#matcher = new Matcher(ctx.storage.sql);
   }
@@ -334,14 +346,14 @@ export class Profile extends DurableObject<Env> {
     const pending = this.#matcher.pending(titles, this.now());
     if (pending.length === 0) return;
 
-    const { done, failed } = await this.#matcher.round(pending, request, (kind, id) =>
+    const round = await this.#matcher.round(pending, request, (kind, id) =>
       kind === "movie" ? fetchFilmInfo(source, id, request) : fetchSeriesInfo(source, id, request),
     );
     // Bu arada profil silindiyse yazılmaz; kaynak değiştiyse yeni kayıt kendi alarmını kurmuştur.
     if (epoch !== this.#epoch) return;
-    this.#matcher.write(done, this.now());
-    if (failed) await this.#matchIn(PAUSE_MS);
-    else if (done.size < pending.length) await this.#matchIn(NEXT_ROUND_MS);
+    this.#matcher.write(round, this.now());
+    if (round.failed) await this.#matchIn(PAUSE_MS);
+    else if (round.done.size + round.postponed.length < pending.length) await this.#matchIn(NEXT_ROUND_MS);
   }
 
   async samples(): Promise<Samples> {
@@ -365,10 +377,10 @@ export class Profile extends DurableObject<Env> {
   async wipe(): Promise<void> {
     this.#epoch++;
     this.#epg.clear();
-    this.#infos.clear();
+    this.#asking.clear();
     this.#openings = undefined;
     this.ctx.storage.transactionSync(() => {
-      this.ctx.storage.sql.exec("DELETE FROM chunk; DELETE FROM kv");
+      this.ctx.storage.sql.exec("DELETE FROM chunk; DELETE FROM kv; DELETE FROM info");
       // Parola kilidi kalır; silme, deneme hakkını tazelememelidir.
       this.ctx.storage.sql.exec("DELETE FROM state WHERE key NOT IN ('attempts', 'lockedUntil')");
       this.#matcher.clear();
@@ -554,7 +566,7 @@ export class Profile extends DurableObject<Env> {
 
     const found = await Promise.all(
       mine.map(async (item): Promise<FileOption[]> => {
-        const { episodes = [] } = await this.#info(item).catch((): Info & { episodes?: Episode[] } => ({}));
+        const { episodes = [] } = await this.#info(item).catch((): Detail => ({}));
         const match = episodes.find((e) => e.season === Number(season) && e.episode === Number(episode));
         const { id: series, name } = item.title;
         return match ? [{ name, file: `${series}-${match.id}`, ext: match.ext, group: `bizimtv-${series}` }] : [];
@@ -563,20 +575,34 @@ export class Profile extends DurableObject<Env> {
     return found.flat();
   }
 
-  /** Sağlayıcının ayrıntısı; başarısız istek saklanmaz. */
-  #info({ kind, title }: Item): Promise<Info & { episodes?: Episode[] }> {
+  /** Sağlayıcının ayrıntısı. Bellek birkaç saniyede boşaldığı için saklanır; başarısız istek saklanmaz. */
+  #info(item: Item): Promise<Detail> {
+    const { id } = item.title;
+    const running = this.#asking.get(id);
+    if (running) return running;
+    const asking = this.#storedInfo(item).finally(() => {
+      if (this.#asking.get(id) === asking) this.#asking.delete(id);
+    });
+    this.#asking.set(id, asking);
+    return asking;
+  }
+
+  async #storedInfo({ kind, title: { id } }: Item): Promise<Detail> {
+    const epoch = this.#epoch;
+    const { sql } = this.ctx.storage;
     const now = this.now();
-    const cached = this.#infos.get(title.id);
-    if (cached && cached.until > now) return cached.info;
-    const info = this.#secret<Source>("source").then((source) => {
-      if (source?.kind !== "xtream") throw new SourceError("invalid_input");
-      return kind === "movie" ? fetchFilmInfo(source, title.id, request) : fetchSeriesInfo(source, title.id, request);
-    });
-    if (this.#infos.size >= 200) this.#infos.clear();
-    this.#infos.set(title.id, { until: now + INFO_MS, info });
-    info.catch(() => {
-      if (this.#infos.get(title.id)?.info === info) this.#infos.delete(title.id);
-    });
+    const [stored] = sql.exec<{ iv: ArrayBuffer; data: ArrayBuffer }>("SELECT iv, data FROM info WHERE id = ? AND until > ?", id, now).toArray();
+    const known = stored && (await unseal<Detail>(await this.#vaultKey(), stored).catch(() => undefined));
+    if (known) return known;
+
+    const source = await this.#secret<Source>("source");
+    if (source?.kind !== "xtream") throw new SourceError("invalid_input");
+    const info = kind === "movie" ? await fetchFilmInfo(source, id, request) : await fetchSeriesInfo(source, id, request);
+    const { iv, data } = await seal(await this.#vaultKey(), info);
+    if (epoch === this.#epoch) {
+      sql.exec("DELETE FROM info WHERE until <= ?", now);
+      sql.exec("INSERT OR REPLACE INTO info VALUES (?, ?, ?, ?)", id, now + INFO_MS, iv, data);
+    }
     return info;
   }
 
@@ -650,10 +676,11 @@ export class Profile extends DurableObject<Env> {
   async #write({ epoch, snapshot, ...change }: Change): Promise<boolean> {
     const key = await this.#vaultKey();
     const old = change.source ? undefined : await this.#secret<Index>("index");
+    const formerSource = change.source && (await this.#secret<Source>("source"));
     let { selection } = change;
-    // Raflar okunamadıysa eskileri kalır.
-    const keepShelves = snapshot !== undefined && snapshot.shelves === undefined;
-    const lists = snapshot ? [...snapshot.categories, ...(snapshot.shelves ?? [])] : [];
+    // Okunamayan türün eski rafları kalır.
+    const read = KINDS.filter((kind) => snapshot?.shelves[kind]);
+    const lists = snapshot ? [...snapshot.categories, ...read.flatMap((kind) => snapshot.shelves[kind]!)] : [];
     const parts: (Sealed & { cat: string; part: number })[] = [];
     for (const list of lists) {
       const items: unknown[] = "titles" in list ? list.titles : list.channels;
@@ -663,14 +690,14 @@ export class Profile extends DurableObject<Env> {
     }
     let index: Sealed | undefined;
     if (snapshot) {
-      const kept = keepShelves ? (old?.categories ?? []).filter((c) => !isLive(c)) : [];
-      const library = !keepShelves || old?.library === true;
-      index = await seal(key, { account: snapshot.account, categories: [...infosOf(snapshot), ...kept], library } satisfies Index);
-      if (old && !old.library && library && !selection) {
-        const current = await this.#secret<Selection>("selection");
-        const wider = current && withShelves(current, (snapshot.shelves ?? []).map(shelfInfo));
-        if (wider && wider.discover.length > current.discover.length) selection = wider;
-      }
+      const shelves = KINDS.flatMap((kind) => snapshot.shelves[kind]?.map(shelfInfo) ?? old?.categories.filter((c) => c.kind === kind) ?? []);
+      const seen = new Set([...(old?.read ?? []), ...read]);
+      index = await seal(key, { account: snapshot.account, categories: [...snapshot.categories.map(channelsInfo), ...shelves], read: [...seen] } satisfies Index);
+      // İlk kez okunan türün rafları, kullanıcı seçmiş gibi Keşfet'te açılır.
+      const first = old ? read.filter((kind) => !old.read?.includes(kind)) : [];
+      const current = first.length > 0 && !selection ? await this.#secret<Selection>("selection") : undefined;
+      const wider = current && withShelves(current, shelves.filter((c) => c.kind && first.includes(c.kind)));
+      if (wider && wider.discover.length > current.discover.length) selection = wider;
     }
     const source = change.source && (await seal(key, change.source));
     const chosen = selection && (await seal(key, selection));
@@ -681,14 +708,18 @@ export class Profile extends DurableObject<Env> {
       const { sql } = this.ctx.storage;
       if (snapshot && index) {
         this.#epg.clear();
-        this.#infos.clear();
-        sql.exec(keepShelves && !source ? "DELETE FROM chunk WHERE cat LIKE 'c%'" : "DELETE FROM chunk");
+        sql.exec("DELETE FROM info");
+        const replaced = source ? ["c", ...KINDS.map((kind) => CHUNK_PREFIX[kind])] : ["c", ...read.map((kind) => CHUNK_PREFIX[kind])];
+        for (const prefix of replaced) sql.exec("DELETE FROM chunk WHERE substr(cat, 1, 1) = ?", prefix);
         for (const { cat, part, iv, data } of parts) sql.exec("INSERT INTO chunk VALUES (?, ?, ?, ?)", cat, part, iv, data);
         this.#putSecret("index", index);
         this.#set({ fetchedAt: snapshot.fetchedAt });
         sql.exec("DELETE FROM state WHERE key IN ('failedAt', 'lastError')");
       }
-      if (source) this.#putSecret("source", source);
+      if (source) {
+        this.#putSecret("source", source);
+        if (!sameServer(formerSource, change.source)) this.#matcher.forgetUndated();
+      }
       if (chosen) {
         this.#putSecret("selection", chosen);
         this.#set({ token: this.#get("token") ?? newToken(), revision: (this.#get("revision") ?? 0) + 1 });
