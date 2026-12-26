@@ -1,7 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterEach, expect, test, vi } from "vitest";
 import { importKey, seal, unseal } from "../../src/worker/vault.ts";
-import { account, advance, breakAccount, fresh, HOUR, panelCount, panelFail, refs, row, saved, selection } from "./helpers.ts";
+import { account, advance, breakAccount, endAccount, fresh, HOUR, panelCount, panelFail, refs, row, saved, selection } from "./helpers.ts";
 
 afterEach(() => panelFail(false));
 
@@ -18,7 +18,7 @@ test("tanım seçilen satırları taşır", async () => {
   const { get } = await saved();
   const reply = await get("/manifest.json");
   expect(JSON.parse(reply.body).catalogs.map((c: { name: string }) => c.name)).toEqual(["Spor", "Tüm kanallar", "Kanallar"]);
-  expect(reply.cache).toBe("max-age=300");
+  expect(reply.cache).toBe("no-store"); // satırlar değişince hemen yeni tanım kurulabilsin
 });
 
 test("ana sayfa satırı", async () => {
@@ -128,6 +128,37 @@ test("eski liste varken süre dolarsa neden en başta", async () => {
   expect(JSON.parse((await get("/stream/tv/bizimtv%3Abilgi-expired.json")).body)).toEqual({ streams: [] });
 });
 
+test("hesabın süresi liste tazeyken dolarsa neden hemen görünür, uzatılınca kendiliğinden kalkar", async () => {
+  const { stub, metas } = await saved();
+  await endAccount(stub);
+  expect((await stub.status()).lastError).toBe("expired");
+  expect((await metas(row("Spor"))).map((m) => m.name)).toEqual(["Hesabın süresi dolmuş", "ŞİMŞEK SPOR HD", "Spor Yedek"]);
+  // Uydurma sağlayıcı hesabı uzatılmış bildirir; satırın istenmesi yenilemeyi başlatmış olmalıdır.
+  await vi.waitFor(async () => expect((await stub.status()).lastError).toBeUndefined());
+  expect(await metas(row("Spor"))).toHaveLength(2);
+});
+
+test("hesap hatası giderilince kart bir dakika içinde kalkar", async () => {
+  const { stub, metas } = await saved();
+  await breakAccount(stub, "suresi-dolmus");
+  await stub.refreshNow();
+  await breakAccount(stub, "kullanici");
+  await advance(stub, 61_000);
+  expect(await metas(row("Spor"))).toHaveLength(3);
+  await vi.waitFor(async () => expect(await metas(row("Spor"))).toHaveLength(2));
+});
+
+test("sağlayıcı bir günden uzun süre yanıt vermezse nedeni de görünür", async () => {
+  const { stub, metas } = await saved();
+  await breakAccount(stub, "reddet");
+  await advance(stub, 7 * HOUR);
+  await stub.refreshNow();
+  expect(await metas(row("Spor"))).toHaveLength(2);
+  await advance(stub, 20 * HOUR);
+  await stub.refreshNow();
+  expect((await metas(row("Spor")))[0]!.name).toBe("Sağlayıcı bağlantıyı reddetti");
+});
+
 test("kategori kaybolursa kart bir kez çıkar", async () => {
   const { metas } = await saved();
   expect((await metas("/catalog/tv/cyok.json")).map((m) => m.name)).toEqual(["Bu kategori listede artık yok"]);
@@ -176,6 +207,22 @@ test("sağlayıcı değişirken aynı adlı kategorilerin seçimi önerilir", as
   const { stub } = await saved();
   const result = await stub.probe(account("kullanici"));
   expect(result).toMatchObject({ defaults: selection });
+});
+
+test("başka sağlayıcı sınanırken yeni kategoriler açık önerilir", async () => {
+  const { stub } = await saved();
+  const result = await stub.probe(account("buyuk"));
+  if ("error" in result) throw new Error(result.error);
+  expect(result.defaults.home).toEqual([]);
+  expect(result.defaults.discover.length).toBeGreaterThan(150);
+});
+
+test("kaydedilirken silinen profil geri gelmez", async () => {
+  const { stub } = await saved();
+  const saving = stub.save({ source: account("buyuk"), selection: { home: refs("Büyük Kategori 1"), discover: [] } });
+  await stub.wipe();
+  expect(await saving).toEqual({ error: "changed" });
+  expect(await stub.status()).toEqual({ categories: [], revision: 0 });
 });
 
 test("sınama kayıtlı kaynağı bozmaz", async () => {

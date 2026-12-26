@@ -68,6 +68,23 @@ test("varsayılan seçime 10 ana sayfa satırı eklenince de bütçe aşılmaz",
   expect(checkSelection({ home: discover.slice(0, 10), discover })).toBeNull();
 });
 
+test("sağlayıcı değişince bilinen kategoriler seçimini korur, yeniler açık gelir", () => {
+  const previous = {
+    known: new Set(["Spor", "Haber", "Belgesel", "Gitti"].map(categoryId)),
+    selection: { home: [ref("Spor"), ref("Gitti")], discover: [ref("Spor"), ref("Belgesel"), ref("Gitti")] },
+  };
+  const categories = [category("Haber"), category("Yeni"), category("Spor"), category("Belgesel"), category("Gece", [], true)];
+  expect(defaultSelection(categories, previous)).toEqual({ home: [ref("Spor")], discover: [ref("Yeni"), ref("Spor"), ref("Belgesel")] });
+});
+
+test("sağlayıcı değişince yer dolarsa eski seçim yenilerden önce gelir", () => {
+  const many = Array.from({ length: 900 }, (_, i) => category(`TR | Uzun Kategori Adı ${i}`));
+  const last = { id: many[899]!.id, name: many[899]!.name };
+  const proposal = defaultSelection(many, { known: new Set([last.id]), selection: { home: [last], discover: [last] } });
+  expect(proposal.discover.at(-1)).toEqual(last);
+  expect(checkSelection(proposal)).toBeNull();
+});
+
 test("az kategoride hepsi açık gelir", () => {
   expect(defaultSelection([category("A"), category("B")]).discover.map((c) => c.name)).toEqual(["A", "B"]);
 });
@@ -92,11 +109,11 @@ test("arama en çok 100 sonuç verir", () => {
   expect(searchChannels([category("A", channels)], "kanal")).toHaveLength(100);
 });
 
-test("sayfalama ve geçersiz logo", () => {
+test("sayfalama", () => {
   const channels = Array.from({ length: 150 }, (_, i) => ({
     id: `x${i}`,
     name: `K${i}`,
-    logo: i ? "http://logo.example/a.png" : "javascript:1",
+    ...(i ? { logo: "http://logo.example/a.png" } : {}),
   }));
   expect([0, 100, 200].map((skip) => catalogBody(channels, skip).metas.length)).toEqual([100, 50, 0]);
   expect(catalogBody(channels, 0).metas[0]).toEqual({ id: "bizimtv:x0", type: "tv", name: "K0", posterShape: "square" });

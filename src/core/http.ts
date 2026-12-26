@@ -5,6 +5,8 @@ import type { Fetch } from "./types.ts";
 export const MAX_BYTES = 24 * 1024 * 1024;
 
 const STALL_MS = 20_000;
+/** Büyük listeyi hazırlamak bazı panellerde uzun sürer; erken vazgeçmek engellenmiş gibi görünürdü. */
+export const LIST_STALL_MS = 60_000;
 const HEADERS = { "user-agent": "BizimTV/1.0", accept: "*/*" };
 
 function statusError(status: number): SourceError {
@@ -36,9 +38,9 @@ async function readBody(response: Response, stallMs: number, deadline: number): 
   }
 }
 
-/** `stallMs`: yanıtın başlaması ya da sonraki parçanın gelmesi için beklenen süre. Toplam süre bunun altı katıdır. */
+/** `stallMs`: yanıtın başlaması ya da sonraki parçanın gelmesi için beklenen süre. Toplam süre bunun üç katıdır. */
 export async function getText(url: string, f: Fetch, stallMs = STALL_MS): Promise<string> {
-  const deadline = Date.now() + stallMs * 6;
+  const deadline = Date.now() + stallMs * 3;
   const controller = new AbortController();
   try {
     const response = await within(f(url, { headers: HEADERS, signal: controller.signal }), stallMs);

@@ -29,5 +29,12 @@ export function categoryId(name: string): string {
 }
 
 export function isAdultName(name: string): boolean {
-  return /(^|[^a-z0-9])(xxx|adults?|porn[a-z]*|18\+|\+18|yetiskin[a-z]*)($|[^a-z0-9])/.test(fold(name));
+  return /xxx|porn|yetiskin|erotik|erotic|(^|[^a-z])(adults?|sexy?)($|[^a-z])|18\+|\+18/.test(fold(name));
+}
+
+/**
+ * Yalnızca okunabilir http(s) adresi. Stremio, adresi çözülemeyen kanalı satırdan hiç haber vermeden atar.
+ */
+export function webAddress(text: string | undefined): string | undefined {
+  return text && /^https?:\/\//i.test(text) && URL.canParse(text) ? text : undefined;
 }

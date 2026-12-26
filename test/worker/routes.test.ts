@@ -37,7 +37,7 @@ async function install() {
 test("eklenti yanıtı her kökene açık, bulunamayan da", async () => {
   const { token } = await install();
   const found = await visit(`/${token}/manifest.json`);
-  expect([found.status, found.headers.get("access-control-allow-origin"), found.headers.get("cache-control")]).toEqual([200, "*", "max-age=300"]);
+  expect([found.status, found.headers.get("access-control-allow-origin"), found.headers.get("cache-control")]).toEqual([200, "*", "no-store"]);
   expect(found.headers.get("content-type")).toContain("application/json");
   for (const path of [`/${"x".repeat(43)}/manifest.json`, "/manifest.json", "/olmayan"]) {
     const missing = await visit(path);

@@ -1,6 +1,6 @@
 import { ERROR_TEXT, type ErrorCode } from "./errors.ts";
 import { fold } from "./text.ts";
-import type { Category, CategoryRef, Channel, Format, Programme, Selection, Source } from "./types.ts";
+import type { Category, Channel, Format, Programme, Selection, Source } from "./types.ts";
 import { liveUrl } from "./xtream.ts";
 
 /** Stremio 8192 baytı aşan eklentiyi hesaba kaydetmez; kalanı adres ve bayraklar için paydır. */
@@ -118,16 +118,34 @@ export function checkSelection(selection: Selection): SelectionProblem | null {
   return manifestBytes(selection) > MANIFEST_BUDGET ? "too_big" : null;
 }
 
-export function defaultSelection(categories: Category[]): Selection {
-  const discover: CategoryRef[] = [];
-  let used = manifestBytes({ home: [], discover: [{ id: "", name: "" }] }) + HOME_RESERVE;
-  for (const { id, name, adult } of categories) {
-    if (adult) continue;
-    used += bytes(name) + 1;
-    if (used > MANIFEST_BUDGET) break;
-    discover.push({ id, name });
-  }
-  return { home: [], discover };
+export interface PreviousChoice {
+  /** Seçimin yapıldığı listedeki bütün kategoriler, işaretli olmayanlar da. */
+  known: ReadonlySet<string>;
+  selection: Selection;
+}
+
+/**
+ * Keşfet dolu, ana sayfa boş gelir; yetişkin kategoriler kapalıdır. Önceki seçim verilirse
+ * tanınan kategoriler durumunu korur, yalnızca yeni görülenler varsayılanı alır.
+ */
+export function defaultSelection(categories: Category[], previous?: PreviousChoice): Selection {
+  const refs = new Map(categories.map(({ id, name }) => [id, { id, name }]));
+  const home = (previous?.selection.home ?? []).flatMap(({ id }) => refs.get(id) ?? []);
+  const kept = new Set(previous?.selection.discover.map(({ id }) => id));
+
+  const blank = [{ id: "", name: "" }];
+  let used = Math.max(manifestBytes({ home, discover: blank }), manifestBytes({ home: [], discover: blank }) + HOME_RESERVE);
+  const open = new Set<string>();
+  const add = (wanted: Category[]) => {
+    for (const { id, name } of wanted) {
+      used += bytes(name) + 1;
+      if (used > MANIFEST_BUDGET) return;
+      open.add(id);
+    }
+  };
+  add(categories.filter(({ id }) => kept.has(id)));
+  add(categories.filter(({ id, adult }) => !adult && !previous?.known.has(id)));
+  return { home, discover: [...refs.values()].filter(({ id }) => open.has(id)) };
 }
 
 export function searchChannels(categories: Category[], query: string): Channel[] {
@@ -147,7 +165,7 @@ function preview(channel: Channel, category?: string): Meta {
     type: "tv",
     name: channel.name,
     posterShape: "square",
-    ...(channel.logo && /^https?:\/\//i.test(channel.logo) ? { poster: channel.logo } : {}),
+    ...(channel.logo ? { poster: channel.logo } : {}),
     ...(category ? { genres: [category] } : {}),
   };
 }

@@ -104,7 +104,7 @@ Yayınlar:  ▸ HLS     ▸ TS (HLS açılmazsa)
 - Program bilgisi, şu anki program bitene kadar saklanır. Saatler Türkiye saatidir.
 
 **Hatalar**
-- Yenileme başarısızsa son iyi liste kullanılır. Neden hesapla ilgiliyse (süre dolmuş, şifre yanlış) satırın başına bunu söyleyen kart eklenir.
+- Yenileme başarısızsa son iyi liste kullanılır. Neden hesapla ilgiliyse (süre dolmuş, şifre yanlış) satırın başına bunu söyleyen kart eklenir. Sürenin dolması, saklanan bitiş tarihinden hemen anlaşılır. Diğer nedenler (yanıt yok, reddedildi) bir günden uzun sürerse aynı kart çıkar.
 - Listesi okunamayan kaynak kaydedilmez; nedeni kurulum sayfasında yazar. Bu yüzden TV'de listesiz satır oluşmaz.
 
 ## Gizlilik ve güvenlik
@@ -151,9 +151,11 @@ Cloudflare belgeleri, büyük listelerin ücretsiz planda işlenip işlenemeyece
 |---|---|
 | 0–10 dk | Cloudflare'den bağlantı ve hesap durumu. Olmuyorsa aynı sınama evden; sonuç A/C kararını verir |
 | 10–25 dk | Tüm yanıtları kaydetme (canlı, film, dizi, program bilgisi). Kayıt kullanıcının bilgisayarında kalır, bilgiler ayıklanır |
-| 25–70 dk | TV'de farklı kategorilerden 10 kanal, HLS ve TS, kanal değiştirme, bir kanalı 20 dk izleme |
-| 70–90 dk | M3U bağlantısıyla aynı hesap |
-| 90–120 dk | Düzeltme ve yeniden deneme payı |
+| 25–75 dk | TV'de farklı kategorilerden 10 kanal, HLS ve TS, kanal değiştirme, bir kanalı 20 dk izleme |
+| 75–110 dk | Düzeltme ve yeniden deneme payı |
+| Bitişte | Süre dolunca TV'de nedenin görünmesi |
+
+`get.php` bağlantısı Xtream olarak açıldığı için M3U'ya ayrı süre ayrılmaz; M3U yanıtı kayıt sırasında alınır ve sonradan testlerde kullanılır.
 
 ## Tamamlanmış sayılması için
 

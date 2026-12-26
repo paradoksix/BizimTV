@@ -3,13 +3,16 @@ import { type ErrorCode, SourceError } from "../core/errors.ts";
 import { loadSnapshot } from "../core/snapshot.ts";
 import { hasNumericHost, parseSource } from "../core/source.ts";
 import {
-  buildManifest, catalogBody, checkSelection, defaultSelection, ID_PREFIX, infoCard, infoCodeOf, type InfoCode, metaBody,
+  buildManifest, catalogBody, checkSelection, defaultSelection, ID_PREFIX, infoCard, infoCodeOf, metaBody,
   parseRoute, searchChannels, type SelectionProblem, streamBody,
 } from "../core/stremio.ts";
 import { categoryId } from "../core/text.ts";
 import type { Account, Category, CategoryRef, Channel, Fetch, Programme, Selection, Snapshot, Source } from "../core/types.ts";
 import { fetchShortEpg } from "../core/xtream.ts";
 import { importKey, seal, type Sealed, unseal } from "./vault.ts";
+
+/** "changed": kayıt sürerken profil silindi ya da başka bir kayıt araya girdi. */
+export type SaveProblem = ErrorCode | SelectionProblem | "changed";
 
 export interface CategoryInfo extends CategoryRef {
   count: number;
@@ -64,11 +67,14 @@ const NO_EPG_MS = 10 * 60_000;
 /** Bir satır en çok 8 MB olabilir; çok kanallı kategori parçalara bölünür. */
 const CHANNELS_PER_PART = 2_000;
 
+/** Hesapla ilgisi belirsiz bir sorun ancak bu kadar sürerse satırda gösterilir. */
+const LONG_FAILURE_MS = 24 * 3_600_000;
+
 const FRESH = "max-age=300";
 const SHORT = "max-age=60";
 const NEVER = "no-store";
 
-/** Bu hatalarda eski listedeki kanallar da açılmaz; nedeni satırın başında gösterilir. */
+/** Bu hatalarda eski listedeki kanallar da açılmaz; nedeni satırın başında hemen gösterilir. */
 const ACCOUNT_ERRORS: ReadonlySet<ErrorCode> = new Set<ErrorCode>(["auth", "expired", "disabled"]);
 
 const NOT_FOUND: Reply = { status: 404, body: '{"error":"not found"}', cache: NEVER };
@@ -133,18 +139,20 @@ export class Profile extends DurableObject<Env> {
   async probe(input: unknown): Promise<TestOk | { error: ErrorCode }> {
     try {
       const { account, categories } = await loadSnapshot(cloudSource(input), request, this.now());
-      const previous = pick(await this.#secret<Selection>("selection"), categories);
+      const selection = await this.#secret<Selection>("selection");
+      const known = new Set((await this.#secret<Index>("index"))?.categories.map((c) => c.id));
       return {
         account,
         categories: categories.map(infoOf),
-        defaults: previous.home.length > 0 ? previous : defaultSelection(categories),
+        defaults: defaultSelection(categories, selection && { known, selection }),
       };
     } catch (error) {
       return { error: codeOf(error) };
     }
   }
 
-  async save(input: { source?: unknown; selection: Selection }): Promise<{ token: string } | { error: ErrorCode | SelectionProblem }> {
+  async save(input: { source?: unknown; selection: Selection }): Promise<{ token: string } | { error: SaveProblem }> {
+    const epoch = this.#epoch;
     let source: Source | undefined;
     let snapshot: Snapshot | undefined;
     if (input.source !== undefined) {
@@ -161,14 +169,9 @@ export class Profile extends DurableObject<Env> {
     const problem = checkSelection(selection);
     if (problem) return { error: problem };
 
-    if (source && snapshot) await this.#store(snapshot, { source });
-    const sealed = await seal(await this.#vaultKey(), selection);
-    const token = this.#get("token") ?? newToken();
-    this.ctx.storage.transactionSync(() => {
-      this.#putSecret("selection", sealed);
-      this.#set({ token, revision: (this.#get("revision") ?? 0) + 1 });
-    });
-    return { token };
+    // Kaynak, liste ve seçim birlikte yazılır; arada silinen ya da değişen profil geri getirilmez.
+    const stored = await this.#store({ epoch, snapshot, source, selection });
+    return stored ? { token: this.#get("token")! } : { error: "changed" };
   }
 
   async status(): Promise<Status> {
@@ -188,7 +191,7 @@ export class Profile extends DurableObject<Env> {
           }
         : {}),
       account: index?.account,
-      lastError: this.#get("lastError"),
+      lastError: index && this.#ended(index) ? "expired" : this.#get("lastError"),
       fetchedAt: this.#get("fetchedAt"),
       categories: index?.categories ?? [],
       selection,
@@ -246,9 +249,9 @@ export class Profile extends DurableObject<Env> {
 
     switch (route.kind) {
       case "manifest":
-        return ok(buildManifest(selection, this.#get("revision") ?? 1), FRESH);
+        return ok(buildManifest(selection, this.#get("revision") ?? 1), NEVER);
       case "catalog":
-        this.#refreshIfStale();
+        this.#refreshIfStale(index);
         return this.#catalog(route.id, route.extra, index, selection);
       case "meta":
         return this.#meta(route.id);
@@ -271,9 +274,9 @@ export class Profile extends DurableObject<Env> {
 
     const [category] = await this.#categories([info]);
     const page = catalogBody(category!.channels, skip, info.name);
-    const problem = this.#get("lastError");
-    if (!problem || !ACCOUNT_ERRORS.has(problem)) return ok(page, FRESH);
-    return ok({ metas: [...(skip === 0 ? [infoCard(problem as InfoCode)] : []), ...page.metas] }, NEVER);
+    const problem = this.#visibleProblem(index);
+    if (!problem) return ok(page, FRESH);
+    return ok({ metas: [...(skip === 0 ? [infoCard(problem)] : []), ...page.metas] }, NEVER);
   }
 
   async #meta(id: string): Promise<Reply> {
@@ -304,11 +307,25 @@ export class Profile extends DurableObject<Env> {
     return list;
   }
 
-  #refreshIfStale(): void {
+  /** Bitiş tarihi listeyle birlikte saklanır; süre, liste daha tazeyken de dolabilir. */
+  #ended({ account }: Index): boolean {
+    return account.expiresAt !== undefined && account.expiresAt <= this.now();
+  }
+
+  /** Kanallar büyük olasılıkla açılmıyorsa nedeni. */
+  #visibleProblem(index: Index): ErrorCode | undefined {
+    if (this.#ended(index)) return "expired";
+    const problem = this.#get("lastError");
+    if (!problem) return undefined;
+    const old = this.now() - (this.#get("fetchedAt") ?? 0) > LONG_FAILURE_MS;
+    return ACCOUNT_ERRORS.has(problem) || old ? problem : undefined;
+  }
+
+  #refreshIfStale(index: Index): void {
     const now = this.now();
-    const fetchedAt = this.#get("fetchedAt") ?? 0;
-    const failedAt = this.#get("failedAt") ?? 0;
-    if (now - fetchedAt < STALE_MS || now - failedAt < RETRY_MS) return;
+    const healthy = !this.#ended(index) && this.#get("lastError") === undefined;
+    if (healthy && now - (this.#get("fetchedAt") ?? 0) < STALE_MS) return;
+    if (now - (this.#get("failedAt") ?? 0) < RETRY_MS) return;
     this.ctx.waitUntil(this.#refresh().catch(() => undefined));
   }
 
@@ -325,7 +342,7 @@ export class Profile extends DurableObject<Env> {
     const source = await this.#secret<Source>("source");
     if (!source) throw new SourceError("invalid_input");
     try {
-      await this.#store(await loadSnapshot(source, request, this.now()), { epoch });
+      await this.#store({ epoch, snapshot: await loadSnapshot(source, request, this.now()) });
     } catch (error) {
       if (epoch === this.#epoch) this.#set({ failedAt: this.now(), lastError: codeOf(error) });
       throw error;
@@ -333,33 +350,43 @@ export class Profile extends DurableObject<Env> {
   }
 
   /**
+   * Verilenleri tek işlemde yazar. Bu arada profil silindiyse ya da kaynağı değiştiyse hiçbir şey yazmaz.
    * Yeni liste önce bütünüyle şifrelenir, sonra tek işlemde eskisinin yerine geçer.
    * Okuyanlar bu yüzden ya eski ya yeni listeyi görür, karışımını görmez.
    */
-  async #store(snapshot: Snapshot, change: { source: Source } | { epoch: number }): Promise<void> {
+  async #store(change: { epoch: number; snapshot?: Snapshot; source?: Source; selection?: Selection }): Promise<boolean> {
     const key = await this.#vaultKey();
+    const { snapshot } = change;
     const parts: (Sealed & { cat: string; part: number })[] = [];
-    for (const { id, channels } of snapshot.categories) {
+    for (const { id, channels } of snapshot?.categories ?? []) {
       for (let part = 0; part * CHANNELS_PER_PART < channels.length; part++) {
         const slice = channels.slice(part * CHANNELS_PER_PART, (part + 1) * CHANNELS_PER_PART);
         parts.push({ cat: id, part, ...(await seal(key, slice)) });
       }
     }
-    const index = await seal(key, { account: snapshot.account, categories: snapshot.categories.map(infoOf) } satisfies Index);
-    const source = "source" in change ? await seal(key, change.source) : undefined;
+    const index = snapshot && (await seal(key, { account: snapshot.account, categories: snapshot.categories.map(infoOf) } satisfies Index));
+    const source = change.source && (await seal(key, change.source));
+    const selection = change.selection && (await seal(key, change.selection));
 
-    if ("epoch" in change && change.epoch !== this.#epoch) return;
+    if (change.epoch !== this.#epoch) return false;
     if (source) this.#epoch++;
-    this.#epg.clear();
     this.ctx.storage.transactionSync(() => {
       const { sql } = this.ctx.storage;
-      sql.exec("DELETE FROM chunk");
-      for (const { cat, part, iv, data } of parts) sql.exec("INSERT INTO chunk VALUES (?, ?, ?, ?)", cat, part, iv, data);
-      this.#putSecret("index", index);
+      if (snapshot && index) {
+        this.#epg.clear();
+        sql.exec("DELETE FROM chunk");
+        for (const { cat, part, iv, data } of parts) sql.exec("INSERT INTO chunk VALUES (?, ?, ?, ?)", cat, part, iv, data);
+        this.#putSecret("index", index);
+        this.#set({ fetchedAt: snapshot.fetchedAt });
+        sql.exec("DELETE FROM state WHERE key IN ('failedAt', 'lastError')");
+      }
       if (source) this.#putSecret("source", source);
-      this.#set({ fetchedAt: snapshot.fetchedAt });
-      sql.exec("DELETE FROM state WHERE key IN ('failedAt', 'lastError')");
+      if (selection) {
+        this.#putSecret("selection", selection);
+        this.#set({ token: this.#get("token") ?? newToken(), revision: (this.#get("revision") ?? 0) + 1 });
+      }
     });
+    return true;
   }
 
   async #categories(infos: CategoryInfo[]): Promise<Category[]> {

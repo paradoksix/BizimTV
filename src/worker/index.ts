@@ -1,8 +1,8 @@
-import { ERROR_TEXT, type ErrorCode } from "../core/errors.ts";
-import { checkSelection, MANIFEST_BUDGET, manifestBytes, MAX_HOME, type SelectionProblem } from "../core/stremio.ts";
+import { ERROR_TEXT } from "../core/errors.ts";
+import { checkSelection, MANIFEST_BUDGET, manifestBytes, MAX_HOME } from "../core/stremio.ts";
 import { categoryId } from "../core/text.ts";
 import type { CategoryRef, Selection } from "../core/types.ts";
-import type { Profile } from "./profile.ts";
+import type { Profile, SaveProblem } from "./profile.ts";
 import { checkSession, isReady, issueSession, passwordOk } from "./session.ts";
 
 export { Profile } from "./profile.ts";
@@ -10,11 +10,12 @@ export { Profile } from "./profile.ts";
 const MAX_BODY = 64 * 1024;
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
 
-const PROBLEM_TEXT: Record<ErrorCode | SelectionProblem, string> = {
+const PROBLEM_TEXT: Record<SaveProblem, string> = {
   ...ERROR_TEXT,
   home_empty: "Ana sayfa için en az bir kategori seçin",
   home_many: `Ana sayfada en çok ${MAX_HOME} kategori olabilir`,
   too_big: "Seçilen kategoriler Stremio'nun sınırını aşıyor, birkaçını kapatın",
+  changed: "Kayıt sürerken ayarlar değişti, sayfayı yenileyip yeniden deneyin",
 };
 
 type Fields = Record<string, unknown>;
@@ -31,7 +32,7 @@ const refused = (status: number, hata: string, headers?: Record<string, string>)
 /** İş hataları sayfada gösterilecek metinle döner. */
 function outcome(result: object): Response {
   if (!("error" in result)) return json(result);
-  const code = result.error as ErrorCode | SelectionProblem;
+  const code = result.error as SaveProblem;
   return json({ hata: code, metin: PROBLEM_TEXT[code] });
 }
 

@@ -1,6 +1,6 @@
 # BizimTV Stremio Eklentisi Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Xtream ya da M3U kaynağındaki canlı kanalları, Samsung TV'deki Stremio'nun ana sayfasında satır satır gösteren bulut eklentisi.
 
@@ -87,9 +87,9 @@ export function hasNumericHost(source: Source): boolean;
 
 `ERROR_TEXT` (aynen): auth "Kullanıcı adı ya da şifre yanlış" · expired "Hesabın süresi dolmuş" · disabled "Hesap etkin değil" · refused "Sağlayıcı bağlantıyı reddetti" · unreachable "Sağlayıcı yanıt vermiyor" · bad_response "Sağlayıcı anlaşılmayan bir yanıt verdi" · too_large "Liste çok büyük" · numeric_address "Sağlayıcının adresi yalnızca sayılardan oluşuyor, buluttan bağlanılamıyor" · empty "Listede canlı kanal yok" · invalid_input "Adres geçerli değil".
 
-- [ ] **Step 1: İskeleti kur.** `vitest.config.ts`: `core` projesi (`test/core/**`, node). Betikler: `test` (`vitest run`), `check` (`tsc --noEmit` + test). `.gitignore`: `node_modules`, `.wrangler`, `dist`, `kayit/`, `.dev.vars`, `worker-configuration.d.ts`. `CLAUDE.md`: Global Constraints'in kısa hâli, komutlar, tasarım ve plan bağlantıları.
+- [x] **Step 1: İskeleti kur.** `vitest.config.ts`: `core` projesi (`test/core/**`, node). Betikler: `test` (`vitest run`), `check` (`tsc --noEmit` + test). `.gitignore`: `node_modules`, `.wrangler`, `dist`, `kayit/`, `.dev.vars`, `worker-configuration.d.ts`. `CLAUDE.md`: Global Constraints'in kısa hâli, komutlar, tasarım ve plan bağlantıları.
 
-- [ ] **Step 2: Başarısız testi yaz**
+- [x] **Step 2: Başarısız testi yaz**
 
 ```ts
 const x = { kind: "xtream", server: "panel.example:8080/", username: " kullanici ", password: "parola" };
@@ -109,10 +109,10 @@ test.each([["http://1.2.3.4:80", true], ["http://16909060", true], ["http://[200
   expect(hasNumericHost(parseSource({ ...x, server }))).toBe(v));
 ```
 
-- [ ] **Step 3: Çalıştır:** `npx vitest run --project core` → FAIL (`parseSource` yok)
-- [ ] **Step 4: `types.ts`, `errors.ts`, `source.ts` dosyalarını yaz.** Sayısal adres denetimi `new URL().hostname` üzerinden yapılır.
-- [ ] **Step 5: Çalıştır:** aynı komut → PASS; `npx tsc --noEmit` → hatasız
-- [ ] **Step 6: Commit** `Scaffold the addon and parse IPTV source input`
+- [x] **Step 3: Çalıştır:** `npx vitest run --project core` → FAIL (`parseSource` yok)
+- [x] **Step 4: `types.ts`, `errors.ts`, `source.ts` dosyalarını yaz.** Sayısal adres denetimi `new URL().hostname` üzerinden yapılır.
+- [x] **Step 5: Çalıştır:** aynı komut → PASS; `npx tsc --noEmit` → hatasız
+- [x] **Step 6: Commit** `Scaffold the addon and parse IPTV source input`
 
 ### Task 2: M3U okuyucu
 
@@ -132,7 +132,7 @@ export function parseM3u(text: string): Category[];
 
 Kategori kimliği adından türediği için sağlayıcı değişse de seçimler korunur. Aynı adlı kategoriler birleşir. Kanal kimliği `"m" + hash53(fold(kategori) + "\n" + fold(ad) + "\n" + kaçıncı tekrar)`.
 
-- [ ] **Step 1: Başarısız testi yaz**
+- [x] **Step 1: Başarısız testi yaz**
 
 ```ts
 const m = (...l: string[]) => "\uFEFF#EXTM3U\r\n" + l.join("\r\n");
@@ -155,8 +155,8 @@ test("fold", () => expect([fold("ŞİMŞEK  TV"), fold("MINI")]).toEqual(["simse
 test.each([["XXX", true], ["Adult 18+", true], ["Yetişkin", true], ["Essex TV", false]])("%s yetişkin mi", (n, v) => expect(isAdultName(n)).toBe(v));
 ```
 
-- [ ] **Step 2: Çalıştır** → FAIL · **Step 3: Yaz.** Metin satır satır `indexOf("\n")` ile gezilir, `split` kullanılmaz. Ad, son tırnaktan sonraki ilk virgülden başlar. · **Step 4: Çalıştır** → PASS
-- [ ] **Step 5: Commit** `Parse live channels from M3U playlists`
+- [x] **Step 2: Çalıştır** → FAIL · **Step 3: Yaz.** Metin satır satır `indexOf("\n")` ile gezilir, `split` kullanılmaz. Ad, son tırnaktan sonraki ilk virgülden başlar. · **Step 4: Çalıştır** → PASS
+- [x] **Step 5: Commit** `Parse live channels from M3U playlists`
 
 ### Task 3: Uydurma sağlayıcı ve Xtream istemcisi
 
@@ -181,7 +181,7 @@ export function liveUrl(s: XtreamSource, channelId: string, format: Format): str
 
 Hata eşlemesi: 401 ve `auth: 0` → `auth`; 403 → `refused`; 5xx, ağ hatası, süre aşımı → `unreachable`; diğer durumlar ve çözülemeyen JSON → `bad_response`; sınır aşımı → `too_large`; `status: "Expired"` ya da geçmiş `exp_date` → `expired`; `Banned`/`Disabled` → `disabled`.
 
-- [ ] **Step 1: Başarısız testi yaz**
+- [x] **Step 1: Başarısız testi yaz**
 
 ```ts
 const f: Fetch = (u, i) => panel(new Request(u, i));
@@ -210,8 +210,8 @@ test("yayın adresi kaçışlanır", () => expect(liveUrl(s("a/b", "p&?"), "x1",
 test("hata iletisi adres içermez", async () => { const e = await fetchAccount(s("reddet"), f, 0).catch((x) => x); expect(e.message + e.stack).not.toMatch(/parola|panel\.example/); });
 ```
 
-- [ ] **Step 2: Çalıştır** → FAIL · **Step 3: `panel`i yaz · Step 4: `http.ts` ve `xtream.ts` yaz** (istek başlığı `User-Agent: BizimTV/1.0`; program adları base64 + UTF-8, zaman `start_timestamp`/`stop_timestamp`) · **Step 5: Çalıştır** → PASS
-- [ ] **Step 6: Commit** `Add Xtream client and a fake provider for tests`
+- [x] **Step 2: Çalıştır** → FAIL · **Step 3: `panel`i yaz · Step 4: `http.ts` ve `xtream.ts` yaz** (istek başlığı `User-Agent: BizimTV/1.0`; program adları base64 + UTF-8, zaman `start_timestamp`/`stop_timestamp`) · **Step 5: Çalıştır** → PASS
+- [x] **Step 6: Commit** `Add Xtream client and a fake provider for tests`
 
 ### Task 4: Anlık görüntü
 
@@ -223,7 +223,7 @@ test("hata iletisi adres içermez", async () => { const e = await fetchAccount(s
 
 Kural: `m3uUrl` varsa ve Xtream `expired` dışında bir hatayla biterse M3U okunur; o da olmazsa ilk hata bildirilir. M3U hesabı `{ status: "unknown", formats: [] }`. Boş kategoriler atılır; hiç kanal yoksa `empty`.
 
-- [ ] **Step 1: Başarısız testi yaz**
+- [x] **Step 1: Başarısız testi yaz**
 
 ```ts
 test("Xtream", async () => expect(await loadSnapshot(s(), f, 5)).toMatchObject({ version: 1, source: "xtream", fetchedAt: 5, account: { status: "active" } }));
@@ -242,8 +242,8 @@ test("boş liste", () => expect(loadSnapshot(s("bos"), f, 5)).rejects.toEqual(ne
 test("20.000 kanal", async () => expect((await loadSnapshot(s("buyuk"), f, 5)).categories.reduce((n, c) => n + c.channels.length, 0)).toBe(20000));
 ```
 
-- [ ] **Step 2: Çalıştır** → FAIL · **Step 3: Yaz · Step 4: Çalıştır** → PASS
-- [ ] **Step 5: Commit** `Build a source-independent channel snapshot`
+- [x] **Step 2: Çalıştır** → FAIL · **Step 3: Yaz · Step 4: Çalıştır** → PASS
+- [x] **Step 5: Commit** `Build a source-independent channel snapshot`
 
 ### Task 5: Stremio yanıtları
 
@@ -269,7 +269,7 @@ export function infoCard(code: InfoCode): object;                // kimlik "bizi
 
 Sabitler: tanım kimliği `tv.bizim.iptv`, ad `BizimTV`, sürüm `1.0.<revision>`, `types: ["tv"]`, `behaviorHints.configurable: true`. Katalog sırası: ana sayfa satırları (`id` = kategori kimliği, yalnızca `skip`), `tum` "Tüm kanallar" (`genre` zorunlu, `skip`), `ara` "Kanallar" (`search` zorunlu). Bilgi kartının adı `ERROR_TEXT`ten, `category_gone` için "Bu kategori listede artık yok" olur; açıklaması "Kurulum sayfasından denetleyin." ve yayın listesi boştur.
 
-- [ ] **Step 1: Başarısız testi yaz**
+- [x] **Step 1: Başarısız testi yaz**
 
 ```ts
 const ref = (name: string) => ({ id: categoryId(name), name });
@@ -306,8 +306,8 @@ test("yayınlar: HLS önce", () => expect(streamBody({ id: "x1", name: "A" }, s(
 test("M3U adresi aynen verilir", () => expect(streamBody({ id: "m1", name: "A", url: "http://p.example/k" }, { kind: "m3u", url: "" }, []).streams).toMatchObject([{ url: "http://p.example/k", behaviorHints: { notWebReady: true } }]));
 ```
 
-- [ ] **Step 2: Çalıştır** → FAIL · **Step 3: Yaz.** Ek alanlar önce `&` ve `=` ile bölünür, sonra çözülür. Sağlayıcı biçim bildirmezse iki biçim de sunulur. · **Step 4: Çalıştır** → PASS
-- [ ] **Step 5: Commit** `Produce Stremio manifest, catalog, meta and stream responses`
+- [x] **Step 2: Çalıştır** → FAIL · **Step 3: Yaz.** Ek alanlar önce `&` ve `=` ile bölünür, sonra çözülür. Sağlayıcı biçim bildirmezse iki biçim de sunulur. · **Step 4: Çalıştır** → PASS
+- [x] **Step 5: Commit** `Produce Stremio manifest, catalog, meta and stream responses`
 
 ### Task 6: Şifreli saklama ve yenileme
 
@@ -346,9 +346,9 @@ export class Profile extends DurableObject<Env> {
 
 **Yenileme kuralı.** Aynı anda tek yenileme (`this.refreshing` sözü paylaşılır). 6 saatten eski liste hemen verilir, yenisi `ctx.waitUntil` ile alınır. Başarısız denemeden sonra 60 saniye yeni istek gitmez; `refreshNow` bunu atlar. `auth`, `expired`, `disabled` hatasında eski liste, başında bilgi kartıyla verilir. Program bilgisi bellekte şu anki program bitene, bulunamazsa 10 dakika kalır; alınamazsa kanal programsız gösterilir.
 
-**Önbellek başlıkları.** Tanım ve kanal listesi `max-age=300`; kanal sayfası `max-age=60`; yayın ve bilgi kartı içeren yanıt `no-store`.
+**Önbellek başlıkları.** Tanım `no-store` (incelemede düzeltildi: önbellekteki tanım, değişen satırların beş dakika kurulamamasına yol açıyordu); kanal listesi `max-age=300`; kanal sayfası `max-age=60`; yayın ve bilgi kartı içeren yanıt `no-store`.
 
-- [ ] **Step 1: Başarısız testi yaz.** Yardımcılar: `fresh()` her testte yeni adlı bir `Profile`; `saved(user)` geçerli seçimle `save` çağırıp `get(path)` döndürür; `advance(ms)` `runInDurableObject` ile `now`u ilerletir; `panelCount()` `/_sayac`ı, `panelFail(b)` `/_ariza`yı çağırır; `setSource(p, user)` kaynağı `runInDurableObject` içinde doğrudan değiştirir (hesabın sonradan bozulmasını canlandırır).
+- [x] **Step 1: Başarısız testi yaz.** Yardımcılar: `fresh()` her testte yeni adlı bir `Profile`; `saved(user)` geçerli seçimle `save` çağırıp `get(path)` döndürür; `advance(ms)` `runInDurableObject` ile `now`u ilerletir; `panelCount()` `/_sayac`ı, `panelFail(b)` `/_ariza`yı çağırır; `setSource(p, user)` kaynağı `runInDurableObject` içinde doğrudan değiştirir (hesabın sonradan bozulmasını canlandırır).
 
 ```ts
 test("ana sayfa satırı", async () => expect((await (await saved()).get(`/catalog/tv/${categoryId("Spor")}.json`)).body).toContain('"bizimtv:x'));
@@ -396,8 +396,8 @@ test("diskte ve durumda açık bilgi yok", async () => {
 test("sil", async () => { const p = await saved(); await p.stub.wipe(); expect(await p.stub.status()).toEqual({ categories: [], revision: 0 }); });
 ```
 
-- [ ] **Step 2: Çalıştır:** `npx vitest run --project worker` → FAIL · **Step 3: `vault.ts` · Step 4: `profile.ts` yaz · Step 5: Çalıştır** → PASS
-- [ ] **Step 6: Commit** `Store the profile encrypted and refresh the list safely`
+- [x] **Step 2: Çalıştır:** `npx vitest run --project worker` → FAIL · **Step 3: `vault.ts` · Step 4: `profile.ts` yaz · Step 5: Çalıştır** → PASS
+- [x] **Step 6: Commit** `Store the profile encrypted and refresh the list safely`
 
 ### Task 7: Adresler, parola ve oturum
 
@@ -422,7 +422,7 @@ export function checkSession(env: Env, cookie: string | null, now: number): Prom
 
 Giriş dışındaki `/api/*` oturum ister (401). Bütün `POST` istekleri `content-type: application/json` ve kendi `Origin`imizi ister (403), gövde en çok 64 KB'tır. Çerez `oturum=<bitiş>.<HMAC>`; `HttpOnly; Secure; SameSite=Strict; Path=/`. HMAC anahtarı `CONFIG_KEY` ile `SETUP_PASSWORD`dan türetilir, parola değişince oturumlar düşer. İş hataları 200 ile `{hata: kod, metin}` döner.
 
-- [ ] **Step 1: Başarısız testi yaz**
+- [x] **Step 1: Başarısız testi yaz**
 
 | Test | Beklenen |
 |---|---|
@@ -437,8 +437,8 @@ Giriş dışındaki `/api/*` oturum ister (401). Bütün `POST` istekleri `conte
 | kaydet → tanım → Spor satırı → ilk kanal → yayın | son yanıtta `/live/kullanici/parola/` |
 | bütün `/api/*` yanıtları | `parola` değerini içermez |
 
-- [ ] **Step 2: Çalıştır** → FAIL · **Step 3: Yaz · Step 4: Çalıştır** → PASS
-- [ ] **Step 5: Commit** `Serve the addon and a password-protected setup API`
+- [x] **Step 2: Çalıştır** → FAIL · **Step 3: Yaz · Step 4: Çalıştır** → PASS
+- [x] **Step 5: Commit** `Serve the addon and a password-protected setup API`
 
 ### Task 8: Kurulum sayfası
 
@@ -448,9 +448,9 @@ Giriş dışındaki `/api/*` oturum ister (401). Bütün `POST` istekleri `conte
 
 Düzen tasarımdaki taslaktır: giriş → kaynak → kategoriler → kaydet. `[Bağlantıyı sına]` hesabı ve kategorileri getirir. Kategori listesinde arama kutusu vardır, 500 satırda takılmaz. "Kalan yer" `/api/boyut`tan gelir (300 ms bekletmeli). Sınır aşılınca ya da ana sayfa seçimi 0 veya 10'dan fazlaysa Kaydet kapanır ve nedeni yazar. Kayıttan sonra: `stremio://<host>/<anahtar>/manifest.json` düğmesi, kopyalanabilir https adresi ve "TV'de Addons → Sync addons. Satırlar değişmezse eklentiyi kaldırıp yeniden kurun." Bağlantıyı değiştirme ve silme onay ister. `_headers`: `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex`, `Cache-Control: no-store`.
 
-- [ ] **Step 1: Başarısız uçtan uca testi yaz.** `wrangler dev` ve `node mock/serve.ts` başlatılır; telefon boyutunda (390×844): yanlış parola iletisi → doğru giriş → yanlış şifreyle sınama "Kullanıcı adı ya da şifre yanlış" → doğru sınama "Hesap etkin" → "Yetişkin" kapalı gelir → Spor ana sayfaya alınır → kaydet → gösterilen adresteki tanımda Spor satırı var → sayfa yenilenince şifre alanı boş, seçim duruyor. Ayrıca sayfa hatası ve CSP ihlali yok; kategori adı `<img onerror>` olsa da metin olarak görünür.
-- [ ] **Step 2: Çalıştır** → FAIL · **Step 3: Sayfayı yaz** (`textContent` kullanılır, `innerHTML` kullanılmaz) · **Step 4: Çalıştır** → PASS; masaüstü ve telefon ekran görüntülerine bakılır
-- [ ] **Step 5: Commit** `Add the Turkish setup page`
+- [x] **Step 1: Başarısız uçtan uca testi yaz.** `wrangler dev` ve `node mock/serve.ts` başlatılır; telefon boyutunda (390×844): yanlış parola iletisi → doğru giriş → yanlış şifreyle sınama "Kullanıcı adı ya da şifre yanlış" → doğru sınama "Hesap etkin" → "Yetişkin" kapalı gelir → Spor ana sayfaya alınır → kaydet → gösterilen adresteki tanımda Spor satırı var → sayfa yenilenince şifre alanı boş, seçim duruyor. Ayrıca sayfa hatası ve CSP ihlali yok; kategori adı `<img onerror>` olsa da metin olarak görünür.
+- [x] **Step 2: Çalıştır** → FAIL · **Step 3: Sayfayı yaz** (`textContent` kullanılır, `innerHTML` kullanılmaz) · **Step 4: Çalıştır** → PASS; masaüstü ve telefon ekran görüntülerine bakılır
+- [x] **Step 5: Commit** `Add the Turkish setup page`
 
 ### Task 9: Kayıt aracı, sızıntı taraması, deneme günü kılavuzu
 
@@ -460,7 +460,7 @@ Düzen tasarımdaki taslaktır: giriş → kaynak → kategoriler → kaydet. `[
 
 `kayit.mjs` tek dosyadır, bağımlılığı yoktur, Windows'ta Node 20+ ile `node kayit.mjs` diye çalışır. Sunucu, kullanıcı ve şifreyi sorar (şifre ekranda görünmez, diske yazılmaz). Hesap, canlı, film, dizi, kısa program, `get.php` ve `xmltv.php` yanıtlarını alır; listeleri 200 öğede keser. `kayit/ozet.json` yalnızca durum kodu, süre, boyut, sayı ve alan adlarını içerir; sohbete yapıştırılabilecek tek dosya budur.
 
-- [ ] **Step 1: Başarısız testi yaz**
+- [x] **Step 1: Başarısız testi yaz**
 
 ```ts
 const sec = { host: "gizli.sunucu.net", username: "ali veli", password: "p&1" };
@@ -476,15 +476,15 @@ test("tarama gerçek bilgiyi yakalar, uydurmayı geçer", () => {
 });
 ```
 
-- [ ] **Step 2: Çalıştır** → FAIL · **Step 3: Yaz.** Bütün adreslerin sunucu adı `sunucu-N.example` olur. `tara.mjs` çalışma ağacını, `--gecmis` ile bütün commit'leri tarar; bulursa 1 ile çıkar. · **Step 4: Çalıştır** → PASS; `npm run check` ve `node tools/tara.mjs --gecmis` → temiz
-- [ ] **Step 5: `docs/deneme-hesabi.md`:** tasarımdaki dakika tablosu, her satır için yapılacak ve "tamam" ölçütü olan işaret listesi, C'ye geçiş karar kuralı.
-- [ ] **Step 6: Commit** `Add trial recorder, leak scan and trial-day checklist`
+- [x] **Step 2: Çalıştır** → FAIL · **Step 3: Yaz.** Bütün adreslerin sunucu adı `sunucu-N.example` olur. `tara.mjs` çalışma ağacını, `--gecmis` ile bütün commit'leri tarar; bulursa 1 ile çıkar. · **Step 4: Çalıştır** → PASS; `npm run check` ve `node tools/tara.mjs --gecmis` → temiz
+- [x] **Step 5: `docs/deneme-hesabi.md`:** tasarımdaki dakika tablosu, her satır için yapılacak ve "tamam" ölçütü olan işaret listesi, C'ye geçiş karar kuralı.
+- [x] **Step 6: Commit** `Add trial recorder, leak scan and trial-day checklist`
 
 ### Task 10: Yayına alma ve TV provası (kullanıcıyla)
 
 **Files:** Create: `mock/worker.ts`, `wrangler.prova.jsonc`
 
-- [ ] **Step 1:** Bütün dal için kod incelemesi yapılır, bulgular giderilir, `npm run check` ve `npm run e2e` geçer.
+- [x] **Step 1:** Bütün dal için kod incelemesi yapılır, bulgular giderilir, `npm run check` ve `npm run e2e` geçer.
 - [ ] **Step 2: Kullanıcıya sorulur:** pull request açılsın ve `main`e alınsın mı?
 - [ ] **Step 3: Kullanıcı** Cloudflare panelinde Workers & Pages → Create application → GitHub ile depoyu bağlar. Yapım komutu `npm run check`, yayın komutu `npx wrangler deploy`, üretim dalı `main`, diğer dalların yapımı kapalı.
 - [ ] **Step 4:** `CONFIG_KEY`, Cloudflare API çağrısı içinde rastgele üretilip gizli değer olarak yazılır; çıktıya konmaz. **Kullanıcı** `SETUP_PASSWORD`ü (en az 8 karakter) panelden girer.
@@ -498,3 +498,42 @@ test("tarama gerçek bilgiyi yakalar, uydurmayı geçer", () => {
 - [ ] **Step 2:** A mı C mi kararı tasarımdaki ölçütlerle verilir ve yazılır. C gerekirse ayrı bir plan hazırlanır.
 - [ ] **Step 3:** Bulunan her hata önce uydurma veriyle bir teste dönüştürülür, sonra düzeltilir.
 - [ ] **Step 4: Temizlik:** `stremio-deneme` ve `bizimtv-prova` silinir, TV'den deneme eklentisi kaldırılır, deneme için açılan ağ izinleri geri alınır, `node tools/tara.mjs --gecmis` temiz çıkar.
+
+---
+
+## Uygulama kararları
+
+Görev 1–9 uygulanırken plandan ayrılan ya da planın açık bıraktığı yerler. "Yanlışsa" sütunu, karar hatalıysa ne olacağını söyler.
+
+| Karar | Neden | Yanlışsa |
+|---|---|---|
+| Yalnızca http(s) kanallar alınır | TV başka adres açmıyor | `udp`/`rtmp` kanallar listede görünmez |
+| Liste için 60, hesap için 20, program için 4 saniye beklenir | Yavaş panel engellenmiş gibi görünmemeli, kanal sayfası hızlı açılmalı | Yavaş sağlayıcıda program bilgisi çıkmaz |
+| Keşfet varsayılanı ana sayfa için yer bırakır | Yoksa ilk satır işaretlenince sınır aşılırdı | Çok büyük listede birkaç kategori baştan kapalı gelir |
+| Keşfet'te kategori seçilmezse "Tüm kanallar" sunulmaz | Seçeneksiz katalog Stremio'da açılamaz | Etkisi yok |
+| Arama sözcükleri sırasız eşler | TV klavyesinde daha rahat | Birkaç fazla sonuç |
+| Yeni liste şifrelenip tek işlemde yazılır, sürüm numarası tutulmaz | Aynı güvence, daha az durum | Çok kısa bir anda tek satır boş dönebilir |
+| Büyük kategoriler 2.000 kanallık parçalara bölünür | Bir kayıt en çok 8 MB | Etkisi yok |
+| Kayıtta listede olmayan kategori adı atılır | Bozuk girdi tanımı şişirmesin | Kayıt anında kaybolan kategorinin işareti düşer |
+| Bir sorun bir günden uzun sürerse kart çıkar | M3U'da sürenin dolduğu başka türlü anlaşılmaz | Kısa kesintide neden görünmez |
+| Tanım önbelleğe alınmaz | Satır değişikliği hemen kurulabilsin | Biraz fazla istek |
+| Kilit, "Her şeyi sil"den sonra da sürer | Silme deneme hakkını tazelememeli | Etkisi yok |
+| Kayıt aracı bilmediği adreslerdeki kullanıcı/şifreyi ve IP'leri de ayıklar | Listelerde başka hesaplar da geçebilir | Örneklerde zararsız bir yol da değişmiş olabilir |
+| Commit sonundaki araç satırı model adı taşır | Oturumun zorunlu imza satırı; kod ve belgelerde model adı yok | Etkisi yok |
+
+**İncelemede konuşulup olduğu gibi bırakılanlar**
+
+- Kurulum adresini bilen biri yanlış parola deneyerek girişi kilitli tutabilir. TV ve açık oturumlar etkilenmez.
+- Sağlayıcının sonradan eklediği kategoriler, kurulum sayfasına girilene kadar görünmez.
+- Film içeren ve 24 MB'ı aşan M3U dosyaları okunmaz; Xtream önerilir, gerekirse C.
+- M3U'daki `#EXTVLCOPT` ve `|User-Agent=` ekleri işlenmez; böyle kanallar açılmayabilir.
+- "##### SPOR #####" gibi ayraç satırları kanal gibi görünür.
+- http logoların TV'de görünmesi ve "Sync addons"un tek başına yetmesi TV provasında anlaşılacak.
+- Silinen veriler Cloudflare'in kurtarma geçmişinde bir süre şifreli kalabilir. Eklenti anahtarı şifresiz saklanır.
+- Kurulum sayfasında çıkış düğmesi yok; oturum 12 saatte biter.
+
+**Ertelenen küçük kusurlar**
+
+- Bir kategoride tek kanal bile `is_adult` işaretliyse kategori Keşfet'te baştan kapalı gelir; elle açılabilir.
+- M3U süzgeci `.webm` filmi kaçırır, adresinde `/movie/` geçen canlı bir yayını ise atar.
+- Hata kartı görünürken uzun satırlarda her sayfa geçişinde bir kanal atlanır.

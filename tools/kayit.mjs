@@ -23,9 +23,15 @@ function spellings(value) {
   return [...new Set(forms)].sort((a, b) => b.length - a.length);
 }
 
-export function redact(text, { host, username, password }) {
+/**
+ * @param {string} text
+ * @param {{ host: string, username: string, password: string, otherHosts?: string[] }} secrets
+ *   otherHosts: sağlayıcının yanıtlarda adresin dışında, yalın yazdığı sunucu adları
+ */
+export function redact(text, { host, username, password, otherHosts = [] }) {
   let out = text;
-  for (const [value, instead] of [[password, "parola"], [username, "kullanici"], [host, "sunucu.example"]]) {
+  const named = [password, username, host, ...otherHosts].map((value, i) => [value, ["parola", "kullanici"][i] ?? "sunucu.example"]);
+  for (const [value, instead] of named) {
     if (!value) continue;
     for (const form of spellings(value)) out = out.replace(new RegExp(escapeRegExp(form), "gi"), instead);
   }
@@ -80,6 +86,14 @@ function parsed(text) {
   }
 }
 
+/** Yalnızca metinleri ayıklar; şifre "20" gibi bir sayıysa istatistikler bozulmaz. */
+function cleanStrings(value, clean) {
+  if (typeof value === "string") return clean(value);
+  if (Array.isArray(value)) return value.map((item) => cleanStrings(item, clean));
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, cleanStrings(item, clean)]));
+  return value;
+}
+
 const listOf = (data) => (Array.isArray(data) ? data : data && typeof data === "object" ? Object.values(data) : []);
 
 /**
@@ -89,7 +103,7 @@ const listOf = (data) => (Array.isArray(data) ? data : data && typeof data === "
  */
 export async function record({ base, username, password }, f = fetch) {
   const { host, hostname, protocol } = new URL(base);
-  const secrets = { host: hostname, username, password };
+  const secrets = { host: hostname, username, password, otherHosts: [] };
   const login = new URLSearchParams({ username, password });
   const summary = { surum: 1, adimlar: {} };
   const files = {};
@@ -101,6 +115,9 @@ export async function record({ base, username, password }, f = fetch) {
     summary.adimlar[name] = info;
     if (text === undefined) return undefined;
     const data = parsed(text);
+    if (data?.server_info?.url) secrets.otherHosts.push(String(data.server_info.url).replace(/^\w+:\/\/|[:/].*$/g, ""));
+    // Karşılama iletisi sağlayıcının adını taşıyabilir.
+    if (data?.user_info?.message) data.user_info.message = "";
     if (data === undefined) {
       info.json = false;
       files[`${name}.txt`] = clean(text.slice(0, 2_000));
@@ -163,7 +180,7 @@ export async function record({ base, username, password }, f = fetch) {
     summary.adimlar["yayin-hls"] = await playback(`${path}.m3u8`, f);
     summary.adimlar["yayin-ts"] = await playback(`${path}.ts`, f);
   }
-  return { summary: JSON.parse(clean(JSON.stringify(summary))), files };
+  return { summary: cleanStrings(summary, clean), files };
 }
 
 function ask(question, hidden = false) {

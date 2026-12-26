@@ -47,7 +47,7 @@ async function run() {
   page.on("pageerror", (error) => problems.push(`sayfa hatası: ${error.message}`));
   page.on("console", (message) => {
     // 401 yanıtını tarayıcı kendiliğinden yazar; beklenen bir durumdur.
-    if (message.type() === "error" && !/status of 401/.test(message.text())) problems.push(message.text());
+    if (message.type() === "error" && !/status of 401|ERR_FAILED/.test(message.text())) problems.push(message.text());
   });
   const shot = async (name) => {
     if (!SHOTS) return;
@@ -78,9 +78,20 @@ async function run() {
   await page.getByLabel("Kurulum parolası").fill("deneme-parola");
   await page.getByRole("button", { name: "Giriş yap" }).click();
 
-  // Kaynak
+  // Durum okunamazsa sayfa boş kalmaz
+  await page.route("**/api/durum", (route) => route.abort());
+  await page.reload();
+  await visible("Sunucuya ulaşılamadı");
+  await page.unroute("**/api/durum");
+  await page.reload();
+
+  // Kaynak; başarısız sınama, önceki başarılı sınamayı kaydedilebilir bırakmaz
+  await page.getByLabel("Sunucu").waitFor();
+  await fillSource("buyuk", "parola");
+  await visible("200 kategori");
   await fillSource("kullanici", "yanlis");
   await visible("Kullanıcı adı ya da şifre yanlış");
+  assert.equal(await page.getByRole("button", { name: "Kaydet" }).isVisible(), false);
   await fillSource("kullanici", "parola");
   await visible("Hesap etkin");
   const box = (category, column) => page.getByRole("checkbox", { name: `${category}: ${column}`, exact: true });
@@ -130,6 +141,15 @@ async function run() {
   await visible("Kaydedildi");
   const changed = await (await fetch(address)).json();
   assert.deepEqual([changed.version, ...changed.catalogs.slice(0, 2).map((c) => c.name)], ["1.0.2", "Spor", "Haber"]);
+
+  // Yenileme kaydedilmemiş seçimi silmez
+  await box("Ulusal Kanallar", "Ana sayfada").check();
+  await page.getByRole("button", { name: "Listeyi yenile" }).click();
+  await visible("Önce seçiminizi kaydedin");
+  assert.equal(await box("Ulusal Kanallar", "Ana sayfada").isChecked(), true);
+  await box("Ulusal Kanallar", "Ana sayfada").uncheck();
+  await page.reload();
+  await box("Spor", "Ana sayfada").waitFor();
 
   // Yenileme ve adres değiştirme
   await page.getByRole("button", { name: "Listeyi yenile" }).click();

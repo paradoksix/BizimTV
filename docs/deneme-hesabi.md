@@ -16,6 +16,7 @@ Kurulum sayfasına uydurma sağlayıcının adresi, `kullanici` ve `parola` giri
 - [ ] Logolar görünüyor, logosuz kanal da düzgün duruyor
 - [ ] Kurulum sayfasında satırlar değiştirilip "Sync addons" yapılınca TV'deki satırlar değişiyor
 - [ ] Kaynak `suresi-dolmus` hesabına çevrilmek istenince sayfa "Hesabın süresi dolmuş" diyor ve eski kanallar duruyor
+- [ ] Kaynak `on-dakika` hesabına çevrilince (şifre `parola`) TV'deki satırın başında "Hesabın süresi dolmuş" kartı çıkıp kayboluyor. Bu hesap her saatin 0–10, 20–30 ve 40–50. dakikalarında etkindir; o aralıkta kaydedin, aralık bitince TV'de satırı yeniden açın. Bittiğinde `kullanici` hesabına dönün
 - [ ] Bir torrent, ayrı sunucu olmadan oynuyor
 
 ## 2. Hesabı istemeden önce
@@ -31,9 +32,11 @@ Kurulum sayfasına uydurma sağlayıcının adresi, `kullanici` ve `parola` giri
 |---|---|---|
 | 0–10 dk | Bilgileri kurulum sayfasına girin, **Bağlantıyı sına**'ya basın | "Hesap etkin" ve kategori sayısı görünür |
 | 10–25 dk | Bilgisayarda `node kayit.mjs` | `kayit/ozet.json` oluşur; sohbete yalnızca bu dosya yapıştırılır |
-| 25–70 dk | Kategorileri seçip kaydedin, TV'de "Sync addons". Farklı kategorilerden 10 kanal: HLS, TS, kanal değiştirme. Bir kanalı 20 dakika kesmeden izleyin | Sağlayıcıda çalışan kanallar açılır, izleme kopmaz |
-| 70–90 dk | Kaynak türünü M3U yapın, sağlayıcının M3U bağlantısını sınayıp kaydedin | Aynı kategorilerin seçimi durur, kanallar açılır |
-| 90–120 dk | Bulunan sorunların düzeltilip yeniden denenmesi | |
+| 25–75 dk | Kategorileri seçip kaydedin, TV'de "Sync addons". Farklı kategorilerden 10 kanal: HLS, TS, kanal değiştirme. Bir kanalı 20 dakika kesmeden izleyin | Sağlayıcıda çalışan kanallar açılır, izleme kopmaz |
+| 75–110 dk | Bulunan sorunların düzeltilip yeniden denenmesi | |
+| Süre dolunca | TV'de bir satırı yeniden açın | Satırın başında "Hesabın süresi dolmuş" yazar |
+
+M3U bağlantısı için ayrı süre gerekmez: sağlayıcının `get.php` bağlantısı zaten Xtream olarak açılır, M3U yanıtını da kayıt aracı alır.
 
 Her sorun için not alın: kanalın türü (HD, 4K, radyo…), HLS mi TS mi, ekrandaki hata yazısı.
 

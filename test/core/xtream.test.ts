@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { type ErrorCode, SourceError } from "../../src/core/errors.ts";
 import { getText, MAX_BYTES } from "../../src/core/http.ts";
 import type { Fetch } from "../../src/core/types.ts";
@@ -97,6 +97,45 @@ test("is_adult işaretli kanal kategoriyi yetişkin yapar, kategorisi bilinmeyen
     );
   const categories = await fetchLive(xtream(), f);
   expect(categories.map((c) => [c.name, c.adult, c.channels.length])).toEqual([["Gece", true, 1], ["Diğer", false, 1]]);
+});
+
+test("bozuk ya da gömülü logo kanalı düşürmez, logosuz bırakır", async () => {
+  const streams = ["http://", "data:image/png;base64,AAAA", "https://logo.example/a.png"].map((stream_icon, i) => ({
+    stream_id: i + 1, name: `K${i}`, category_id: "1", stream_icon,
+  }));
+  const f: Fetch = async (url) =>
+    Response.json(url.includes("get_live_categories") ? [{ category_id: "1", category_name: "A" }] : streams);
+  expect((await fetchLive(xtream(), f))[0]!.channels.map((c) => c.logo)).toEqual([undefined, undefined, "https://logo.example/a.png"]);
+});
+
+test("yavaş hazırlanan liste beklenir", async () => {
+  vi.useFakeTimers();
+  try {
+    const f: Fetch = (url) =>
+      new Promise((resolve) => {
+        const list = url.includes("get_live_categories") ? [{ category_id: "1", category_name: "A" }] : [{ stream_id: 1, name: "K", category_id: "1" }];
+        setTimeout(() => resolve(Response.json(list)), 45_000);
+      });
+    const live = fetchLive(xtream(), f);
+    await vi.advanceTimersByTimeAsync(100_000);
+    expect(await live).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("uydurma sağlayıcının süreli hesabı on dakikada bir açılıp kapanır", async () => {
+  const at = (iso: string) => {
+    vi.setSystemTime(new Date(iso));
+    return fetchAccount(xtream("on-dakika"), viaPanel, Date.now());
+  };
+  try {
+    expect((await at("2026-12-26T10:03:00Z")).expiresAt).toBe(Date.parse("2026-12-26T10:10:00Z"));
+    await expect(at("2026-12-26T10:12:00Z")).rejects.toEqual(new SourceError("expired"));
+    expect((await at("2026-12-26T10:21:00Z")).expiresAt).toBe(Date.parse("2026-12-26T10:30:00Z"));
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("liste yerine hata nesnesi gelirse anlaşılmayan yanıt", async () => {

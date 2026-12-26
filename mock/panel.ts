@@ -1,7 +1,8 @@
 /**
  * Uydurma IPTV sağlayıcısı. Testlerde, yerelde ve TV provasında aynı kod çalışır.
  * Davranışı kullanıcı adı belirler, şifre hep "parola"dır:
- *   kullanici, suresi-dolmus, kapali, yavas, bozuk, reddet, bos, buyuk, tek-kategori, html
+ *   kullanici, suresi-dolmus, kapali, yavas, bozuk, reddet, bos, buyuk, tek-kategori, html,
+ *   on-dakika (saat başından itibaren on dakika etkin, on dakika süresi dolmuş, sırayla)
  */
 
 interface Stream {
@@ -83,13 +84,15 @@ function programmes(): object[] {
 function account(username: string): object {
   const day = 86_400;
   const now = Math.floor(Date.now() / 1000);
-  const expired = username === "suresi-dolmus";
+  const block = 600;
+  const timed = username === "on-dakika";
+  const expired = username === "suresi-dolmus" || (timed && Math.floor(now / block) % 2 === 1);
   return {
     user_info: {
       auth: 1,
       username,
       status: expired ? "Expired" : username === "kapali" ? "Banned" : "Active",
-      exp_date: String(expired ? now - day : now + 30 * day),
+      exp_date: String(expired ? now - day : timed ? (Math.floor(now / block) + 1) * block : now + 30 * day),
       max_connections: "1",
       allowed_output_formats: ["m3u8", "ts", "rtmp"],
     },

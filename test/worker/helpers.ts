@@ -1,9 +1,9 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { categoryId } from "../../src/core/text.ts";
-import type { Selection } from "../../src/core/types.ts";
+import type { Account, Selection } from "../../src/core/types.ts";
 import type { Profile } from "../../src/worker/index.ts";
-import { importKey, seal } from "../../src/worker/vault.ts";
+import { importKey, seal, unseal } from "../../src/worker/vault.ts";
 
 const PANEL = "http://panel.example:8080";
 
@@ -38,6 +38,16 @@ export const breakAccount = (stub: Stub, username: string) =>
   runInDurableObject(stub, async (_, state) => {
     const { iv, data } = await seal(await importKey(env.CONFIG_KEY!), { kind: "xtream", base: PANEL, username, password: "parola" });
     state.storage.sql.exec("UPDATE kv SET iv = ?, data = ? WHERE key = 'source'", iv, data);
+  });
+
+/** Liste tazeyken hesabın bitiş saatinin geçmesini canlandırır. */
+export const endAccount = (stub: Stub) =>
+  runInDurableObject(stub, async (_, state) => {
+    const key = await importKey(env.CONFIG_KEY!);
+    const sealed = state.storage.sql.exec<{ iv: ArrayBuffer; data: ArrayBuffer }>("SELECT iv, data FROM kv WHERE key = 'index'").one();
+    const index = await unseal<{ account: Account }>(key, sealed);
+    const { iv, data } = await seal(key, { ...index, account: { ...index.account, expiresAt: Date.now() - 1000 } });
+    state.storage.sql.exec("UPDATE kv SET iv = ?, data = ? WHERE key = 'index'", iv, data);
   });
 
 export const panelCount = async (): Promise<number> => (await fetch(`${PANEL}/_sayac`)).json();

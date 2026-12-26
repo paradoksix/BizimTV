@@ -9,6 +9,8 @@
   let home = [];
   let discover = new Set();
   let dirty = false;
+  // Kayıtlı profilin son hâli; başarısız bir sınamadan sonra buna dönülür.
+  let saved;
 
   function say(id, text, kind = "") {
     $(id).textContent = text;
@@ -48,7 +50,7 @@
   }
 
   function openStage(name) {
-    show("yukleniyor", false);
+    show("yukleniyor", name === "yukleniyor");
     for (const id of ["ayarsiz", "giris", "ayarlar"]) show(id, id === name);
   }
 
@@ -193,12 +195,16 @@
   async function load() {
     const result = await call("durum");
     if (!result.ok) {
-      if (result.status === 0) $("yukleniyor").textContent = result.text;
+      if (result.status !== 401 && result.status !== 503) {
+        openStage("yukleniyor");
+        $("yukleniyor").textContent = `${result.text} Sayfayı yenileyerek yeniden deneyebilirsiniz.`;
+      }
       return;
     }
     const { source, account, lastError, fetchedAt, categories: list, selection: chosen, token } = result.data;
     pendingSource = undefined;
     dirty = false;
+    saved = source ? { list, chosen } : undefined;
     openStage("ayarlar");
     openForm(!source);
     show("bakim", Boolean(source));
@@ -251,7 +257,14 @@
       : { kind: "m3u", url: $("liste").value };
     say("kaynak-durumu", "Sağlayıcıya bağlanılıyor, büyük listelerde bir dakika sürebilir.");
     const result = await busy($("sina"), "Sınanıyor…", () => call("sina", { source }));
-    if (!result.ok) return say("kaynak-durumu", result.text, "hata");
+    if (!result.ok) {
+      // Önceki başarılı sınama ekranda kalsaydı, Kaydet yazılandan başka bir kaynağı kaydederdi.
+      pendingSource = undefined;
+      dirty = false;
+      show("kategoriler", Boolean(saved));
+      if (saved) openCategories(saved.list, saved.chosen);
+      return say("kaynak-durumu", result.text, "hata");
+    }
     pendingSource = source;
     say("kaynak-durumu", `${describe(result.data.account)}. Kategorileri seçip kaydedin.`, "iyi");
     openCategories(result.data.categories, result.data.defaults);
@@ -276,6 +289,7 @@
   });
 
   $("yenile").addEventListener("click", async () => {
+    if (dirty || pendingSource) return say("bakim-durumu", "Önce seçiminizi kaydedin; yenileme kaydedilmemiş seçimi siler.", "hata");
     const result = await busy($("yenile"), "Yenileniyor…", () => call("yenile", {}));
     if (result.status === 401) return;
     await load();

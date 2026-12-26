@@ -1,5 +1,5 @@
 import { CategoryList } from "./categories.ts";
-import { fold, hash53 } from "./text.ts";
+import { fold, hash53, webAddress } from "./text.ts";
 import type { Category } from "./types.ts";
 
 interface Entry {
@@ -16,18 +16,19 @@ function parseInfo(line: string): Entry {
   for (const [, key, quoted, bare] of (match?.[1] ?? line).matchAll(/([^\s=,"]+)=(?:"([^"]*)"|([^\s,"]*))/g)) {
     attributes[key!.toLowerCase()] = (quoted ?? bare ?? "").trim();
   }
+  const logo = webAddress(attributes["tvg-logo"]);
   const name = (match ? match[2]! : line.slice(line.lastIndexOf(",") + 1)).trim();
   return {
     name: name || attributes["tvg-name"] || "",
     group: attributes["group-title"] ?? "",
-    ...(attributes["tvg-logo"] ? { logo: attributes["tvg-logo"] } : {}),
+    ...(logo ? { logo } : {}),
   };
 }
 
 /** Film ve dizi dosyaları canlı kanal değildir; TV yalnızca http(s) adreslerini açar. */
 function isLive(url: string): boolean {
   const path = url.split(/[?#]/, 1)[0]!;
-  return /^https?:\/\//i.test(url) && !/\/(movie|series)\//i.test(path) && !/\.(mp4|mkv|avi|mov|m4v|wmv)$/i.test(path);
+  return webAddress(url) !== undefined && !/\/(movie|series)\//i.test(path) && !/\.(mp4|mkv|avi|mov|m4v|wmv)$/i.test(path);
 }
 
 export function parseM3u(text: string): Category[] {

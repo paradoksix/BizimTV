@@ -1,5 +1,5 @@
 import { SourceError } from "./errors.ts";
-import { getText } from "./http.ts";
+import { getText, LIST_STALL_MS } from "./http.ts";
 import { parseM3u } from "./m3u.ts";
 import type { Fetch, Snapshot, Source, XtreamSource } from "./types.ts";
 import { fetchAccount, fetchLive } from "./xtream.ts";
@@ -10,7 +10,7 @@ async function fromXtream(source: XtreamSource, f: Fetch, now: number): Promise<
 }
 
 async function fromM3u(url: string, f: Fetch, now: number): Promise<Snapshot> {
-  const text = await getText(url, f);
+  const text = await getText(url, f, LIST_STALL_MS);
   if (!text.includes("#EXTINF")) throw new SourceError(text.includes("#EXTM3U") ? "empty" : "bad_response");
   return {
     version: 1,

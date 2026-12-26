@@ -1,6 +1,7 @@
 import { CategoryList } from "./categories.ts";
 import { SourceError } from "./errors.ts";
-import { getText } from "./http.ts";
+import { getText, LIST_STALL_MS } from "./http.ts";
+import { webAddress } from "./text.ts";
 import type { Account, Category, Fetch, Format, Programme, XtreamSource } from "./types.ts";
 
 type Fields = Record<string, unknown>;
@@ -63,16 +64,16 @@ export async function fetchAccount(source: XtreamSource, f: Fetch, now: number):
 export async function fetchLive(source: XtreamSource, f: Fetch): Promise<Category[]> {
   const names = new Map<string, string>();
   const categories = new CategoryList();
-  for (const row of rows(await api(source, f, "get_live_categories"))) {
+  for (const row of rows(await api(source, f, "get_live_categories", {}, LIST_STALL_MS))) {
     const name = text(row.category_name);
     names.set(text(row.category_id), name);
     categories.category(name);
   }
-  for (const row of rows(await api(source, f, "get_live_streams"))) {
+  for (const row of rows(await api(source, f, "get_live_streams", {}, LIST_STALL_MS))) {
     const id = text(row.stream_id);
     if (id === "") continue;
     const category = names.get(text(row.category_id)) ?? "";
-    const logo = text(row.stream_icon);
+    const logo = webAddress(text(row.stream_icon));
     categories.add(category, { id: "x" + id, name: text(row.name) || `Kanal ${id}`, ...(logo ? { logo } : {}) });
     if (text(row.is_adult) === "1") categories.category(category).adult = true;
   }

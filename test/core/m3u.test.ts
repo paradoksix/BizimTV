@@ -42,6 +42,15 @@ test("adsız kanal tvg-name'den ad alır, adressiz satır atlanır", () => {
   expect(names(text)).toEqual(["Kanal X", "B"]);
 });
 
+test("Stremio'nun okuyamayacağı logo ve adres alınmaz", () => {
+  const logo = (value: string) => parseM3u(list(`#EXTINF:-1 tvg-logo="${value}",A`, "http://p.example/1"))[0]!.channels[0]!.logo;
+  for (const bad of ["http://", "http://iki kelime/a.png", "http://a.example:99999/a.png", "data:image/png;base64,AAAA", "logo.png"]) {
+    expect(logo(bad)).toBeUndefined();
+  }
+  expect(logo("http://logo.example/a b.png")).toBe("http://logo.example/a b.png");
+  expect(names(list(info("A"), "http://p.example:99999/1", info("B"), "http://p.example/2"))).toEqual(["B"]);
+});
+
 test("adında tırnak olan kanal da okunur", () => {
   expect(names(list(info('Kanal "A", HD'), "http://p.example/1"))).toEqual(['Kanal "A", HD']);
 });
@@ -71,6 +80,12 @@ test.each([
   ["+18 Filmler", true],
   ["Yetişkin", true],
   ["YETİŞKİN", true],
+  ["EROTİK", true],
+  ["Erotic Movies", true],
+  ["SEX TV", true],
+  ["XXX4K", true],
+  ["ADULT18", true],
+  ["Sussex", false],
   ["Essex TV", false],
   ["Kanal 180", false],
 ])("%s yetişkin mi", (name, expected) => {
