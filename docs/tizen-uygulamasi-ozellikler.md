@@ -42,7 +42,7 @@ Canlı TV, film ve dizi birlikte gelir.
 - Şifreyi kayıtlarda ve tanılamada gizleme
 - Uygulama arka plana geçince yayını bırakma, dönünce yeniden açma
 
-**Renkli tuşlar** (öneri, kullanıcı onayı bekliyor)
+**Renkli tuşlar**
 
 | Tuş | Oynatırken | Listelerde |
 |---|---|---|
@@ -102,13 +102,12 @@ Kullanıcının verdikleri:
 - Buffer kullanıcı tarafından ayarlanabilir.
 - Favoriler ve "izlemeye devam et" olur.
 - Canlı TV, film ve dizi ilk sürümde birlikte gelir.
-- Ses ve altyazı seçeneklerine renkli tuşlardan erişilir.
+- Ses ve altyazı seçeneklerine renkli tuşlardan erişilir; atama 1. bölümdeki tablodur. Renk menüsü TV'de denenince kullanım değişebilir.
 - İzleyen profili olur. Ayrıntısı konuşulmadı; kullanıcı, sırası gelince hatırlatılmasını istedi.
 
 Bekleyenler:
 
 - İzleyen profilinin ayrıntıları (hatırlat)
 - Eşleştirme kaydının sunucuda en çok ne kadar duracağı
-- Renkli tuşların ataması (1. bölümdeki tablo)
 
 SDK, sertifika ve TV'ye ilk deneme: `docs/tizen-kurulum.md`
