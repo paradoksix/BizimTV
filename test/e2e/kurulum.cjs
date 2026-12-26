@@ -162,6 +162,8 @@ async function run() {
     await page.setViewportSize({ width, height: 844 });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflow <= 0, `${width} genişlikte ${overflow} px taşma`);
+    const lefts = await page.locator("h1, header p, #kaynak h2").evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().left)));
+    assert.equal(new Set(lefts).size, 1, `${width} genişlikte sol kenarlar farklı: ${lefts}`);
   }
   await fillSource("kullanici", "parola");
   await visible("Hesap etkin");

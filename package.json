@@ -10,7 +10,7 @@
   "scripts": {
     "types": "wrangler types",
     "test": "vitest run",
-    "check": "wrangler types && tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && vitest run",
+    "check": "wrangler types && tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && vitest run && node tools/tara.mjs",
     "e2e": "node test/e2e/kurulum.cjs"
   },
   "devDependencies": {
