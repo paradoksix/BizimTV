@@ -1,0 +1,70 @@
+# Samsung Smart TV belgeleri (çevrimdışı)
+
+`developer.samsung.com` üzerindeki 27 belgenin tam metni ve 144 görseli. İndirilme: 2026-12-26. Metinler İngilizce aslıdır, değiştirilmedi; yalnızca biçim Markdown'a çevrildi. Her dosyanın başında asıl adresi (`kaynak`) yazar.
+
+İçeriğin telif hakkı Samsung'a aittir ve bu depodaki kodun parçası değildir. Güncel sürüm için asıl adrese bak.
+
+## Nasıl kullanılır
+
+- Aşağıdaki tablodan konuya uyan dosyayı aç; hepsini birden okuma.
+- Sözcük aramak için: `grep -rni "certificate" docs/samsung --include='*.md'`
+- Test maddeleri kimlikleriyle bulunur: `grep -rn -A12 'CO-MT-01' docs/samsung`
+- Görseller `gorseller/` içindedir; yalnızca ekranın görünüşü gerekince aç.
+
+## Dizin
+
+| Ne lazım | Dosya |
+| --- | --- |
+| **1. Kurulum** | |
+| SDK'yı ve uzantıları kurma | [installing-tv-sdk](1-kurulum/installing-tv-sdk.md) |
+| SDK'yı güncelleme | [updating-tv-sdk](1-kurulum/installing-tv-sdk/updating-tv-sdk.md) |
+| SDK'yı kaldırma | [uninstalling-tv-sdk](1-kurulum/installing-tv-sdk/uninstalling-tv-sdk.md) |
+| Samsung sertifikası, DUID | [creating-certificates](1-kurulum/creating-certificates.md) |
+| **2. SDK kullanımı** | |
+| Gerçek TV: geliştirici modu, bağlanma, hata kodları | [tv-device](2-sdk-kullanimi/tv-device.md) |
+| Komut satırı: derleme, paketleme, kurma, çalıştırma | [command-line-interface](2-sdk-kullanimi/command-line-interface.md) |
+| Uzaktan hata ayıklama | [web-inspector](2-sdk-kullanimi/web-inspector.md), [özellikleri](2-sdk-kullanimi/web-inspector/web-inspector-features.md) |
+| Simülatör | [tv-simulator](2-sdk-kullanimi/tv-simulator.md) |
+| Emülatör | [tv-emulator](2-sdk-kullanimi/tv-emulator.md) |
+| Emülatörün yapamadıkları | [emulator-limitations](2-sdk-kullanimi/tv-emulator/emulator-limitations.md) |
+| Emülatör denetim paneli | [emulator-control-panel](2-sdk-kullanimi/tv-emulator/emulator-control-panel.md) |
+| Emülatöre ayrı IP verme | [bridged-network-configuration](2-sdk-kullanimi/tv-emulator/bridged-network-configuration.md) |
+| Emülatöre kurulum için sertifika kuralı | [application-install-policy](2-sdk-kullanimi/tv-emulator/application-install-policy.md) |
+| 21:9 ve 32:9 ekran | [wider-screen-display](2-sdk-kullanimi/tv-emulator/wider-screen-display.md) |
+| Tizen Studio arayüzü | [ide-interface-and-views](2-sdk-kullanimi/ide-interface-and-views.md), [kod yazma](2-sdk-kullanimi/ide-interface-and-views/code-editing-tools.md), [hata ayıklama](2-sdk-kullanimi/ide-interface-and-views/debugging-tools.md) |
+| **3. Ek araçlar** | |
+| Yapay zekâ için Tizen MCP sunucuları | [vscode-mcp-server](3-ek-araclar/vscode-mcp-server.md) |
+| WITs: paketlemeden TV'de canlı yenileme | [wits](3-ek-araclar/wits.md) |
+| React ve HMR ile web uygulaması | [webapp-guide](3-ek-araclar/webapp-guide.md) |
+| **4. Mağaza kalite kontrolü** | |
+| Genel bakış | [development-checklist](4-kalite-kontrol/development-checklist.md) |
+| Zorunlu özellikler | [mandatory-features](4-kalite-kontrol/mandatory-features.md) |
+| Genel testler (CO-…, 66 madde) | [common](4-kalite-kontrol/common.md) |
+| Video testleri (VI-…, 24 madde) | [video](4-kalite-kontrol/video.md) |
+| Hesap testleri (AC-…, 10 madde) | [account](4-kalite-kontrol/account.md) |
+| Smart View testleri (SV-…, 2 madde) | [smart-view-sdk](4-kalite-kontrol/smart-view-sdk.md) |
+
+## BizimTV uygulaması için öne çıkanlar
+
+**Kurulum ve imza**
+- Her uygulama imzalı olmalı. Sertifikaya hedef TV'nin DUID'i eklenir. Eylül 2025'ten beri sertifika için Samsung Certificate Extension 2.0.73 ya da üstü gerekir.
+- Author sertifikası yedeklenmeli: güncelleme aynı sertifikayla imzalanmazsa farklı uygulama sayılabilir. Bu depo herkese açıktır; sertifika ve parolası buraya girmez.
+- TV'de geliştirici modu: Apps > App Settings > `12345`, bilgisayarın IP'si, yeniden başlatma. USB'den kurulum yok.
+- `tizen run` ve `tizen uninstall` TV'de paket kimliği değil **uygulama kimliği** ister.
+
+**Test ortamı**
+- Simülatör HLS'yi sahte videoyla taklit eder. Emülatör UHD'yi ve güvenli WebSocket'i desteklemez. Yayın ve oynatma kararları gerçek TV'de sınanmalı.
+- Web Inspector uygulamadan sonra açılır; açılış kayıtlarını görmek için F5 ile yeniden yükle.
+
+**Mağazaya kabul için baştan tasarlanacaklar**
+- İlk sayfa en çok 10 saniyede açılmalı, hedef 5 saniye.
+- Ağ kopunca bildirim çıkmalı, ağ gelince uygulama toparlanmalı (CO-CN-01, CO-CN-02).
+- Çoklu görev zorunlu: arka plandan dönünce oynatma sürmeli ya da önceki sayfa görünmeli (CO-MT-01, CO-MT-03).
+- Geri tuşu: açılır pencereyi kapatır, önceki sayfaya döner, ana sayfada uygulamadan çıkar (CO-US-05).
+- Video oynarken ekran koruyucu çıkmamalı.
+- Uygulama silinince hesap bilgisi dahil bütün veriler silinmeli (CO-PR-01).
+- Kullanılan izinler `config.xml` içinde bildirilmeli.
+
+**Dikkat**
+- `webapp-guide` örnekleri Tizen 8.0 içindir; hedefimiz Tizen 9.
+- Bu küme AVPlay, kumanda tuşları, çoklu görev kodu ve `config.xml` kılavuzlarını içermez. Belgelerdeki bağlantıları Samsung sitesine gider.
