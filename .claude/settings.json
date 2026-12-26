@@ -1,0 +1,14 @@
+{
+  "extraKnownMarketplaces": {
+    "tizen-platform": {
+      "source": {
+        "source": "github",
+        "repo": "Samsung/tizen-agent-skills",
+        "ref": "tizen-agent-skills-v1.12.0"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "tizen-sdk-skills@tizen-platform": true
+  }
+}
