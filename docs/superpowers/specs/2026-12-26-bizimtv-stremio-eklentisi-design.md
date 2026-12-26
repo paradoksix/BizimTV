@@ -1,6 +1,6 @@
 # BizimTV: Stremio için IPTV eklentisi, tasarım
 
-Tarih: 26 Aralık 2026 · Durum: onay bekliyor
+Tarih: 26 Aralık 2026 · Durum: onaylandı
 
 ## Amaç
 
@@ -44,7 +44,7 @@ Kullanıcı kararı: **"A, gerekirse C."**
 
 - Sağlayıcının adresi yalnızca sayılardan oluşuyor (Cloudflare bu adreslere istek göndermiyor).
 - Aynı bilgiler evden çalışırken Cloudflare'den üç denemede de çalışmıyor.
-- Liste, ücretsiz planın işlem sınırına sığmıyor.
+- Liste 24 MB'tan büyük (yaklaşık 75.000 kanal).
 
 ## Kullanıcının göreceği
 
@@ -86,6 +86,7 @@ Yayınlar:  ▸ HLS     ▸ TS (HLS açılmazsa)
 - Ana sayfada en az 1, en çok 10 satır. Ana sayfa seçimleri baştan boştur, Keşfet seçimleri baştan doludur.
 - Adında yetişkin içeriği belirten kategoriler Keşfet'te de baştan kapalıdır.
 - Stremio 8 KB'tan (8192 bayt) büyük eklenti tanımını kabul etmez. Sayfa kalan yeri gösterir; yer dolunca sıradaki kategoriler kapalı gelir. Sunucu da aynı sınırı denetler.
+- Kategori adıyla tanınır; sağlayıcı değişince aynı adlı kategorilerin seçimi korunur, aynı adlı iki kategori birleşir.
 - Satır seçimi değişince eklenti sürümü artar ve sayfa "TV'de Addons → Sync addons" der. Eşitlemenin yetip yetmediği TV'de sınanacak; yetmezse sayfa yeniden kurmayı önerir.
 
 **Kanallar**
@@ -103,8 +104,8 @@ Yayınlar:  ▸ HLS     ▸ TS (HLS açılmazsa)
 - Program bilgisi, şu anki program bitene kadar saklanır. Saatler Türkiye saatidir.
 
 **Hatalar**
-- Yenileme başarısızsa son iyi liste kullanılır.
-- Hiç liste yoksa satırda nedeni söyleyen tek kart çıkar: "Hesabın süresi dolmuş", "Sağlayıcı yanıt vermiyor", "Kullanıcı adı ya da şifre yanlış".
+- Yenileme başarısızsa son iyi liste kullanılır. Neden hesapla ilgiliyse (süre dolmuş, şifre yanlış) satırın başına bunu söyleyen kart eklenir.
+- Listesi okunamayan kaynak kaydedilmez; nedeni kurulum sayfasında yazar. Bu yüzden TV'de listesiz satır oluşmaz.
 
 ## Gizlilik ve güvenlik
 
@@ -131,12 +132,14 @@ Yayınlar:  ▸ HLS     ▸ TS (HLS açılmazsa)
 
 Listeler satır satır değil, kategori başına şifreli parça olarak yazılır; ücretsiz planda günde 100.000 satır yazma sınırı var.
 
-## Önce sınanacak belirsizlik
+## Ölçüm sonucu
 
-Cloudflare belgeleri ücretsiz planda istek başına 10 ms, Durable Object için 30 saniye işlem süresi yazıyor. İkincisinin ücretsiz planda da geçerli olduğu belgeden kesinleşmiyor. İlk iş, 20.000 kanallık uydurma bir Xtream listesi ve aynı boyda bir M3U ile gerçek hesapta ölçüm yapmaktır.
+Cloudflare belgeleri, büyük listelerin ücretsiz planda işlenip işlenemeyeceğini kesinleştirmiyordu. 26 Aralık 2026'da gerçek hesapta uydurma listelerle ölçüldü:
 
-- **Yeterliyse:** Liste bir seferde alınır, kategoriler ve arama ondan sunulur.
-- **Değilse:** Xtream kategori kategori alınır, arama yalnızca yüklenmiş kategorilerde çalışır. Büyük M3U için C gerekir.
+- 20.000 ve 80.000 kanallık Xtream ve M3U listeleri çözüldü, şifrelendi, saklandı ve arandı.
+- Tek istekte 15 saniyelik işlem süresine izin verildi. Gereken süre 80.000 kanalda yaklaşık 0,3 saniye (yerel ölçüm).
+
+**Karar:** Liste bir seferde alınır; kategoriler ve arama ondan sunulur. Ölçümde aynı anda çalışan iki yenileme birbirinin verisini bozdu; bu yüzden yenileme teklenir ve yeni liste tamamlanmadan eskisi değişmez.
 
 ## Sınama
 
