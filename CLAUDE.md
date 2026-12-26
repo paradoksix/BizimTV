@@ -4,6 +4,7 @@ Stremio için IPTV eklentisi. Xtream ya da M3U kaynağındaki canlı kanalları 
 
 - Tasarım (bağlayıcı): `docs/superpowers/specs/2026-12-26-bizimtv-stremio-eklentisi-design.md`
 - Plan: `docs/superpowers/plans/2026-12-26-bizimtv-stremio-eklentisi.md`
+- Ürün ve görünüm: `PRODUCT.md` (kullanıcı, ilkeler), `DESIGN.md` (renk, yazı, bileşen kuralları). `public/` değişmeden önce ikisini oku.
 - Samsung TV belgeleri (çevrimdışı): `docs/samsung/README.md`. Tizen SDK, AVPlay, kumanda tuşları, çoklu görev, `config.xml`, codec ve HLS desteği, altyazı, sertifika, TV'ye kurma, hata ayıklama, TV'de başarım ve bellek, web motoru desteği, arayüz tasarımı ya da mağaza koşulları ve başvurusu söz konusu olunca önce bu dizine bak, yalnızca gereken dosyayı aç.
 
 ## Kurallar
