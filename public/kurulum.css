@@ -38,7 +38,9 @@ button, .dugme {
   display: inline-block; min-height: 46px; padding: 10px 18px; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
   color: var(--yazi); background: var(--alan); border: 1px solid var(--cizgi); border-radius: 8px;
 }
-form > button { margin-top: 18px; }
+form > button, form > .yan-yana { margin-top: 18px; }
+#eslesme-indir { margin-top: 10px; }
+#kaynak-listesi .yan-yana { margin-top: 8px; }
 .ana, .dugme { color: var(--vurgu-yazi); background: var(--vurgu); border-color: var(--vurgu); }
 .dugme { margin-top: 8px; }
 li .dugme { display: block; width: fit-content; }

@@ -140,9 +140,15 @@ async function api(request: Request, url: URL, env: Env): Promise<Response> {
     case "boyut":
       return measure(fields.selection);
     case "kaydet":
-      return outcome(await profile.save({ source: fields.source, selection: fields.selection as Selection }));
+      return outcome(await profile.save({ source: fields.source, selection: fields.selection as Selection | undefined }));
     case "eslesmeler":
       return json(await profile.samples());
+    case "eslesme-listesi":
+      return json({ liste: await profile.matches() });
+    case "kaynak":
+      return outcome(await profile.sourceFields(fields.id));
+    case "unut":
+      return outcome(await profile.forget(fields.id));
     case "yenile":
       return outcome(await profile.refreshNow());
     case "ayarlar":
