@@ -77,8 +77,11 @@ Denetimler 8, televizyon ve onay penceresi 14 piksel köşelidir.
 ## Components
 
 - **Televizyon:** 3 satıra kadar ad karelerin üstünde, daha çoğunda yanında. Kasada "Ana sayfada 3 / 10 satır" yazar. Yeni satırın ekranı bir kez yanarak açılır; hareket azaltma açıksa yanmaz.
+- **TV kareleri:** logo yatay kareye sığdırılır, film ve dizi afişi dikey kareyi doldurur. Görsel yoksa ya da açılmazsa adın ilk harfi yazar.
 - **Dantel:** `index.html` içindeki `#dantel` simgesi. Filet örgü: 6 birimlik gözler, dolu gözler motif. Yalnızca televizyonun üstünde durur.
-- **Dilimli seçim:** gerçek radyo düğmeleri; seçili olan dolgulu.
+- **Dilimli seçim:** gerçek radyo düğmeleri; seçili olan dolgulu. Seçim kapalıysa geçerli olan yine dolgulu, öteki soluktur.
+- **Açılır liste:** yerleşik `details`; başlığı dolgulu satır, oku yönünü gösterir.
+- **Sayfa değiştirici:** listenin altında ortalı "Geri", sayfa menüsü, "İleri"; sayfa boyu sağa yaslı, telefonda alt satırda.
 - **Durum kutusu (`.durum`):** boşken yer kaplamaz; iyi, hata ve yansız türü vardır.
 - **Alan ve düğme:** en az 48 piksel yükseklik.
 
@@ -87,5 +90,5 @@ Denetimler 8, televizyon ve onay penceresi 14 piksel köşelidir.
 - Do: yeni bir ayarı var olan bölüm yapısı ve denetimlerle ekle; bölüm çubuğuna bağlantısını koy.
 - Do: metin karşıtlığını en az 4,5:1, denetim kenarını en az 3:1 tut.
 - Don't: danteli başka yerde süs olarak yineleme.
-- Don't: satır içi biçem, dış yazı tipi ya da dış görsel kullanma; içerik güvenlik ilkesi engeller.
+- Don't: satır içi biçem, dış yazı tipi ya da dış görsel kullanma; içerik güvenlik ilkesi engeller. Sağlayıcının görselleri `/api/gorsel` üzerinden gelir.
 - Don't: bir ekranda aynı iş için ikinci bir pembe düğme koyma.

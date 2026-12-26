@@ -168,23 +168,70 @@
 
   const MAX_ROWS = 10;
   let onScreen;
+  // Kategori kimliğine göre kareler ve onlarla çizilen satırlar. Kaynak değişince ikisi de boşalır.
+  let tiles = new Map();
+  let drawn = new Map();
+
+  function forgetTiles(known = {}) {
+    tiles = new Map(Object.entries(known));
+    drawn = new Map();
+  }
+
+  function drawTile({ name, image }) {
+    const tile = document.createElement("i");
+    const letter = () => { tile.textContent = (/[\p{L}\p{N}]/u.exec(name)?.[0] ?? "").toLocaleUpperCase("tr"); };
+    if (!image) letter();
+    else {
+      const picture = document.createElement("img");
+      picture.alt = "";
+      picture.addEventListener("error", letter);
+      picture.src = `/api/gorsel?adres=${encodeURIComponent(image)}`;
+      tile.append(picture);
+    }
+    return tile;
+  }
+
+  /** Satır bir kez çizilir; her işarette görseller yeniden istenmesin. */
+  function rowOf({ id, name, kind }) {
+    if (!drawn.has(id)) {
+      const row = document.createElement("div");
+      const title = document.createElement("span");
+      title.textContent = kind ? `${name} – ${KINDS[kind].label}` : name;
+      const line = document.createElement("div");
+      line.className = kind ? "kareler afis" : "kareler";
+      row.append(title, line);
+      drawn.set(id, row);
+    }
+    const row = drawn.get(id);
+    if (tiles.has(id) && !row.lastChild.firstChild) row.lastChild.append(...tiles.get(id).map(drawTile));
+    return row;
+  }
 
   /** TV'deki satırlar. Yeni işaretlenen satırın ekranı yanarak açılır. */
   function drawScreen(rows) {
     const before = onScreen;
     onScreen = new Set(rows.map(({ id }) => id));
-    $("onizleme").replaceChildren(...rows.map(({ id, name, kind }) => {
-      const row = document.createElement("div");
-      if (before?.size && !before.has(id)) row.className = "yeni";
-      const title = document.createElement("span");
-      title.textContent = kind ? `${name} – ${KINDS[kind].label}` : name;
-      row.append(title, document.createElement("i"));
+    $("onizleme").replaceChildren(...rows.map((ref) => {
+      const row = rowOf(ref);
+      row.classList.toggle("yeni", Boolean(before?.size) && !before.has(ref.id));
       return row;
     }));
     // Çok satırda adlar karelerin yanına geçer; TV telefonda ekranı kaplamaz.
     $("onizleme").classList.toggle("sik", rows.length > 3);
     $("satir-sayisi").textContent = rows.length ? `Ana sayfada ${rows.length} / ${MAX_ROWS} satır` : "";
     $("satir-sayisi").dataset.tur = rows.length > MAX_ROWS ? "hata" : "";
+    fetchTiles(rows);
+  }
+
+  /** Eksik satırların karelerini alır. Alınamazsa satır boş karelerle kalır, sonraki işarette yeniden denenir. */
+  async function fetchTiles(rows) {
+    const missing = rows.slice(0, MAX_ROWS).filter(({ id }) => !tiles.has(id));
+    if (missing.length === 0) return;
+    const target = tiles;
+    const result = await call("onizleme", { kategoriler: missing.map(({ id }) => id) });
+    if (!result.ok || target !== tiles) return;
+    for (const [id, line] of Object.entries(result.data.previews)) if (!tiles.has(id)) tiles.set(id, line);
+    for (const ref of missing) rowOf(ref);
   }
 
   let measuring;
@@ -204,7 +251,9 @@
     }, 300);
   }
 
-  function openCategories(list, chosen) {
+  /** `previews`: kaydedilmemiş kaynağın kareleri. Kayıtlı kaynağınkiler gerektikçe istenir. */
+  function openCategories(list, chosen, previews) {
+    forgetTiles(previews);
     categories = list;
     home = chosen.home.map(({ id }) => id);
     discover = new Set(chosen.discover.map(({ id }) => id));
@@ -542,7 +591,7 @@
     }
     pendingSource = source;
     say("kaynak-durumu", `${describe(result.data.account)}. Kategorileri seçip kaydedin.`, "iyi");
-    openCategories(result.data.categories, result.data.defaults);
+    openCategories(result.data.categories, result.data.defaults, result.data.previews);
   });
 
   $("ara").addEventListener("input", filter);

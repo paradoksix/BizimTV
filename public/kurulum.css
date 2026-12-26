@@ -84,12 +84,24 @@ body:has(#kaynak-ozeti:not([hidden])) #kaynak { margin-top: 12px; }
 #onizleme:empty::before { content: "Ana sayfada göstermek istediğiniz kategorileri işaretleyin"; max-width: 30ch; margin: 6px auto 0; color: #cdbccb; text-align: center; text-wrap: balance; }
 body:has(#ayarlar[hidden]) #onizleme:empty::before { content: "Seçtiğiniz kanallar burada, Stremio’nun ana sayfasında sıralanır"; }
 #onizleme span { display: block; margin-bottom: 5px; font-size: .875rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#onizleme i { display: block; height: 38px; margin-right: -16px; border-radius: 4px 0 0 4px; background: repeating-linear-gradient(90deg, #67516e 0 64px, #1d1420 64px 71px); }
+.kareler { display: flex; gap: 7px; height: 38px; margin-right: -16px; overflow: hidden; }
+.kareler:empty { border-radius: 4px 0 0 4px; background: repeating-linear-gradient(90deg, #67516e 0 64px, #1d1420 64px 71px); }
+.kareler i { flex: none; display: grid; grid-template: 100% / 100%; place-items: center; width: 64px; height: 100%; border-radius: 4px; background: #67516e; color: #f7eff6; font-size: 1.125rem; font-style: normal; font-weight: 700; line-height: 1; overflow: hidden; }
+.kareler img { display: block; width: 100%; height: 100%; padding: 3px; object-fit: contain; }
+.afis { height: 57px; }
+.afis i { width: 38px; }
+.afis img { padding: 0; object-fit: cover; }
 #onizleme.sik { gap: 7px; }
-#onizleme.sik div { display: grid; grid-template-columns: 40% 1fr; gap: 10px; align-items: center; }
+#onizleme.sik > div { display: grid; grid-template-columns: 40% 1fr; gap: 10px; align-items: center; }
 #onizleme.sik span { margin: 0; }
-#onizleme.sik i { height: 20px; background: repeating-linear-gradient(90deg, #67516e 0 34px, #1d1420 34px 39px); }
-#onizleme .yeni i { animation: yan .7s var(--cikis); }
+.sik .kareler { gap: 5px; height: 26px; }
+.sik .kareler:empty { background: repeating-linear-gradient(90deg, #67516e 0 40px, #1d1420 40px 45px); }
+.sik .kareler i { width: 40px; border-radius: 3px; font-size: .875rem; }
+.sik .kareler img { padding: 2px; }
+.sik .afis { height: 36px; }
+.sik .afis i { width: 24px; }
+.sik .afis img { padding: 0; }
+#onizleme .yeni .kareler { animation: yan .7s var(--cikis); }
 @keyframes yan { from { clip-path: inset(48% 0 48% 0); filter: brightness(3.2); } 45% { clip-path: inset(0); filter: brightness(2); } }
 
 /* İş alanı */

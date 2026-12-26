@@ -47,8 +47,8 @@ async function run() {
   const problems = [];
   page.on("pageerror", (error) => problems.push(`sayfa hatası: ${error.message}`));
   page.on("console", (message) => {
-    // 401 yanıtını tarayıcı kendiliğinden yazar; beklenen bir durumdur.
-    if (message.type() === "error" && !/status of 401|ERR_FAILED/.test(message.text())) problems.push(message.text());
+    // 401 yanıtını ve açılmayan logoyu tarayıcı kendiliğinden yazar; beklenen durumlardır.
+    if (message.type() === "error" && !message.location().url.includes("/api/gorsel?") && !/status of 401|ERR_FAILED/.test(message.text())) problems.push(message.text());
   });
   const shot = async (name) => {
     if (!SHOTS) return;
@@ -135,6 +135,19 @@ async function run() {
   assert.equal(await box("Spor", "Ana sayfada").isChecked(), true);
   assert.deepEqual(await page.locator("#onizleme span").allInnerTexts(), ["Spor", "Çocuk & Aile", "Yerli – Film"]);
   await visible("Ana sayfada 3 / 10 satır");
+  // Görseller kaydetmeden önce de gelir; logosu olmayan ve açılmayan kanal ilk harfiyle durur
+  const tiles = (row) => page.locator("#onizleme > div", { hasText: row }).locator("i");
+  const loaded = (row, count) => page.waitForFunction(([name, wanted]) => {
+    const line = [...document.querySelectorAll("#onizleme > div")].find((one) => one.querySelector("span").textContent === name);
+    return line && [...line.querySelectorAll("img")].filter((image) => image.naturalWidth > 0).length === wanted;
+  }, [row, count]);
+  await loaded("Spor", 2);
+  assert.equal(await tiles("Spor").first().evaluate((tile) => tile.firstChild.offsetHeight <= tile.offsetHeight), true); // logo kesilmez
+  await box("Ulusal Kanallar", "Ana sayfada").check();
+  await loaded("Ulusal Kanallar", 1);
+  await page.waitForFunction(() => document.querySelector("#onizleme").innerText.includes("D"));
+  assert.deepEqual(await tiles("Ulusal Kanallar").allInnerTexts(), ["", "D", "L"]);
+  await box("Ulusal Kanallar", "Ana sayfada").uncheck();
   // Kaydet, uzun listede de ekranda kalır
   await page.locator("#satirlar tr").first().scrollIntoViewIfNeeded();
   assert.equal(await save.evaluate((button) => button.getBoundingClientRect().bottom <= innerHeight), true);
@@ -165,6 +178,7 @@ async function run() {
   assert.equal(await box("Spor", "Ana sayfada").isChecked(), true);
   assert.equal(await box("Haber", "Ana sayfada").isChecked(), false);
   await visible("ku***");
+  await loaded("Spor", 2);
   assert.doesNotMatch(await page.locator("body").innerText(), /kullanici/);
   assert.deepEqual(await page.locator("#sunucu, #kullanici, #sifre, #liste").evaluateAll((all) => all.map((i) => i.value)), ["", "", "", ""]);
 
@@ -359,6 +373,7 @@ async function run() {
   await shot("8-kaynaklar");
   await page.getByRole("button", { name: /^Bu kaynağa geç/ }).click();
   await visible("Kaynak değişti");
+  await loaded("Spor", 2);
   assert.equal(await box("Spor", "Ana sayfada").isChecked(), true);
   await page.getByRole("button", { name: /^Kaldır/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Kaldır" }).click();
