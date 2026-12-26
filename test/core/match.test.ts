@@ -1,0 +1,84 @@
+import { expect, test, vi } from "vitest";
+import { cinemeta } from "../../mock/cinemeta.ts";
+import type { Info } from "../../src/core/library.ts";
+import { findImdb, matchKey, queryOf } from "../../src/core/match.ts";
+import type { Fetch, Title } from "../../src/core/types.ts";
+
+const NOW = Date.UTC(2026, 11, 26);
+const title = (name: string, extra: Partial<Title> = {}): Title => ({ id: "f1", name, added: 0, ...extra });
+const viaCinemeta: Fetch = async (url) => cinemeta(new Request(url));
+
+test.each<[string, string, number | undefined]>([
+  ["Yıldızlararası (2014)", "Yıldızlararası", 2014],
+  ["Yıldızlararası [2014]", "Yıldızlararası", 2014],
+  ["Yıldızlararası [TR Dublaj] 1080p", "Yıldızlararası", undefined],
+  ["TR | Yıldızlararası (2014) Altyazılı", "Yıldızlararası", 2014],
+  ["|TR| Yıldızlararası - 2014", "Yıldızlararası", 2014],
+  ["TR: Yıldızlararası 2014 Türkçe Dublaj", "Yıldızlararası", 2014],
+  ["NF - Yıldızlararası 4K HDR", "Yıldızlararası", undefined],
+  ["[4K] Yıldızlararası (2014) (Dublaj)", "Yıldızlararası", 2014],
+  ["Yıldızlararası (2014) TR/EN", "Yıldızlararası", 2014],
+  ["1917", "1917", undefined],
+  ["1917 (2019)", "1917", 2019],
+  ["2012", "2012", undefined],
+  ["2012 2009", "2012", 2009],
+  ["Blade Runner 2049", "Blade Runner 2049", undefined],
+  ["Blade Runner 2049 (2017)", "Blade Runner 2049", 2017],
+  ["7. Koğuştaki Mucize", "7. Koğuştaki Mucize", undefined],
+  ["Mission: Impossible - Ölümcül Hesaplaşma", "Mission: Impossible - Ölümcül Hesaplaşma", undefined],
+  ["G.O.R.A.", "G.O.R.A.", undefined],
+  ["Dublaj Ustası", "Dublaj Ustası", undefined],
+  ["Borat (Uzun Alt Başlık)", "Borat (Uzun Alt Başlık)", undefined],
+  ["[TR Dublaj]", "[TR Dublaj]", undefined],
+  ["  Ayla   (2017)  ", "Ayla", 2017],
+])("ad ayıklama: %s", (name, text, year) => {
+  expect(queryOf(title(name), NOW)).toEqual({ text, ...(year ? { year } : {}) });
+});
+
+test("listenin verdiği yıl addakinden önce gelir", () => {
+  expect(queryOf(title("Kara Sevda (2016)", { year: 2015 }), NOW)).toEqual({ text: "Kara Sevda", year: 2015 });
+});
+
+test("anahtar yazım farkına bakmaz, tür ve yıla bakar", () => {
+  const key = matchKey("movie", { text: "ŞİMŞEK", year: 2001 });
+  expect(matchKey("movie", { text: "simsek", year: 2001 })).toBe(key);
+  expect(new Set([key, matchKey("series", { text: "simsek", year: 2001 }), matchKey("movie", { text: "simsek" })]).size).toBe(3);
+});
+
+const film = (text: string, year?: number) => ({ text, ...(year ? { year } : {}) });
+
+test.each<[string, ReturnType<typeof film>, Info, string | null, number]>([
+  ["aynı yıl", film("Yaşayan Ölülerin Gecesi", 1968), {}, "tt0063350", 1],
+  ["sonuç yok", film("Köyün Traktörü", 2016), {}, null, 1],
+  ["iki yıl fark", film("Bir Yıl Fark", 2009), { tmdb: 42 }, null, 1],
+  ["bir yıl fark, numara aynı", film("Bir Yıl Fark", 2010), { tmdb: 42 }, "tt0000002", 3],
+  ["bir yıl fark, numara başka", film("Bir Yıl Fark", 2010), { tmdb: 41 }, null, 3],
+  ["bir yıl fark, numara yok", film("Yayla Yolu", 2017), { year: 2017 }, null, 2],
+  ["yıl yok, bilgideki yıl aynı", film("Yılsız Film"), { year: 1968 }, "tt0063350", 2],
+  ["yıl yok, bilgideki yıl başka", film("Yılsız Film"), { year: 1969 }, null, 2],
+  ["yıl yok, numara aynı", film("Yılsız Film"), { year: 1969, tmdb: 10331 }, "tt0063350", 3],
+  ["yıl yok, bilgi yok", film("Yılsız Film"), {}, null, 2],
+  ["doğrusu ikinci sırada", film("İkinci Sırada", 2005), {}, null, 1],
+  ["sonucun tarihi yok", film("Tarihsiz", 2005), {}, null, 1],
+])("eşleştirme: %s", async (_, query, info, imdb, requests) => {
+  expect(await findImdb("movie", query, viaCinemeta, async () => info)).toEqual({ imdb, requests });
+});
+
+test("dizide yıl aralığının başı sayılır", async () => {
+  expect(await findImdb("series", film("Pioneer One", 2010), viaCinemeta, async () => ({}))).toEqual({ imdb: "tt1748166", requests: 1 });
+});
+
+test("gereksizse sağlayıcıya sorulmaz", async () => {
+  const info = vi.fn(async () => ({}));
+  await findImdb("movie", film("Yaşayan Ölülerin Gecesi", 1968), viaCinemeta, info);
+  await findImdb("movie", film("Köyün Traktörü"), viaCinemeta, info);
+  expect(info).not.toHaveBeenCalled();
+});
+
+test("katalog yanıt vermezse karar verilmez", async () => {
+  const f: Fetch = async () => new Response("", { status: 500 });
+  await expect(findImdb("movie", film("Ayla", 2017), f, async () => ({}))).rejects.toThrow();
+  const bad: Fetch = async () => new Response("<html>");
+  await expect(findImdb("movie", film("Ayla", 2017), bad, async () => ({}))).rejects.toThrow();
+  await expect(findImdb("movie", film("Yılsız Film"), viaCinemeta, () => Promise.reject(new Error("x")))).rejects.toThrow();
+});
