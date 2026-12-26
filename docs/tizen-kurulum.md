@@ -1,6 +1,6 @@
 # Tizen SDK kurulumu ve TV'ye ilk deneme
 
-Durum: bulut ve Windows kurulumu bitti, ikisinde de deneme paketi üretildi. Sertifika ve TV denemesi yapılmadı.
+Durum: bulut ve Windows kurulumu bitti, ikisinde de deneme paketi üretildi. Yazar sertifikası alındı, TV'ye bağlanıldı. Dağıtıcı sertifikası ve uygulamanın TV'ye kurulması yapılmadı.
 
 Bu depo herkese açık. Sertifika, sertifika parolası, DUID, seri numarası ve IP adresi buraya yazılmaz.
 
@@ -8,7 +8,8 @@ Bu depo herkese açık. Sertifika, sertifika parolası, DUID, seri numarası ve 
 
 | Konu | Değer |
 |---|---|
-| Hedef TV | Samsung U8000F, Tizen 9.0 (Chromium 120) |
+| Hedef TV | Samsung U8000F (2025). Tizen 9.0 ile çıkmış; TV kendini 10.0 olarak bildiriyor (`sdb capability`, 2026-12-26). Tarayıcı motoru TV'de okunmadı |
+| Uygulamanın en düşük sürümü | Tizen 9.0 (Chromium 120); güncellenmemiş 2025 modelleri dışarıda kalmasın |
 | SDK | Tizen SDK 10.0 ve TV-SAMSUNG-Public 10.0; Tizen 9 profili (`tv-samsung-9.0`) içinde gelir |
 | Beceriler | `tizen-sdk-skills` 1.15.0, `.claude/settings.json` içinde sabit |
 | Proje | `tizen-create-project`: tür `tv`, şablon `Basic_Empty`, `--platform-version 9.0` |
@@ -48,7 +49,7 @@ Bilgisayar TV ile aynı ağda olmalı. C: sürücüsünde 15 GB boş yer ve Node
 
 ## İlk deneme: uygulama TV'de kalıyor mu?
 
-Samsung'un belgesi, Tizen Studio ile kurulan uygulamanın TV kapanınca ya da bağlantı kesilince silindiğini yazar (`docs/samsung/7-sik-sorulanlar/application-testing.md`, soru 7). Tizen 9'da sınanmadı. Uygulama geliştirmeye başlamadan boş uygulamayla bakılacaklar:
+Samsung'un belgesi, Tizen Studio ile kurulan uygulamanın TV kapanınca ya da bağlantı kesilince silindiğini yazar (`docs/samsung/7-sik-sorulanlar/application-testing.md`, soru 7). Bu TV'de henüz sınanmadı. Uygulama geliştirmeye başlamadan boş uygulamayla bakılacaklar:
 
 1. Bilgisayarın bağlantısını kes: uygulama duruyor mu, açılıyor mu?
 2. TV'yi kumandadan kapatıp aç.
