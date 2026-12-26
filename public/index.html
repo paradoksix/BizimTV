@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BizimTV kurulumu</title>
+<link rel="stylesheet" href="/kurulum.css">
+<script src="/kurulum.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>BizimTV</h1>
+  <p>IPTV kanallarınız Stremio ana sayfasında</p>
+</header>
+<main>
+  <p id="yukleniyor">Yükleniyor…</p>
+  <noscript><p>Bu sayfa için tarayıcınızda JavaScript açık olmalı.</p></noscript>
+
+  <section id="ayarsiz" hidden>
+    <h2>Kurulum parolası henüz ayarlanmamış</h2>
+    <p>Cloudflare panelinde BizimTV’nin gizli değerlerine en az 8 karakterlik <code>SETUP_PASSWORD</code> girin, sonra bu sayfayı yenileyin.</p>
+  </section>
+
+  <section id="giris" hidden>
+    <h2>Giriş</h2>
+    <form id="giris-formu">
+      <label for="parola">Kurulum parolası</label>
+      <input id="parola" type="password" autocomplete="current-password" required>
+      <button class="ana">Giriş yap</button>
+      <p class="durum" id="giris-durumu" role="status"></p>
+    </form>
+  </section>
+
+  <div id="ayarlar" hidden>
+    <section id="kaynak">
+      <h2>Kaynak</h2>
+      <div id="kaynak-ozeti" hidden>
+        <p id="kaynak-adi"></p>
+        <p id="kaynak-hesabi"></p>
+        <button type="button" id="kaynak-degistir">Kaynağı değiştir</button>
+      </div>
+      <form id="kaynak-formu" hidden>
+        <fieldset class="secenek">
+          <legend>Kaynak türü</legend>
+          <label><input type="radio" name="tur" value="xtream" checked> Xtream hesabı</label>
+          <label><input type="radio" name="tur" value="m3u"> M3U bağlantısı</label>
+        </fieldset>
+        <div id="xtream-alanlari">
+          <label for="sunucu">Sunucu</label>
+          <input id="sunucu" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="http://sunucu:port">
+          <label for="kullanici">Kullanıcı adı</label>
+          <input id="kullanici" autocapitalize="none" autocomplete="off" spellcheck="false">
+          <label for="sifre">Şifre</label>
+          <input id="sifre" type="password" autocomplete="off">
+          <label class="kucuk"><input id="goster" type="checkbox"> Yazdığımı göster</label>
+        </div>
+        <div id="m3u-alanlari" hidden>
+          <label for="liste">Liste adresi</label>
+          <input id="liste" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="http://…">
+        </div>
+        <button id="sina">Bağlantıyı sına</button>
+        <p class="durum" id="kaynak-durumu" role="status"></p>
+      </form>
+    </section>
+
+    <section id="kategoriler" hidden>
+      <h2>Kategoriler</h2>
+      <p>Ana sayfada en çok 10 satır olabilir; satırlar işaretleme sırasıyla dizilir. Diğerlerini Stremio’nun Keşfet bölümünde bulursunuz.</p>
+      <div id="onizleme" aria-hidden="true"></div>
+      <label for="ara">Kategori ara</label>
+      <input id="ara" type="search" autocomplete="off">
+      <div class="liste">
+        <table>
+          <thead><tr><th scope="col" id="kategori-sayisi">Kategori</th><th scope="col">Ana sayfada</th><th scope="col">Keşfet’te</th></tr></thead>
+          <tbody id="satirlar"></tbody>
+        </table>
+      </div>
+      <label for="yer">Kullanılan yer <output id="yer-orani"></output></label>
+      <meter id="yer" min="0" max="1" high="0.95" value="0"></meter>
+      <button type="button" class="ana" id="kaydet" disabled>Kaydet</button>
+      <p class="durum" id="kayit-durumu" role="status"></p>
+    </section>
+
+    <section id="kur" hidden>
+      <h2>TV’ye ekleme</h2>
+      <ol>
+        <li>Telefonda ya da bilgisayarda, TV’deki hesapla açık olan Stremio’ya ekleyin: <a class="dugme" id="kur-baglantisi">Stremio'da kur</a></li>
+        <li>TV’de <b>Addons → Sync addons</b>’a basın. Satırlar değişmezse eklentiyi kaldırıp yeniden kurun.</li>
+      </ol>
+      <label for="adres">Eklenti adresi</label>
+      <div class="yan-yana">
+        <input id="adres" readonly>
+        <button type="button" id="kopyala">Kopyala</button>
+      </div>
+      <p class="kucuk">Bu adresi bilen herkes kanallarınızı izleyebilir. Paylaşmayın.</p>
+      <p class="durum" id="adres-durumu" role="status"></p>
+    </section>
+
+    <section id="bakim" hidden>
+      <h2>Bakım</h2>
+      <div class="yan-yana">
+        <button type="button" id="yenile">Listeyi yenile</button>
+        <button type="button" id="adres-degistir">Bağlantıyı değiştir</button>
+        <button type="button" class="tehlike" id="sil">Her şeyi sil</button>
+      </div>
+      <p class="durum" id="bakim-durumu" role="status"></p>
+    </section>
+  </div>
+</main>
+
+<dialog id="onay" aria-labelledby="onay-basligi">
+  <form method="dialog">
+    <h2 id="onay-basligi"></h2>
+    <p id="onay-metni"></p>
+    <div class="yan-yana">
+      <button value="hayir">Vazgeç</button>
+      <button value="evet" class="tehlike" id="onay-evet"></button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

@@ -5,6 +5,7 @@
   "compatibility_date": "2026-12-01",
   // Aynı hesaptaki uydurma sağlayıcıya (TV provası) istek gidebilsin.
   "compatibility_flags": ["global_fetch_strictly_public"],
+  "assets": { "directory": "./public" },
   "workers_dev": true,
   "preview_urls": false,
   "send_metrics": false,

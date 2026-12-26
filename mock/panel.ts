@@ -1,7 +1,7 @@
 /**
  * Uydurma IPTV sağlayıcısı. Testlerde, yerelde ve TV provasında aynı kod çalışır.
  * Davranışı kullanıcı adı belirler, şifre hep "parola"dır:
- *   kullanici, suresi-dolmus, kapali, yavas, bozuk, reddet, bos, buyuk, tek-kategori
+ *   kullanici, suresi-dolmus, kapali, yavas, bozuk, reddet, bos, buyuk, tek-kategori, html
  */
 
 interface Stream {
@@ -58,6 +58,12 @@ const big = (() => {
 
 /** 20.000 kanalın hepsi tek kategoride. */
 const flat = () => ({ categories: CATEGORIES.slice(0, 1), streams: big().streams.map((s) => ({ ...s, category_id: "1" })) });
+
+/** Kategori adı sayfada metin olarak kalmalıdır. */
+const html = () => ({
+  categories: [{ category_id: "1", category_name: "<img src=x onerror=window.bozuldu=1>" }],
+  streams: [channel(1, "TRT 1", "1")],
+});
 
 let failing = false;
 let listRequests = 0;
@@ -139,6 +145,7 @@ export async function panel(request: Request): Promise<Response> {
   const lists: Record<string, () => { categories: typeof CATEGORIES; streams: Stream[] }> = {
     buyuk: big,
     "tek-kategori": flat,
+    html,
     bos: () => ({ categories: [], streams: [] }),
   };
   const data = lists[username]?.() ?? { categories: CATEGORIES, streams: STREAMS };

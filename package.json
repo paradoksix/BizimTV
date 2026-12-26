@@ -10,7 +10,8 @@
   "scripts": {
     "types": "wrangler types",
     "test": "vitest run",
-    "check": "wrangler types && tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && vitest run"
+    "check": "wrangler types && tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && vitest run",
+    "e2e": "node test/e2e/kurulum.cjs"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.2",
