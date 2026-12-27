@@ -70,7 +70,7 @@ Canlı TV, film ve dizi birlikte gelir.
 | Sarı | Favoriye ekle ya da çıkar | Favoriye ekle ya da çıkar |
 | Mavi | Görüntü oranı | Ara |
 
-- Ses, altyazı, görüntü oranı ve sıralamada ilk basış seçenekleri açar, aynı tuşa yeniden basmak sonrakine geçer ve hemen uygular. Kullanıcının kumandasında renkler ekrandaki menüden, yön tuşlarıyla basılıyor; menüyü kapatıp listede gezmek gerekmesin.
+- Ses, altyazı, görüntü oranı ve sıralamada renkli tuş seçenek listesini açar; listede yön tuşları ve Ok ile gezilir. Hiçbir iş aynı renkli tuşa art arda basmayı gerektirmez: kullanıcının kumandasında renkler ekrandaki menüden basılıyor ve menü her basışta kapanıyor (yol haritası, D5).
 - Favori tek basışta değişir. Kategoriyi gizle bir kez çalışır ve "Geri al" gösterir. Ara, arama ekranını açar. Oynatırken açılan kanal listesinde "Listelerde" sütunu geçerlidir (öneri).
 - Tuşların görevi ekranda renkleriyle yazar.
 - Hepsine renkli tuş olmadan, yön tuşları ve Ok ile de ulaşılır (`docs/samsung/8-tasarim/input-methods.md`).
@@ -112,9 +112,9 @@ Kullanıcının verdikleri:
 - Buffer kullanıcı tarafından ayarlanabilir.
 - Favoriler ve "izlemeye devam et" olur.
 - Canlı TV, film ve dizi ilk sürümde birlikte gelir.
-- Ses ve altyazı seçeneklerine renkli tuşlardan erişilir; atama 1. bölümdeki tablodur. Renk menüsü TV'de denenince kullanım değişebilir.
+- Ses ve altyazı seçeneklerine renkli tuşlardan erişilir; atama 1. bölümdeki tablodur. Renk menüsü TV'de denendi (D5); art arda basış isteyen iş verilmez.
 - Favoriler, profiller ve izleme geçmişi kullanıcının kendi sunucusuna yedeklenir (2026-12-27). Bu, "profiller yalnızca TV'de durur" kararının yerini alır.
-- Görünüm Apple cihazlarının tasarım anlayışına yakın olur (2026-12-27).
+- Görünüm Apple cihazlarının tasarım anlayışına yakın olur. İlk iki taslaktan A ("Sade") temel alınır, daha şık olur, başarımı çok düşürmez (2026-12-27).
 - İzleyen profili olur; uygulama son kullanılan profille açılır. Ayrıntılar 1. bölümde.
 
 SDK, sertifika ve TV'ye ilk deneme: `docs/tizen-kurulum.md`
