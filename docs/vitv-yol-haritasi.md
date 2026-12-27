@@ -2,7 +2,7 @@
 
 ViTV işine başlayan her oturum önce bunu okur. Kapsam ve kararlar `docs/tizen-uygulamasi-ozellikler.md`, kurulum değerleri `docs/tizen-kurulum.md` içindedir.
 
-**Şu an:** Aşama 0 bitti. Aşama 1'de D1–D13 bitti (2026-12-27), G1–G3 kaldı. Uydurma sağlayıcı yayında, "ViTV Deneme" 1.0.1 TV'de. Sonuçlar 3. bölümde. Deneme uygulamasına G denemeleri eklendi (1.0.2, TV'ye kurulmadı). Sıradaki: geliştirici modunu açıp 1.0.2'yi kurma, sonra G1–G3; ardından 2. aşama, tasarım.
+**Şu an:** Aşama 0 ve 1 bitti (2026-12-27); D1–D13 ve G1–G3 sonuçları ve tasarıma etkileri 3. bölümde. Sıradaki: 2. aşama, tasarım. "ViTV Deneme" 1.0.2 TV'de, `bizimtv-prova` yayında; tasarımda yeni deneme gerekmezse ikisi de `tv-deneme/` ile birlikte kaldırılır.
 
 Aşama bitince bu satırı ve 3. bölümdeki sonuç sütununu güncelle. Yeni oturum buradan devam eder.
 
@@ -70,9 +70,9 @@ Her aşama bitti ölçütü sağlanınca kapanır. 2. aşamanın tasarımı onay
 | D11 | `crypto.subtle` ile dışarı verilemeyen anahtar, IndexedDB'de. Chromium 120'de var, TV'de denenmedi | Yeniden açınca çözülüyor | Saklama kullanıcıyla konuşulur | **Geçti** (2026-12-26): uygulama kapatılıp açılınca çözüldü, anahtar dışarı verilemedi. Üstüne kurunca D2 gibi silindi. **Etki:** şifreli saklama yapılabilir; yedek bu anahtara güvenemez |
 | D12 | Canlı yayındayken Ana Ekran'a çıkıp dönme | Yayın geri geliyor | Yayın baştan açılır | **Geçti** (2026-12-27, görüntü ve ses döndü). `suspend`/`restoreAsync`: 25 sn sonra dönüşte 12,7 ve 12,9 sn sürdü, eski konumdan devam etti. Çıkarken kapatıp dönünce yeniden açma: 1,1 ve 1,6 sn. İkisi ikişer kez denendi. **Etki:** canlı yayın çıkarken kapatılır, dönünce baştan açılır |
 | D13 | Uygulama ertesi gün ve geliştirici modu kapalıyken duruyor mu | Duruyor | Başka yol kullanıcıyla kararlaştırılır | **Geçti** (2026-12-27). Ertesi gün iki uygulama da duruyordu. Geliştirici modu kapatılıp TV yeniden başlatıldıktan sonra deneme uygulaması açıldı, kayıtlı verisi ve anahtarı yerindeydi; o sırada TV bilgisayardan bağlantı kabul etmiyordu. Kapat-aç ve fişten çekmede de durmuştu (2026-12-26). **Etki:** geliştirici modu yalnızca kurarken açılır |
-| G1 | Sağlayıcının listesi ve yayını TV'den doğrudan açılıyor | Açılıyor | **Dur, kullanıcıya söyle** | |
-| G2 | Bir canlı kanal 20 dakika, on kanal arka arkaya | Kopmuyor ya da kendisi dönüyor | — | |
-| G3 | MKV filmde ileri ve geri sarma, kaldığı yerden devam | Çalışıyor | — | |
+| G1 | Sağlayıcının listesi ve yayını TV'den doğrudan açılıyor | Açılıyor | **Dur, kullanıcıya söyle** | **Geçti** (2026-12-27). Hesap yalnızca TS veriyor ve tek bağlantıya izin veriyor. Binlerce öğelik canlı, film ve dizi listelerinin hepsi birlikte 2 saniyenin altında okundu. 4K HEVC ve E-AC3 sesli kanal oynadı, 8 sn'de açıldı. **Etki:** mimari değişmez, listeler açılışta yüklenir |
+| G2 | Bir canlı kanal 20 dakika, on kanal arka arkaya | Kopmuyor ya da kendisi dönüyor | — | **Kendisi dönüyor** (2026-12-27). On kanalın onu da açıldı: beşi 1,2–1,4 sn, beşi 4–5 sn. H.264, MPEG-2 ve MP2 türü ses sorunsuz. 20 dakikada yayın üç kez koptu (14., 15,5. ve 20. dakika), üçü de `PLAYER_ERROR_CONNECTION_FAILED` olayıyla anlaşıldı; ilk denemede geri açıldı (9,1, 1,2 ve 1,2 sn). İzleyen "ara sıra" takılma gördü. Kopmanın sağlayıcıdan mı ağdan mı geldiği belli değil. **Etki:** yeniden bağlanma ilk sürümün zorunlu parçası; kopunca son görüntü yerine kısa bir "yeniden bağlanıyor" gösterilir |
+| G3 | MKV filmde ileri ve geri sarma, kaldığı yerden devam | Çalışıyor | — | **Geçti** (2026-12-27). MKV filmde ileri ve geri sarma 3–7,5 sn sürdü, doğru yere gitti. Film kapatılıp açıldıktan sonra kaldığı yere sarma 3,2 sn, açılışla birlikte yaklaşık 6 sn. Film çok sayıda ses izi içeriyordu. **Etki:** sarma sürerken gösterge çıkar, art arda basışlar tek sarmada birleştirilir; ses izi listesi kaydırılabilir olur |
 
 D3 için yedek yol, `test/e2e/kopma.mjs` içindeki üreteci bilgisayarda çalıştırmaktır; `ffmpeg` ve güvenlik duvarı izni ister, bilgisayarda ikisi de yok.
 
