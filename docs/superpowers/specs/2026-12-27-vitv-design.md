@@ -1,8 +1,8 @@
 # ViTV: tasarım
 
-Tarih: 27 Aralık 2026 · Durum: onay bekliyor
+Tarih: 27 Aralık 2026 · Durum: onaylandı (27 Aralık 2026)
 
-Kapsam listesi `docs/tizen-uygulamasi-ozellikler.md`, TV'de ölçülenler ve platform tuzakları `docs/vitv-yol-haritasi.md` içindedir. Bu belge onları yinelemez, üstlerine kurulur. **(öneri)** yazan kararları Claude verdi; kullanıcı onaylarken değiştirebilir.
+Kapsam listesi `docs/tizen-uygulamasi-ozellikler.md`, TV'de ölçülenler ve platform tuzakları `docs/vitv-yol-haritasi.md` içindedir. Bu belge onları yinelemez, üstlerine kurulur. **(öneri)** yazan kararları Claude verdi; kullanıcı belgeyi değişiklik istemeden onayladı.
 
 ## Amaç
 

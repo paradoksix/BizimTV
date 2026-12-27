@@ -2,7 +2,7 @@
 
 ViTV işine başlayan her oturum önce bunu okur. Kapsam ve kararlar `docs/tizen-uygulamasi-ozellikler.md`, kurulum değerleri `docs/tizen-kurulum.md` içindedir.
 
-**Şu an:** Aşama 0 ve 1 bitti (2026-12-27); D1–D13 ve G1–G3 sonuçları ve tasarıma etkileri 3. bölümde. 2. aşama (tasarım): belge yazıldı, kullanıcının onayını bekliyor (`docs/superpowers/specs/2026-12-27-vitv-design.md`). Onaylanınca 3. aşama: iki plan, önce sunucu ve sayfa. "ViTV Deneme" 1.0.2 TV'de, `bizimtv-prova` yayında; tasarımda yeni deneme gerekmezse ikisi de `tv-deneme/` ile birlikte kaldırılır.
+**Şu an:** Aşama 0 ve 1 bitti (2026-12-27); D1–D13 ve G1–G3 sonuçları ve tasarıma etkileri 3. bölümde. 2. aşama bitti: tasarımı kullanıcı onayladı (`docs/superpowers/specs/2026-12-27-vitv-design.md`). **Sırada 3. aşama:** `superpowers:writing-plans` ile önce sunucu ve `/iptv` sayfasının planı, sonra TV uygulamasınınki. Plan henüz yazılmadı, uygulama kodu yok. "ViTV Deneme" 1.0.2 TV'de, `bizimtv-prova` yayında; yeni deneme gerekmezse ikisi de `tv-deneme/` ile birlikte kaldırılır. Bu belgelerin güncel hâli `claude/friendly-fermat-9r52s5` dalındadır, `main`'de değildir.
 
 Aşama bitince bu satırı ve 3. bölümdeki sonuç sütununu güncelle. Yeni oturum buradan devam eder.
 
@@ -84,7 +84,7 @@ D3 için yedek yol, `test/e2e/kopma.mjs` içindeki üreteci bilgisayarda çalı�
 2. Aynı hesap iki yerde açılınca kim kalsın? **Karar (2026-12-27): son açan.** ViTV sınırlı sayıda dener; yayın hemen yine kesiliyorsa durur, "Hesap başka bir cihazda açılmış olabilir" ve "Yeniden dene" gösterir. İnternet kesintisi ayrıdır: bekler, bağlantı gelince sürdürür.
 3. PIN gelmeden yetişkin kategorileri Ayarlar'dan açılabilsin mi? **Karar (2026-12-27): evet, onayla.** Yalnızca açan profilde görünür. Profillerin şifresi olmadığı için bu bir koruma değildir; kullanıcıya söylendi.
 4. Yedek nerede dursun? **Karar (2026-12-27): kullanıcının kendi sunucusunda.** IPTV şifresi yedeğe girmez.
-5. ViTV'nin görünümü. **Karar (2026-12-27): Apple cihazlarının tasarım anlayışı; ilk iki taslaktan A ("Sade") temel alınır, daha şık olur, başarımı çok düşürmez.** Buna göre çizilen beş ekranı kullanıcı onayladı (ana sayfa, filmler, canlı TV, kanal açılırken, oynatıcı); dizi, arama, ayarlar, eşleştirme ve profil ekranları sonradan çizildi, tasarımla birlikte onay bekliyor. Hepsi kullanıcının Claude hesabındaki "ViTV ekran taslakları" sayfasında. `DESIGN.md` yalnızca kurulum sayfası içindir.
+5. ViTV'nin görünümü. **Karar (2026-12-27): Apple cihazlarının tasarım anlayışı; ilk iki taslaktan A ("Sade") temel alınır, daha şık olur, başarımı çok düşürmez.** Buna göre çizilen beş ekranı kullanıcı onayladı (ana sayfa, filmler, canlı TV, kanal açılırken, oynatıcı); dizi, arama, ayarlar, eşleştirme ve profil ekranları sonradan çizildi ve tasarımla birlikte onaylandı (2026-12-27). Hepsi kullanıcının Claude hesabındaki "ViTV ekran taslakları" sayfasında. `DESIGN.md` yalnızca kurulum sayfası içindir.
 
 6. Yapım yolu. **Karar (2026-12-27): hazır arayüz paketi yok.** Düz TypeScript; seçenekler tasarım belgesinde.
 
@@ -101,7 +101,7 @@ D3 için yedek yol, `test/e2e/kopma.mjs` içindeki üreteci bilgisayarda çalı�
 
 - Kodu TV gösterir (QR ve elle yazılacak kısa kod). Kullanıcı kodu telefonda, parolayla girilen kurulum sayfasında onaylar.
 - Kısa kod tek başına hesabı vermez: TV en az 128 bitlik kendi anahtarıyla, bir kez alır. Kod denemelerinin ayrı sınırı olur; giriş kilidi paylaşılırsa ev sahibi dışarıda kalır.
-- Telefonda ayrıca şifreleme önerisinden vazgeçildi, nedeni tasarım belgesinde (onay bekliyor).
+- Telefonda ayrıca şifreleme önerisinden vazgeçildi, nedeni tasarım belgesinde.
 - Geçici kayıt ayrı bir Durable Object'te durur. `Profile` içinde olursa tek alarmı film eşleştirmeyle paylaşır ve silme kaçabilir; `kaydet` kullanılırsa canlı eklentinin hesabı değişir. "Eklentinin durumu değişmedi" testi yazılır.
 - Sunucu adresi depoya yazılmaz; paketlerken git'in görmediği bir dosyadan gelir.
 - Telefon yalnızca biçimi denetler. Bağlantıyı TV sınar, çünkü sağlayıcıya o bağlanacak.
