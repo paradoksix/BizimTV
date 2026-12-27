@@ -59,6 +59,6 @@ Yeni bir bilgisayarda baştan kurmak için:
 
 Samsung'un belgesi, Tizen Studio ile kurulan uygulamanın TV kapanınca ya da bağlantı kesilince silindiğini yazar (`docs/samsung/7-sik-sorulanlar/application-testing.md`, soru 7). Bu TV'de öyle olmadı: kullanıcı, TV kumandadan kapatılıp açıldıktan ve fişten çekilip takıldıktan sonra uygulamanın durduğunu bildirdi (2026-12-26).
 
-Sınanmayanlar: ertesi gün durup durmadığı, geliştirici modu kapatılınca ne olduğu, sertifika süresi dolunca ne olduğu, üzerine yeni sürüm kurulunca kayıtlı verinin kalıp kalmadığı. Sertifika `docs/vitv-yol-haritasi.md` 7. bölümde, ötekiler D2 ve D13'te.
+2026-12-27'de görüldü: uygulama ertesi gün ve geliştirici modu kapalıyken de duruyor ve açılıyor (D13); üzerine yeni sürüm kurmak kayıtlı veriyi siliyor (D2). Sınanmayan: sertifika süresi dolunca ne olduğu (`docs/vitv-yol-haritasi.md`, 7. bölüm).
 
 Kurulumda `RDS` ile başlayan "You cannot push files to this path" uyarısı çıkar; hızlı güncelleme özelliğine aittir, kurulumu engellemez.
