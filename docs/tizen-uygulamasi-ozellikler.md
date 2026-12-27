@@ -110,6 +110,7 @@ Kullanıcının verdikleri:
 - Telefondan girilen hesap TV'ye kodla eşleştirilerek geçer. Sunucudaki geçici kopya, TV hesabı alınca hemen, almazsa 10 dakika sonra silinir.
 - Eklentide kayıtlı hesap yeniden yazılmadan, kurulum sayfasından onaylanarak ViTV'ye gönderilebilir (2026-12-27).
 - Aynı hesap iki cihazda açılırsa yayın son açanda kalır; ViTV sınırlı sayıda dener ve durur (2026-12-27).
+- Yetişkin kategorileri baştan gizlidir; PIN gelmeden de Ayarlar'dan onayla, yalnızca açan profil için açılabilir (2026-12-27).
 - Numarayla kanal değiştirme olur. Kullanıcının kendi kumandasında sayı tuşu yok, onun için öncelikli değil.
 - Buffer kullanıcı tarafından ayarlanabilir.
 - Favoriler ve "izlemeye devam et" olur.
