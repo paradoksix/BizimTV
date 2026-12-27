@@ -55,7 +55,11 @@ Canlı TV, film ve dizi birlikte gelir.
 - Ortak: IPTV hesabı ve bağlantı, buffer ayarı, kanal ve film listesi, tanılama
 - Uygulama son kullanılan profille açılır, profil ana ekrandan değiştirilir; "her açılışta sor" ayarı da bulunur
 - Profil bir ad ve renkten oluşur, en çok 5 tanedir. İlki kendiliğinden oluşur; tek profil varken profil ekranı çıkmaz
-- Profiller yalnızca TV'de durur, şifreleri yoktur
+- Profiller TV'de durur ve sunucuya yedeklenir, şifreleri yoktur
+
+**Yedek**
+- Favoriler, profiller, kalınan yerler ve ayarlar kullanıcının kendi Cloudflare hesabındaki sunucuya yedeklenir. TV'ye yeni sürüm kurmak kayıtlı veriyi siliyor (D2); güncellemeden sonra telefondan kod onaylanınca yedek geri gelir
+- IPTV şifresi yedeğe girmez
 
 **Renkli tuşlar**
 
@@ -81,7 +85,6 @@ Canlı TV, film ve dizi birlikte gelir.
 - Altyazı boyutu, rengi ve gecikmesi
 - Açılışta son kanal, favoriler ya da ana sayfa
 - HLS kalite sınırı, özel User-Agent
-- Ayar, favori ve kalınan yeri yedekleme. Samsung belgesi deneme kurulumunun eski sürümü ve verisini sildiğini yazıyor; TV'de doğrulanırsa **ilk sürüme alınır**, hesap da kapsama girer. Yedeğin yeri kararlaştırılmadı, kullanıcıya sorulur (profiller yalnızca TV'de duracaktı)
 
 ## 3. Olmayacaklar
 
@@ -110,6 +113,8 @@ Kullanıcının verdikleri:
 - Favoriler ve "izlemeye devam et" olur.
 - Canlı TV, film ve dizi ilk sürümde birlikte gelir.
 - Ses ve altyazı seçeneklerine renkli tuşlardan erişilir; atama 1. bölümdeki tablodur. Renk menüsü TV'de denenince kullanım değişebilir.
+- Favoriler, profiller ve izleme geçmişi kullanıcının kendi sunucusuna yedeklenir (2026-12-27). Bu, "profiller yalnızca TV'de durur" kararının yerini alır.
+- Görünüm Apple cihazlarının tasarım anlayışına yakın olur (2026-12-27).
 - İzleyen profili olur; uygulama son kullanılan profille açılır. Ayrıntılar 1. bölümde.
 
 SDK, sertifika ve TV'ye ilk deneme: `docs/tizen-kurulum.md`

@@ -83,8 +83,8 @@ D3 için yedek yol, `test/e2e/kopma.mjs` içindeki üreteci bilgisayarda çalı�
 1. Eklentide kayıtlı hesap "TV'ye gönder" ile aktarılabilsin mi? Öneri: evet; eklentinin kaydı silinmez.
 2. Aynı hesap iki yerde açılınca kim kalsın? Öneri: son açan. ViTV sınırlı sayıda dener, sonra "başka cihazda açılmış olabilir" der.
 3. PIN gelmeden yetişkin kategorileri Ayarlar'dan açılabilsin mi? Öneri: evet, onayla.
-4. D2 veriyi siliyorsa yedek nerede dursun? "Profiller yalnızca TV'de" kararını değiştirebilir.
-5. ViTV'nin görünümü. `DESIGN.md` yalnızca kurulum sayfası içindir.
+4. Yedek nerede dursun? **Karar (2026-12-27): kullanıcının kendi sunucusunda.** IPTV şifresi yedeğe girmez.
+5. ViTV'nin görünümü. **Yön (2026-12-27): Apple cihazlarının tasarım anlayışı.** İki taslak kullanıcıya gösterildi, seçim bekleniyor. `DESIGN.md` yalnızca kurulum sayfası içindir.
 
 **Eşleştirmenin uyması gerekenler**
 
