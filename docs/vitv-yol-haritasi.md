@@ -2,7 +2,7 @@
 
 ViTV işine başlayan her oturum önce bunu okur. Kapsam ve kararlar `docs/tizen-uygulamasi-ozellikler.md`, kurulum değerleri `docs/tizen-kurulum.md` içindedir.
 
-**Şu an:** Aşama 0 ve 1 bitti (2026-12-27); D1–D13 ve G1–G3 sonuçları ve tasarıma etkileri 3. bölümde. 2. aşama (tasarım) sürüyor: yedek ve görünümün yönü kararlaştı, yeni ekran taslakları onay bekliyor; sonra 4. bölümdeki 1–3. sorular. "ViTV Deneme" 1.0.2 TV'de, `bizimtv-prova` yayında; tasarımda yeni deneme gerekmezse ikisi de `tv-deneme/` ile birlikte kaldırılır.
+**Şu an:** Aşama 0 ve 1 bitti (2026-12-27); D1–D13 ve G1–G3 sonuçları ve tasarıma etkileri 3. bölümde. 2. aşama (tasarım) sürüyor: yedek ve görünüm kararlaştı; sırada 4. bölümdeki 1–3. sorular. "ViTV Deneme" 1.0.2 TV'de, `bizimtv-prova` yayında; tasarımda yeni deneme gerekmezse ikisi de `tv-deneme/` ile birlikte kaldırılır.
 
 Aşama bitince bu satırı ve 3. bölümdeki sonuç sütununu güncelle. Yeni oturum buradan devam eder.
 
@@ -84,11 +84,11 @@ D3 için yedek yol, `test/e2e/kopma.mjs` içindeki üreteci bilgisayarda çalı�
 2. Aynı hesap iki yerde açılınca kim kalsın? Öneri: son açan. ViTV sınırlı sayıda dener, sonra "başka cihazda açılmış olabilir" der.
 3. PIN gelmeden yetişkin kategorileri Ayarlar'dan açılabilsin mi? Öneri: evet, onayla.
 4. Yedek nerede dursun? **Karar (2026-12-27): kullanıcının kendi sunucusunda.** IPTV şifresi yedeğe girmez.
-5. ViTV'nin görünümü. **Karar (2026-12-27): Apple cihazlarının tasarım anlayışı; ilk iki taslaktan A ("Sade") temel alınır, daha şık olur, başarımı çok düşürmez.** Buna göre çizilen beş ekran onay bekliyor. Hepsi kullanıcının Claude hesabındaki "ViTV ekran taslakları" sayfasında. `DESIGN.md` yalnızca kurulum sayfası içindir.
+5. ViTV'nin görünümü. **Karar (2026-12-27): Apple cihazlarının tasarım anlayışı; ilk iki taslaktan A ("Sade") temel alınır, daha şık olur, başarımı çok düşürmez.** Buna göre çizilen beş ekranı kullanıcı onayladı (ana sayfa, filmler, canlı TV, kanal açılırken, oynatıcı); dizi, arama, ayarlar ve eşleştirme ekranları henüz çizilmedi. Hepsi kullanıcının Claude hesabındaki "ViTV ekran taslakları" sayfasında. `DESIGN.md` yalnızca kurulum sayfası içindir.
 
-**Görünüm kuralları** (taslaktan; görünüm onaylanınca kesinleşir)
+**Görünüm kuralları** (onaylanan taslaktan)
 
-- Ekran ışığını seçili öğeden alır: afişin ya da logonun küçültülüp bir kez yumuşatılmış hâli (yaklaşık 64×36) küçük bir katman olarak büyütülür. Canlı bulanıklık (`backdrop-filter`, `filter`) kullanılmaz; hareket yalnızca `transform` ve `opacity` ile olur. TV'deki hızı henüz ölçülmedi.
+- Ekran ışığını seçili öğeden alır: afişin ya da logonun küçültülüp bir kez yumuşatılmış hâli (yaklaşık 64×36) küçük bir katman olarak büyütülür. Canlı bulanıklık (`backdrop-filter`, `filter`) kullanılmaz; hareket yalnızca `transform` ve `opacity` ile olur. TV'deki hızı ilk geliştirme diliminde ölçülür; takılırsa ışık sabitlenir, düzen değişmez.
 - Zemin tam siyah, yazı beyaz, ikincil yazı beyazın %72'si. Renk yalnızca içerikten ve dört kumanda tuşundan gelir.
 - Yazı tipi Mona Sans (OFL), pakete konur: başlık ve sayılarda geniş, metinde normal kesim. En küçük yazı 26 px, liste yazısı 30 px. Samsung listede 38 px öneriyor (`docs/samsung/8-tasarim/apps-screen.md`); 30 px'in uzaktan okunduğuna TV'de bakılır.
 - Ekranda tek odak vardır; beyaz plaka ya da beyaz çerçeveyle gösterilir.

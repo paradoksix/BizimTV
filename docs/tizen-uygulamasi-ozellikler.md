@@ -114,7 +114,7 @@ Kullanıcının verdikleri:
 - Canlı TV, film ve dizi ilk sürümde birlikte gelir.
 - Ses ve altyazı seçeneklerine renkli tuşlardan erişilir; atama 1. bölümdeki tablodur. Renk menüsü TV'de denendi (D5); art arda basış isteyen iş verilmez.
 - Favoriler, profiller ve izleme geçmişi kullanıcının kendi sunucusuna yedeklenir (2026-12-27). Bu, "profiller yalnızca TV'de durur" kararının yerini alır.
-- Görünüm Apple cihazlarının tasarım anlayışına yakın olur. İlk iki taslaktan A ("Sade") temel alınır, daha şık olur, başarımı çok düşürmez (2026-12-27).
+- Görünüm Apple cihazlarının tasarım anlayışına yakın olur. İlk iki taslaktan A ("Sade") temel alınır, daha şık olur, başarımı çok düşürmez; buna göre çizilen beş ekran onaylandı (2026-12-27).
 - İzleyen profili olur; uygulama son kullanılan profille açılır. Ayrıntılar 1. bölümde.
 
 SDK, sertifika ve TV'ye ilk deneme: `docs/tizen-kurulum.md`
