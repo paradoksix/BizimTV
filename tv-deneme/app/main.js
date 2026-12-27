@@ -1,6 +1,6 @@
 "use strict";
 // ViTV'nin TV denemeleri (docs/vitv-yol-haritasi.md, 3. bölüm). Atılacak kod; ürüne taşınmaz.
-// Gerçek IPTV bilgisi girilmez: yalnızca uydurma sağlayıcı ve herkese açık test yayınları.
+// D denemeleri uydurma sağlayıcı ve herkese açık yayınlarla yapılır. G denemelerinde hesabı yalnızca kullanıcı girer.
 
 const { sunucu, kayit } = window.YEREL || { sunucu: "", kayit: "" };
 const $ = (id) => document.getElementById(id);
@@ -11,9 +11,11 @@ const TRT = "https://tv-trt1.medya.trt.com.tr/master.m3u8";
 
 // ---- Kayıt: konsol (D1), ekran ve deneme sunucusu ----
 const satirlar = [];
+let gizliler = []; // G hesabının adresi, kullanıcı adı ve şifresi
 let gonderilecek = [];
 function yaz(no, ...parcalar) {
-  const metin = parcalar.map((p) => (typeof p === "string" ? p : JSON.stringify(p))).join(" ");
+  let metin = parcalar.map((p) => (typeof p === "string" ? p : JSON.stringify(p))).join(" ");
+  for (const g of gizliler) metin = metin.split(g).join("•••");
   const satir = `${new Date().toLocaleTimeString("tr-TR")} ${no} ${metin}`;
   console.log(`ViTV ${satir}`);
   satirlar.push(satir);
@@ -119,6 +121,7 @@ function tuslariKaydet() {
   } catch (h) { return hataAdi(h); }
 }
 let tusDinle = null;
+let kutuTusu = null;
 let soruCevap = null;
 
 /** İzleyene sorar; cevabı kayda yazar. */
@@ -363,7 +366,201 @@ const denemeler = {
       await sor(no, "Görüntü ve ses geri geldi mi?");
     }
   }],
+
+  G0: ["Gerçek hesap: girişi yap (yalnız siz)", async (no) => {
+    const f = await hesapFormu();
+    let adres;
+    try { adres = new URL(/^https?:\/\//i.test(f.adres) ? f.adres : `http://${f.adres}`); } catch { return yaz(no, "adres biçimi yanlış, yeniden girin"); }
+    if (!f.kullanici || !f.sifre) return yaz(no, "eksik alan var, yeniden girin");
+    hesap = { base: adres.origin, kullanici: f.kullanici, sifre: f.sifre };
+    gizliler = [adres.origin, adres.host, adres.hostname, f.adres, f.kullanici, f.sifre, encodeURIComponent(f.kullanici), encodeURIComponent(f.sifre)].filter(Boolean).sort((a, b) => b.length - a.length);
+    yaz(no, "hesap alındı; diske yazılmadı, uygulama kapanınca silinir. Sırada G1");
+  }],
+
+  G1: ["Gerçek hesap: liste ve bir kanal (~2 dk)", async (no) => {
+    if (!hesap) return yaz(no, "önce G0 ile hesap girin");
+    const { veri, ms } = await panel(no, "");
+    const u = (veri && veri.user_info) || {};
+    yaz(no, "hesap okundu", `${ms} ms`, { auth: String(u.auth), durum: /^active$/i.test(u.status) ? "etkin" : "etkin değil", baglanti: Number(u.max_connections) || "?", acik: Number(u.active_cons) || 0, bicim: [].concat(u.allowed_output_formats || []).filter((b) => /^(m3u8|ts|rtmp)$/.test(b)) });
+    if (String(u.auth) === "0") { hesap = null; return yaz(no, "giriş reddedildi; G0 ile yeniden girin"); }
+    for (const ad of ["get_live_categories", "get_live_streams", "get_vod_categories", "get_vod_streams", "get_series_categories", "get_series"]) {
+      try {
+        const s = await panel(no, ad);
+        const liste = Array.isArray(s.veri) ? s.veri : Object.values(s.veri || {});
+        arsiv[ad] = liste;
+        yaz(no, ad, `${liste.length} öğe, ${s.mb} MB, ${s.ms} ms`);
+      } catch (h) { if (h instanceof Durduruldu) throw h; yaz(no, ad, "OKUNAMADI", hataAdi(h)); }
+    }
+    const k = await ogeSec("Açılacak kanal", "get_live_categories", "get_live_streams");
+    try {
+      yaz(no, "canlı açıldı", await ac(no, canliAdres(k), { olay: gOlay(no) }), dene(() => izBicimi()));
+      await izle(4000);
+      await sor(no, "Kanal: görüntü ve ses var mı?");
+    } catch (h) { if (h instanceof Durduruldu) throw h; yaz(no, "canlı AÇILMADI", hataAdi(h)); }
+  }],
+
+  G2: ["Gerçek hesap: 10 kanal, sonra 20 dakika", async (no) => {
+    if (!hesap || !arsiv.get_live_streams) return yaz(no, "önce G0 ve G1");
+    const ilk = await ogeSec("20 dakika açık kalacak kanal", "get_live_categories", "get_live_streams");
+    const hepsi = arsiv.get_live_streams.filter((k) => k.category_id === ilk.category_id);
+    const liste = hepsi.length >= 10 ? hepsi : arsiv.get_live_streams;
+    const bas0 = Math.max(0, liste.indexOf(ilk));
+    const adet = Math.min(10, liste.length);
+    for (let i = 0; i < adet; i++) {
+      const k = liste[(bas0 + i) % liste.length];
+      try { yaz(no, `kanal ${i + 1}/${adet} açıldı`, await ac(no, canliAdres(k), { sure: 20_000, olay: gOlay(no) }), dene(() => izBicimi())); await izle(4000); } catch (h) { if (h instanceof Durduruldu) throw h; yaz(no, `kanal ${i + 1}/${adet} AÇILMADI`, hataAdi(h)); }
+    }
+    const dakika = (window.YEREL && window.YEREL.g2Dakika) || 20;
+    let kopma = 0, tampon = 0, kesildi = false;
+    const olay = (m) => { if (m === "tampon başladı") tampon++; if (/^(yayın bitti|hata)/.test(m)) kesildi = true; gOlay(no)(m); };
+    /** Koparsa artan aralıkla en çok dört kez açar. */
+    const acDene = async () => {
+      for (const ara of [0, 2000, 5000, 10_000]) {
+        await izle(ara);
+        try { kesildi = false; yaz(no, "uzun yayın açıldı", await ac(no, canliAdres(ilk), { olay })); kesildi = false; return true; } catch (h) { if (h instanceof Durduruldu) throw h; yaz(no, "açılmadı", hataAdi(h)); }
+      }
+      return false;
+    };
+    if (!(await acDene())) return yaz(no, "uzun yayın hiç açılmadı");
+    const bas = performance.now(), son = bas + dakika * 60_000;
+    let sonraki = 120_000;
+    while (performance.now() < son) {
+      const koptu = await izle(Math.max(0, son - performance.now()), () => {
+        const g = performance.now() - bas;
+        if (g > sonraki) { sonraki += 120_000; yaz(no, `${Math.round(g / 60_000)}. dk | kopma`, kopma, "| tampon", tampon, "| boş bellek MB", dene(() => Math.round(tizen.systeminfo.getAvailableMemory() / 1e6))); }
+        return kesildi || donukMs() > 8000;
+      });
+      if (!koptu) break;
+      kopma++;
+      yaz(no, `koptu, ${Math.round((performance.now() - bas) / 1000)}. sn`, kesildi ? "olayla" : "donarak");
+      if (!(await acDene())) { yaz(no, "geri gelmedi"); break; }
+    }
+    yaz(no, "bitti; kopma", kopma, "| tampon", tampon);
+    await sor(no, "Uzun yayında gözle görülür takılma oldu mu?", { ArrowUp: "olmadı", ArrowLeft: "ara sıra", ArrowRight: "sık sık", ArrowDown: "bakmadım" });
+  }],
+
+  G3: ["Gerçek hesap: filmde sarma ve devam", async (no) => {
+    if (!hesap || !arsiv.get_vod_streams) return yaz(no, "önce G0 ve G1");
+    const film = await ogeSec("Film (adın sonunda biçimi yazar, MKV seçin)", "get_vod_categories", "get_vod_streams", (f) => `${f.name}  [${f.container_extension}]`);
+    const uzanti = /^\w{2,4}$/.test(film.container_extension || "") ? film.container_extension : "mp4";
+    const adres = `${hesap.base}/movie/${encodeURIComponent(hesap.kullanici)}/${encodeURIComponent(hesap.sifre)}/${encodeURIComponent(film.stream_id)}.${uzanti}`;
+    yaz(no, uzanti, "açıldı", await ac(no, adres, { olay: gOlay(no) }), dene(() => izBicimi()), "| süre dk", dene(() => Math.round(av().getDuration() / 60_000)));
+    await izle(4000);
+    await sor(no, "Film: görüntü ve ses var mı?");
+    const sar = async (ad, hedef) => {
+      const bas = performance.now();
+      const sonuc = await Promise.race([
+        new Promise((r) => { try { av().seekTo(hedef, () => r("tamam"), (h) => r(`hata ${hataAdi(h)}`)); } catch (h) { r(`hata ${hataAdi(h)}`); } }),
+        bekle(20_000).then(() => "geri çağrı gelmedi"),
+      ]);
+      const cagri = Math.round(performance.now() - bas);
+      await izle(5000);
+      yaz(no, ad, sonuc, `${cagri} ms | hedef sn`, Math.round(hedef / 1000), "| konum sn", dene(() => Math.round(av().getCurrentTime() / 1000)));
+    };
+    const simdi = () => Number(dene(() => av().getCurrentTime())) || 0;
+    await sar("sarma ileri 10 dk", simdi() + 600_000);
+    await sar("sarma geri 5 dk", Math.max(1000, simdi() - 300_000));
+    await sar("sarma ileri 30 sn", simdi() + 30_000);
+    const kalan = simdi();
+    kapat();
+    await izle(2000);
+    yaz(no, "yeniden açıldı", await ac(no, adres, { olay: gOlay(no) }));
+    await sar("kaldığı yer", kalan);
+    await sor(no, "Film kaldığı yerden sürüyor mu, görüntü ve ses var mı?");
+  }],
 };
+
+// ---- Gerçek hesap (G) ----
+// Hesap yalnızca bellekte durur. Kayda ad, adres ve şifre yazılmaz; yaz() da gizlileri siler.
+let hesap = null;
+const arsiv = {};
+const canliAdres = (k) => `${hesap.base}/live/${encodeURIComponent(hesap.kullanici)}/${encodeURIComponent(hesap.sifre)}/${encodeURIComponent(k.stream_id)}.ts`;
+/** Altyazı metni ve tampon olayları yazılmaz; hatanın yalnızca kodu yazılır. */
+const gOlay = (no) => (m) => {
+  if (/^(yayın bitti|hata)/.test(m)) yaz(no, m);
+  if (m.startsWith("ayrıntı")) yaz(no, "hata kodu", (/"error_code":"?(\w+)/.exec(m) || [])[1] || "?");
+};
+/** İzlerin yalnızca türü ve biçimi: başlık gibi serbest metin alınmaz. */
+const izBicimi = () => av().getTotalTrackInfo().map((i) => {
+  const e = dene(() => JSON.parse(i.extra_info)) || {};
+  return `${i.type}:${/^[\w/.-]{1,24}$/.test(e.fourCC || "") ? e.fourCC : "?"}${Number(e.Width) ? ` ${Number(e.Width)}x${Number(e.Height)}` : ""}`;
+}).join(" | ");
+async function panel(no, action) {
+  const istek = durdurIstegi, bas = performance.now();
+  const q = new URLSearchParams({ username: hesap.kullanici, password: hesap.sifre, ...(action ? { action } : {}) });
+  const y = await fetch(`${hesap.base}/player_api.php?${q}`, { signal: AbortSignal.timeout(90_000) });
+  if (!y.ok) { const h = new Error(); h.name = `HTTP_${y.status}`; throw h; }
+  const metin = await y.text();
+  if (istek !== durdurIstegi) throw new Durduruldu();
+  let veri;
+  try { veri = JSON.parse(metin); } catch { const h = new Error(); h.name = "JSON_DEGIL"; throw h; }
+  return { veri, ms: Math.round(performance.now() - bas), mb: (metin.length / 1e6).toFixed(1) };
+}
+async function ogeSec(baslik, kategoriler, ogeler, adi = (o) => o.name) {
+  const dolu = new Set(arsiv[ogeler].map((o) => String(o.category_id)));
+  const k = (arsiv[kategoriler] || []).filter((x) => dolu.has(String(x.category_id)));
+  const secilen = k.length ? k[await listedenSec(`${baslik}: önce kategori`, k.map((x) => x.category_name))] : null;
+  const liste = secilen ? arsiv[ogeler].filter((o) => String(o.category_id) === String(secilen.category_id)) : arsiv[ogeler];
+  return liste[await listedenSec(baslik, liste.map(adi))];
+}
+/** Ekranda liste; adlar yalnızca ekrana çizilir. Sol/sağ ve CH bir sayfa atlar. */
+function listedenSec(baslik, adlar) {
+  const boy = 14;
+  let i = 0;
+  const kutu = $("secim");
+  const ciz = () => {
+    const ust = Math.floor(i / boy) * boy;
+    kutu.replaceChildren(Object.assign(document.createElement("h2"), { textContent: `${baslik} (${i + 1}/${adlar.length})` }),
+      ...adlar.slice(ust, ust + boy).map((ad, n) => Object.assign(document.createElement("div"), { textContent: String(ad ?? "?"), className: ust + n === i ? "secili" : "" })));
+  };
+  kutu.hidden = false;
+  ciz();
+  return new Promise((coz, reddet) => {
+    const bitir = (is, d) => { tusDinle = null; kutu.hidden = true; kutu.textContent = ""; is(d); };
+    tusDinle = (_, ad) => {
+      if (ad === "Back") return bitir(reddet, new Durduruldu());
+      if (ad === "Enter") return bitir(coz, i);
+      i += { ArrowDown: 1, ArrowUp: -1, ArrowRight: boy, ArrowLeft: -boy, ChannelDown: boy, ChannelUp: -boy }[ad] || 0;
+      i = Math.min(adlar.length - 1, Math.max(0, i));
+      ciz();
+    };
+  });
+}
+/** Ok kutuyu açar (TV klavyesi), Bitti sonraki satıra geçer. */
+function hesapFormu() {
+  const kutular = [...document.querySelectorAll("#form input")];
+  const satirlar_ = [...document.querySelectorAll("#form .satir_")];
+  let i = 0;
+  const ciz = () => satirlar_.forEach((s, n) => s.classList.toggle("secili", n === i));
+  $("form").hidden = false;
+  ciz();
+  return new Promise((coz, reddet) => {
+    const bitir = (is, d) => {
+      tusDinle = kutuTusu = null;
+      $("form").hidden = true;
+      for (const k of kutular) k.value = "";
+      kutular[2].type = "password";
+      is(d);
+    };
+    kutuTusu = (e) => {
+      if (e.keyCode !== 65376 && e.keyCode !== 65385 && e.keyCode !== 10009) return;
+      e.preventDefault();
+      e.target.blur();
+      if (e.keyCode === 65376) { i++; ciz(); }
+    };
+    tusDinle = (_, ad) => {
+      if (ad === "Back") return bitir(reddet, new Durduruldu());
+      if (ad === "ArrowDown") i = Math.min(satirlar_.length - 1, i + 1);
+      if (ad === "ArrowUp") i = Math.max(0, i - 1);
+      ciz();
+      if (ad !== "Enter") return;
+      if (i < 3) return kutular[i].focus();
+      if (i === 3) { kutular[2].type = kutular[2].type === "password" ? "text" : "password"; return; }
+      const [adres, kullanici, sifre] = kutular.map((k) => k.value.trim());
+      bitir(coz, { adres, kullanici, sifre });
+    };
+  });
+}
 
 const altyaziAyari = () => dene(() => {
   const t = webapis.tvinfo;
@@ -435,7 +632,7 @@ async function kaydir(no, ad, adet, sutun, yukseklik, ciz) {
 }
 
 // ---- Menü ----
-const adlar = Object.keys(denemeler);
+const adlar = Object.keys(denemeler).sort((a, b) => b.startsWith("G") - a.startsWith("G"));
 let secili = 0;
 let calisan = null;
 const biten = new Set();
@@ -464,6 +661,7 @@ window.calistir = calistir;
 window.tuslar = tusAdlari;
 
 document.addEventListener("keydown", (e) => {
+  if (kutuTusu && e.target instanceof HTMLInputElement) return kutuTusu(e);
   const ad = { 37: "ArrowLeft", 38: "ArrowUp", 39: "ArrowRight", 40: "ArrowDown", 13: "Enter", 10009: "Back" }[e.keyCode] || tusAdlari[e.keyCode] || e.key;
   e.preventDefault();
   if (soruCevap) return soruCevap(ad);

@@ -10,7 +10,7 @@ const SUNUCU = "http://localhost:8821";
 const HIZ = 15;
 
 function taklit({ SUNUCU, HIZ }) {
-  window.YEREL = { sunucu: SUNUCU, kayit: "anahtar" };
+  window.YEREL = { sunucu: SUNUCU, kayit: "anahtar", g2Dakika: 1 };
   Object.defineProperty(window, "YEREL", { writable: false });
   // Zaman hızlandırılır; bekleyen denemeler kısa sürede biter.
   const now = performance.now.bind(performance), st = window.setTimeout, si = window.setInterval, raf = window.requestAnimationFrame;
@@ -51,6 +51,7 @@ function taklit({ SUNUCU, HIZ }) {
     stop: () => { dur(); durum = "IDLE"; },
     close: () => { dur(); durum = "NONE"; },
     getCurrentTime: () => konum,
+    getDuration: () => 5_400_000,
     seekTo: (t, tamam) => { gerek("PLAYING"); konum = t; tamam(); },
     getTotalTrackInfo: () => [iz(0, "VIDEO", "{}"), iz(1, "AUDIO", "tur"), iz(2, "AUDIO", "eng"), iz(3, "TEXT", "tur"), iz(4, "TEXT", "eng")],
     getCurrentStreamInfo: () => [iz(0, "VIDEO", "{}")],
@@ -137,6 +138,40 @@ function taklit({ SUNUCU, HIZ }) {
     }
     await donus;
     await var_("suspend restore tamam", "kapat-aç yeniden açıldı");
+
+    // Gerçek hesap denemeleri uydurma hesapla. Kayda ad, adres, kullanıcı adı ve şifre düşmez.
+    const gOncesi = (await kayit()).length;
+    await calistir("G1");
+    await var_("G1 önce G0 ile hesap girin");
+    const giris = calistir("G0");
+    for (const [i, deger] of [SUNUCU.replace("http://", ""), "kullanici", "parola"].entries()) {
+      await bas(13);
+      const kutu = sayfa.locator("#form input").nth(i);
+      assert.ok(await kutu.evaluate((k) => k === document.activeElement), `kutu ${i} odakta değil`);
+      await kutu.fill(deger);
+      await kutu.evaluate((k) => k.dispatchEvent(Object.assign(new Event("keydown", { bubbles: true, cancelable: true }), { keyCode: 65376 })));
+    }
+    await resim("giris");
+    await bas(40); await bas(13);
+    await giris;
+    await var_("G0 hesap alındı");
+    /** Listeden seçer: her liste için aşağı basma sayısı. */
+    const sec = async (...asagi) => { for (const n of asagi) { await sayfa.locator("#secim:not([hidden])").waitFor(); await sayfa.waitForTimeout(60); if (n === 1) await resim("secim"); for (let i = 0; i < n; i++) await bas(40); await bas(13); await sayfa.waitForTimeout(60); } };
+    const g1 = calistir("G1");
+    await sec(1, 0);
+    await cevapla(g1, 38);
+    await var_("G1 hesap okundu", "G1 get_live_streams 8 öğe", "G1 get_vod_streams 5 öğe", "G1 canlı açıldı");
+    const g2 = calistir("G2");
+    await sec(0, 1);
+    await cevapla(g2, 38);
+    await var_("G2 kanal 8/8 açıldı", "G2 bitti; kopma 0");
+    const g3 = calistir("G3");
+    await sec(1, 0);
+    await cevapla(g3, 38);
+    await var_("G3 mkv açıldı", "G3 sarma ileri 10 dk tamam", "G3 sarma geri 5 dk tamam", "G3 kaldığı yer tamam");
+    const gKayit = (await kayit()).slice(gOncesi);
+    assert.doesNotMatch(gKayit, /parola|kullanici|localhost|8821|TRT|Deneme Kanal|Traktör|altyazı ğ|Ulusal|HATA/);
+    assert.equal(await sayfa.evaluate(() => JSON.stringify(localStorage).includes("parola")), false);
 
     // 20 dakikalık deneme yarıda kesilebilir, sonra başka deneme başlayabilir.
     const uzun = calistir("D3-uzun");
