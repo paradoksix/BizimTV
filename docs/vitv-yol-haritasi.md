@@ -2,7 +2,7 @@
 
 ViTV işine başlayan her oturum önce bunu okur. Kapsam ve kararlar `docs/tizen-uygulamasi-ozellikler.md`, kurulum değerleri `docs/tizen-kurulum.md` içindedir.
 
-**Şu an:** Aşama 0 ve 1 bitti (2026-12-27); D1–D13 ve G1–G3 sonuçları ve tasarıma etkileri 3. bölümde. 2. aşama (tasarım) sürüyor: yedek ve görünüm kararlaştı; sırada 4. bölümdeki 1–3. sorular. "ViTV Deneme" 1.0.2 TV'de, `bizimtv-prova` yayında; tasarımda yeni deneme gerekmezse ikisi de `tv-deneme/` ile birlikte kaldırılır.
+**Şu an:** Aşama 0 ve 1 bitti (2026-12-27); D1–D13 ve G1–G3 sonuçları ve tasarıma etkileri 3. bölümde. 2. aşama (tasarım) sürüyor: yedek, görünüm ve hesap aktarma kararlaştı; sırada 4. bölümdeki 2. ve 3. sorular. "ViTV Deneme" 1.0.2 TV'de, `bizimtv-prova` yayında; tasarımda yeni deneme gerekmezse ikisi de `tv-deneme/` ile birlikte kaldırılır.
 
 Aşama bitince bu satırı ve 3. bölümdeki sonuç sütununu güncelle. Yeni oturum buradan devam eder.
 
@@ -80,7 +80,7 @@ D3 için yedek yol, `test/e2e/kopma.mjs` içindeki üreteci bilgisayarda çalı�
 
 **Kullanıcıya sorulacaklar** (teker teker, tasarım aşamasında):
 
-1. Eklentide kayıtlı hesap "TV'ye gönder" ile aktarılabilsin mi? Öneri: evet; eklentinin kaydı silinmez.
+1. Eklentide kayıtlı hesap "TV'ye gönder" ile aktarılabilsin mi? **Karar (2026-12-27): evet.** Kullanıcı kurulum sayfasında kodu onaylar, sayfa göndermeden önce ayrıca onay ister ve şifreyi göstermez. Eklentinin kaydı değişmez; başka bir hesabı elle girme seçeneği de durur. Aynı onayla yedek de geri gelir.
 2. Aynı hesap iki yerde açılınca kim kalsın? Öneri: son açan. ViTV sınırlı sayıda dener, sonra "başka cihazda açılmış olabilir" der.
 3. PIN gelmeden yetişkin kategorileri Ayarlar'dan açılabilsin mi? Öneri: evet, onayla.
 4. Yedek nerede dursun? **Karar (2026-12-27): kullanıcının kendi sunucusunda.** IPTV şifresi yedeğe girmez.
