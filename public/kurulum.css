@@ -190,6 +190,19 @@ main ul small { display: block; color: var(--soluk); font-size: .875rem; }
 main ul a { display: block; width: fit-content; color: var(--visne); text-underline-offset: 3px; }
 #eslesme-sayisi { font-weight: 600; font-variant-numeric: tabular-nums; }
 
+/* ViTV sayfası */
+#kod-formu { max-width: 460px; margin-top: 22px; }
+#kod { font-size: 1.5rem; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+#hesaplar label { display: flex; gap: 12px; align-items: center; min-height: 48px; margin: 0; padding: 10px 0; border-bottom: 1px solid var(--cizgi); overflow-wrap: anywhere; cursor: pointer; }
+#hesaplar input { flex: none; width: 22px; height: 22px; margin: 0; }
+#yeni-hesap { max-width: 460px; margin-top: 20px; }
+#gonder b, #tv-listesi b { overflow-wrap: anywhere; }
+#ayarlar > #gonder[hidden] + section { border-top: 0; }
+#tv-listesi li { display: flex; gap: 16px; align-items: center; justify-content: space-between; }
+#tv-listesi button { flex: none; }
+#son-yedek { font-weight: 600; font-variant-numeric: tabular-nums; }
+main section > p > a { color: var(--visne); text-underline-offset: 3px; }
+
 /* Eşleşme listesi */
 #ornekler { margin-top: 20px; scroll-margin-top: 60px; }
 summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 10px 18px; border-radius: 8px; background: var(--alan); font-weight: 700; list-style: none; cursor: pointer; transition: background-color .15s; }
