@@ -1,0 +1,186 @@
+import { DurableObject } from "cloudflare:workers";
+import type { Source } from "../core/types.ts";
+import { importKey, seal, type Sealed, unseal } from "./vault.ts";
+
+export type CodeProblem = "kod_bicim" | "kod_yanlis" | "kod_kilitli";
+export type Pairing =
+  | { durum: "bekliyor"; kalanSn: number }
+  | { durum: "onay"; kaynak: Source | null; kalanSn: number }
+  | { durum: "yok" };
+
+/** 0/O ve 1/I/L karıştığı için yoktur. */
+const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const CODE_LENGTH = 8;
+const CODE_FORMAT = new RegExp(`^[${LETTERS}]{${CODE_LENGTH}}$`);
+/** 31'in katı; üstündeki baytlar atılınca her harfin olasılığı eşit kalır. */
+const FAIR_BYTES = 248;
+
+const CODE_MS = 10 * 60_000;
+const MAX_WAITING = 5;
+const WRONG_MS = 10 * 60_000;
+const MAX_WRONG = 10;
+const MAX_NAME = 60;
+
+/** Bekleyen kod ya da onaylanmış, alınmayı bekleyen hesap. Onaylanınca `code` boşalır, `data` dolar. */
+type Waiting = {
+  id: string;
+  code: string | null;
+  name: string;
+  until: number;
+  iv: ArrayBuffer | null;
+  data: ArrayBuffer | null;
+};
+
+interface State {
+  /** Son yanlış kodların zamanları. */
+  wrong: number[];
+}
+
+/** Bütün TV'ler tek kayıtta durur. */
+export const tvOf = (env: Env): DurableObjectStub<Tv> => env.TV.get(env.TV.idFromName("tv"));
+
+function newCode(): string {
+  let code = "";
+  while (code.length < CODE_LENGTH) {
+    const [byte] = crypto.getRandomValues(new Uint8Array(1));
+    if (byte! < FAIR_BYTES) code += LETTERS[byte! % LETTERS.length];
+  }
+  return code;
+}
+
+/** Küçük harf, boşluk ve tire düzeltilir. */
+function readCode(input: unknown): string | undefined {
+  const code = typeof input === "string" ? input.replace(/[\s-]/g, "").toUpperCase() : "";
+  return CODE_FORMAT.test(code) ? code : undefined;
+}
+
+function readName(model: unknown): string {
+  const name = typeof model === "string" ? model.replace(/\p{C}/gu, "").trim() : "";
+  return [...name].slice(0, MAX_NAME).join("") || "Samsung TV";
+}
+
+/** ViTV'nin sunucudaki kaydı: bekleyen kodlar, bağlı TV'ler ve yedek. `id`, cihaz anahtarının özetidir. */
+export class Tv extends DurableObject<Env> {
+  now: () => number = Date.now;
+
+  #key: Promise<CryptoKey> | undefined;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS waiting (id TEXT PRIMARY KEY, code TEXT UNIQUE, name TEXT, until INTEGER, iv BLOB, data BLOB);
+      CREATE TABLE IF NOT EXISTS device (id TEXT PRIMARY KEY, name TEXT, joined INTEGER, seen INTEGER, backup INTEGER);
+      CREATE TABLE IF NOT EXISTS part (name TEXT PRIMARY KEY, version INTEGER, at INTEGER, iv BLOB, data BLOB);
+      CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT);
+    `);
+  }
+
+  /** TV kod ister; eski kodu geçersiz olur. */
+  async ask(id: string, model: unknown): Promise<{ kod: string; kalanSn: number } | { error: "dolu" }> {
+    const { sql } = this.ctx.storage;
+    this.#sweep();
+    const { count } = sql.exec<{ count: number }>("SELECT count(*) AS count FROM waiting WHERE code IS NOT NULL AND id <> ?", id).one();
+    if (count >= MAX_WAITING) return { error: "dolu" };
+    let code = newCode();
+    while (this.#byCode(code)) code = newCode();
+    sql.exec("INSERT OR REPLACE INTO waiting VALUES (?, ?, ?, ?, NULL, NULL)", id, code, readName(model), this.now() + CODE_MS);
+    await this.#schedule();
+    return { kod: code, kalanSn: CODE_MS / 1000 };
+  }
+
+  async pairing(id: string): Promise<Pairing> {
+    const row = this.#waiting(id);
+    if (!row) return { durum: "yok" };
+    const kalanSn = Math.ceil((row.until - this.now()) / 1000);
+    if (row.code !== null) return { durum: "bekliyor", kalanSn };
+    try {
+      return { durum: "onay", kaynak: await unseal<Source | null>(await this.#vaultKey(), row as Sealed), kalanSn };
+    } catch {
+      // `CONFIG_KEY` bu arada değişmiştir; TV yeni kod ister.
+      return { durum: "yok" };
+    }
+  }
+
+  /** "Aldım": geçici kopya silinir, onaylanan TV bağlanır. Yanıt yolda kaybolursa yinelenebilir. */
+  async taken(id: string): Promise<{ bagli: boolean }> {
+    const { sql } = this.ctx.storage;
+    const row = this.#waiting(id);
+    if (row?.code === null) {
+      const now = this.now();
+      sql.exec(
+        `INSERT INTO device VALUES (?, ?, ?, ?, NULL)
+         ON CONFLICT (id) DO UPDATE SET name = excluded.name, joined = excluded.joined, seen = excluded.seen`,
+        id, row.name, now, now,
+      );
+    }
+    sql.exec("DELETE FROM waiting WHERE id = ?", id);
+    return { bagli: sql.exec("SELECT 1 FROM device WHERE id = ?", id).toArray().length > 0 };
+  }
+
+  /** Kodu gösteren TV'nin adı. */
+  async find(code: unknown): Promise<{ ad: string } | { error: CodeProblem }> {
+    const found = this.#check(code);
+    return "error" in found ? found : { ad: found.name };
+  }
+
+  /** Hesabı, kodu isteyen TV'ye bırakır. `null`: yalnızca yedek bağlanır. */
+  async send(code: unknown, source: Source | null): Promise<{ id: string; zaman: number } | { error: CodeProblem }> {
+    const { iv, data } = await seal(await this.#vaultKey(), source);
+    // Buradan yazana kadar beklenmez: kod bu arada kullanılmış, yenilenmiş ya da bırakılmış olabilir.
+    const found = this.#check(code);
+    if ("error" in found) return found;
+    const now = this.now();
+    this.ctx.storage.sql.exec("UPDATE waiting SET code = NULL, until = ?, iv = ?, data = ? WHERE id = ?", now + CODE_MS, iv, data, found.id);
+    await this.#schedule();
+    return { id: found.id, zaman: now };
+  }
+
+  /** Alınmayan hesap ve süresi dolan kod diskte kalmaz. */
+  override async alarm(): Promise<void> {
+    this.#sweep();
+    await this.#schedule();
+  }
+
+  /** Yalnızca yanlış kod deneme sayılır; bozuk yazım sayılmaz. */
+  #check(input: unknown): Waiting | { error: CodeProblem } {
+    const code = readCode(input);
+    if (!code) return { error: "kod_bicim" };
+    const now = this.now();
+    const wrong = (this.#get("wrong") ?? []).filter((at) => now - at < WRONG_MS);
+    if (wrong.length >= MAX_WRONG) return { error: "kod_kilitli" };
+    const row = this.#byCode(code);
+    if (row) return row;
+    this.#set("wrong", [...wrong, now]);
+    return { error: "kod_yanlis" };
+  }
+
+  #byCode(code: string): Waiting | undefined {
+    return this.ctx.storage.sql.exec<Waiting>("SELECT * FROM waiting WHERE code = ? AND until > ?", code, this.now()).toArray()[0];
+  }
+
+  #waiting(id: string): Waiting | undefined {
+    return this.ctx.storage.sql.exec<Waiting>("SELECT * FROM waiting WHERE id = ? AND until > ?", id, this.now()).toArray()[0];
+  }
+
+  #sweep(): void {
+    this.ctx.storage.sql.exec("DELETE FROM waiting WHERE until <= ?", this.now());
+  }
+
+  async #schedule(): Promise<void> {
+    const { next } = this.ctx.storage.sql.exec<{ next: number | null }>("SELECT min(until) AS next FROM waiting").one();
+    if (next !== null) await this.ctx.storage.setAlarm(next);
+  }
+
+  #vaultKey(): Promise<CryptoKey> {
+    return (this.#key ??= importKey(this.env.CONFIG_KEY ?? ""));
+  }
+
+  #get<K extends keyof State>(key: K): State[K] | undefined {
+    const [row] = this.ctx.storage.sql.exec<{ value: string }>("SELECT value FROM state WHERE key = ?", key).toArray();
+    return row && (JSON.parse(row.value) as State[K]);
+  }
+
+  #set<K extends keyof State>(key: K, value: State[K]): void {
+    this.ctx.storage.sql.exec("INSERT OR REPLACE INTO state VALUES (?, ?)", key, JSON.stringify(value));
+  }
+}

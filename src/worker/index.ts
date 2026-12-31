@@ -7,6 +7,7 @@ import type { Profile, SaveProblem } from "./profile.ts";
 import { checkSession, isReady, issueSession, passwordOk } from "./session.ts";
 
 export { Profile } from "./profile.ts";
+export { Tv } from "./tv.ts";
 
 const MAX_BODY = 64 * 1024;
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
