@@ -1,7 +1,7 @@
 import { bareLogo } from "/logo.js";
+import { $, busy, confirmed, connect, moment, say, signIn } from "/ortak.js";
 
 {
-  const $ = (id) => document.getElementById(id);
   const show = (id, visible) => {
     $(id).hidden = !visible;
     // Bölüm çubuğu yalnızca ekranda olan bölümleri gösterir.
@@ -24,42 +24,10 @@ import { bareLogo } from "/logo.js";
   // Kayıtlı profilin son hâli; başarısız bir sınamadan sonra buna dönülür.
   let saved;
 
-  function say(id, text, kind = "") {
-    $(id).textContent = text;
-    $(id).dataset.tur = kind;
-  }
-
-  /** Sunucudan gelen her yanıtı {ok, status, body} biçimine getirir; ağ hatası da bir yanıttır. */
-  async function call(path, body) {
-    try {
-      const reply = await fetch(`/api/${path}`, body === undefined ? {} : {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const data = await reply.json();
-      if (reply.status === 401 && path !== "giris") {
-        openLogin(path === "durum" ? "" : "Oturumun süresi doldu, yeniden giriş yapın.");
-        return { ok: false, status: 401, text: "" };
-      }
-      if (reply.status === 503) openStage("ayarsiz");
-      return { ok: reply.ok && !data.hata, status: reply.status, data, text: data.metin ?? "Bir şeyler ters gitti, yeniden deneyin.", retry: reply.headers.get("retry-after") };
-    } catch {
-      return { ok: false, status: 0, text: "Sunucuya ulaşılamadı, yeniden deneyin." };
-    }
-  }
-
-  async function busy(button, label, work) {
-    const before = button.textContent;
-    button.disabled = true;
-    button.textContent = label;
-    try {
-      return await work();
-    } finally {
-      button.textContent = before;
-      button.disabled = false;
-    }
-  }
+  const call = connect({
+    expired: (path) => openLogin(path === "durum" ? "" : "Oturumun süresi doldu, yeniden giriş yapın."),
+    unready: () => openStage("ayarsiz"),
+  });
 
   function openStage(name) {
     show("yukleniyor", name === "yukleniyor");
@@ -74,20 +42,7 @@ import { bareLogo } from "/logo.js";
     $("parola").focus();
   }
 
-  function confirmed(title, text, action) {
-    $("onay-basligi").textContent = title;
-    $("onay-metni").textContent = text;
-    $("onay-evet").textContent = action;
-    $("onay").returnValue = "";
-    $("onay").showModal();
-    return new Promise((resolve) => {
-      $("onay").addEventListener("close", () => resolve($("onay").returnValue === "evet"), { once: true });
-    });
-  }
-
   const day = new Intl.DateTimeFormat("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric" });
-  const moment = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
-
   const second = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
   function describe(account) {
@@ -537,20 +492,7 @@ import { bareLogo } from "/logo.js";
 
   // Olaylar
 
-  $("giris-formu").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const result = await busy(event.submitter, "Giriş yapılıyor…", () => call("giris", { parola: $("parola").value }));
-    if (result.ok) {
-      $("parola").value = "";
-      say("giris-durumu", "");
-      return load();
-    }
-    const minutes = Math.ceil(Number(result.retry) / 60);
-    say("giris-durumu", {
-      401: "Parola yanlış.",
-      429: `Çok fazla yanlış deneme oldu. ${minutes} dakika sonra yeniden deneyin.`,
-    }[result.status] ?? result.text, "hata");
-  });
+  signIn(call, load);
 
   for (const radio of document.getElementsByName("tur")) {
     radio.addEventListener("change", () => showKind(radio.value));
