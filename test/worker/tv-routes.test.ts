@@ -2,7 +2,8 @@ import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { beforeEach, expect, test } from "vitest";
 import type { Source } from "../../src/core/types.ts";
-import worker, { type Tv } from "../../src/worker/index.ts";
+import worker, { type Profile, type Tv } from "../../src/worker/index.ts";
+import { account, panelCount, selection, usePanel } from "./helpers.ts";
 
 const SITE = "https://bizimtv.example";
 const MB = 1024 * 1024;
@@ -12,14 +13,21 @@ const KEY_A = "A".repeat(43);
 const KEY_B = `${"b-_4".repeat(10)}xyz`;
 const source: Source = { kind: "xtream", base: "http://panel.example:8080", username: "kullanici", password: "parola" };
 
+usePanel(8084);
+const PANEL = "http://panel.example:8084";
+const profile = () => env.PROFILE.get(env.PROFILE.idFromName("profil"));
 const tv = () => env.TV.get(env.TV.idFromName("tv"));
 
-beforeEach(() =>
-  runInDurableObject<Tv, void>(tv(), (instance, state) => {
+beforeEach(async () => {
+  await runInDurableObject<Tv, void>(tv(), (instance, state) => {
     instance.now = Date.now;
     for (const table of TABLES) state.storage.sql.exec(`DELETE FROM ${table}`);
-  }),
-);
+  });
+  await runInDurableObject<Profile, void>(profile(), async (instance, state) => {
+    await instance.wipe();
+    state.storage.sql.exec("DELETE FROM state");
+  });
+});
 
 const visit = (path: string, init?: RequestInit) => exports.default.fetch(SITE + path, { redirect: "manual", ...init });
 /** TV'nin isteği. */
@@ -188,4 +196,165 @@ test("bütün hatalar CORS başlığı taşır", async () => {
     expect([reply.status, reply.headers.get("access-control-allow-origin"), reply.headers.get("cache-control")]).toEqual([status, "*", "no-store"]);
     await reply.body?.cancel();
   }
+});
+
+type Session = { cookie: string };
+const post = (path: string, body: unknown = {}, headers: Record<string, string> = {}) =>
+  visit(path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", origin: SITE, ...headers } });
+
+async function login(): Promise<Session> {
+  const reply = await post("/api/giris", { parola: "deneme-parola" });
+  return { cookie: reply.headers.get("set-cookie")!.split(";", 1)[0]! };
+}
+
+/** Eklentinin iki kayıtlı hesabı olur; kullanılan "kullanici"dır. */
+async function install(): Promise<Session> {
+  const session = await login();
+  for (const username of ["cift", "kullanici"]) {
+    expect(await (await post("/api/kaydet", { source: account(username), selection }, session)).json()).toHaveProperty("token");
+  }
+  return session;
+}
+
+const status = async (session: Session) => (await visit("/api/tv/durum", { headers: session })).json<any>();
+const newCode = async (key = KEY_A): Promise<string> =>
+  (await (await ask("POST", "/tv/esles", { model: "QE55" }, key)).json<{ kod: string }>()).kod;
+
+/** Sayfanın ve TV'nin baştan sona yaptığı; TV'nin aldığı kaynağı döndürür. */
+async function pair(session: Session, body: object, key = KEY_A): Promise<{ id: string; kaynak: any }> {
+  const kod = await newCode(key);
+  expect(await answer(await post("/api/tv/kod", { kod }, session))).toEqual([200, { ad: "QE55" }]);
+  const [, sent] = (await answer(await post("/api/tv/gonder", { kod, ...body }, session))) as [number, { id: string }];
+  expect(sent).toEqual({ id: expect.stringMatching(/^[\w-]{43}$/), zaman: expect.any(Number) });
+  const { kaynak } = await (await ask("GET", "/tv/esles", undefined, key)).json<{ kaynak: unknown }>();
+  expect(await answer(await ask("DELETE", "/tv/esles", undefined, key))).toEqual([200, { bagli: true }]);
+  return { id: sent.id, kaynak };
+}
+
+/** Kaydın bütün tabloları ve alarmı. */
+const dump = () =>
+  runInDurableObject(profile(), async (_, state) => {
+    const { sql } = state.storage;
+    const tables = sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB '_cf_*'").toArray();
+    return {
+      alarm: await state.storage.getAlarm(),
+      rows: Object.fromEntries(tables.map(({ name }) => [name, sql.exec(`SELECT * FROM "${name}"`).toArray().map((row) =>
+        Object.values(row).map((value) => (value instanceof ArrayBuffer ? [...new Uint8Array(value)].join() : value)))])),
+    };
+  });
+
+test("eşleştirme eklentinin kaydını değiştirmez", async () => {
+  const session = await install();
+  const [{ id: savedId }] = (await status(session)).hesaplar;
+  const before = await dump();
+  expect(before.rows).toMatchObject({ kv: expect.any(Array), chunk: expect.any(Array), state: expect.any(Array) });
+  expect(before.rows.kv!.length).toBeGreaterThan(2);
+  const { id } = await pair(session, { kaynak: { saved: savedId } });
+  await pair(session, { kaynak: account("baska") });
+  await status(session);
+  expect(await answer(await post("/api/tv/kaldir", { id }, session))).toEqual([200, { ok: true }]);
+  expect(await answer(await post("/api/tv/yedek-sil", {}, session))).toEqual([200, { ok: true }]);
+  expect(await dump()).toEqual(before);
+});
+
+test("kayıtlı hesap TV'ye şifresiyle gider, sayfaya hiç gelmez", async () => {
+  const session = await install();
+  const texts: string[] = [];
+  const seen = async (reply: Response) => {
+    const text = await reply.text();
+    texts.push(text);
+    return JSON.parse(text);
+  };
+  const { hesaplar } = await seen(await visit("/api/tv/durum", { headers: session }));
+  expect(hesaplar).toEqual([
+    { id: expect.any(String), kind: "xtream", host: "panel.example:8084", user: "ku***", active: true },
+    { id: expect.any(String), kind: "xtream", host: "panel.example:8084", user: "ci***", active: false },
+  ]);
+  for (const [{ id }, username] of [[hesaplar[0], "kullanici"], [hesaplar[1], "cift"]] as const) {
+    const kod = await newCode();
+    await seen(await post("/api/tv/kod", { kod }, session));
+    await seen(await post("/api/tv/gonder", { kod, kaynak: { saved: id } }, session));
+    await seen(await visit("/api/tv/durum", { headers: session }));
+    expect(await (await ask("GET", "/tv/esles")).json()).toMatchObject({ kaynak: { kind: "xtream", base: PANEL, username, password: "parola" } });
+    await ask("DELETE", "/tv/esles");
+    await seen(await visit("/api/tv/durum", { headers: session }));
+  }
+  expect(texts.join("\n")).not.toMatch(/"parola"|kullanici|"cift"|password/);
+});
+
+test("yazılan hesap sağlayıcıya sorulmadan gönderilir", async () => {
+  const session = await login();
+  const before = await panelCount();
+  expect((await pair(session, { kaynak: account("yeni") })).kaynak).toMatchObject({ base: PANEL, username: "yeni", password: "parola" });
+  // Bağlanacak olan TV'dir; Cloudflare'in sayısal adres engeli onu ilgilendirmez
+  const numeric = { ...account("yeni"), server: "http://192.0.2.7:8080" };
+  expect((await pair(session, { kaynak: numeric })).kaynak).toMatchObject({ base: "http://192.0.2.7:8080" });
+  expect((await pair(session, { kaynak: { kind: "m3u", url: `${PANEL}/liste.m3u` } })).kaynak).toEqual({ kind: "m3u", url: `${PANEL}/liste.m3u` });
+  expect(await panelCount()).toBe(before);
+});
+
+test("kaynak da yalnizYedek de yoksa gönderilmez", async () => {
+  const session = await login();
+  const kod = await newCode();
+  for (const body of [{}, { yalnizYedek: "evet" }, { kaynak: null }, { kaynak: { saved: "yok" } }, { kaynak: { saved: null } }, { kaynak: { ...account("yeni"), server: "ftp://panel.example" } }]) {
+    expect(await answer(await post("/api/tv/gonder", { kod, ...body }, session))).toEqual([200, { hata: "invalid_input", metin: "Adres geçerli değil" }]);
+  }
+  expect(await (await ask("GET", "/tv/esles")).json()).toMatchObject({ durum: "bekliyor" });
+  expect(await answer(await post("/api/tv/gonder", { kod, yalnizYedek: true }, session))).toMatchObject([200, { id: expect.any(String) }]);
+  expect(await (await ask("GET", "/tv/esles")).json()).toMatchObject({ durum: "onay", kaynak: null });
+});
+
+test("durum: bağlı TV'ler, bekleyen, son yedek", async () => {
+  const session = await login();
+  expect(await status(session)).toEqual({ tvler: [], bekleyen: [], hesaplar: [] });
+  const { id } = await pair(session, { yalnizYedek: true });
+  await ask("PUT", "/tv/yedek/ortak", { surum: 0, veri: {} });
+  const sent = await (await post("/api/tv/gonder", { kod: await newCode(KEY_B), yalnizYedek: true }, session)).json<{ id: string }>();
+  const { tvler, bekleyen, yedek } = await status(session);
+  expect(tvler).toEqual([{ id, ad: "QE55", baglandi: expect.any(Number), gorulme: yedek, yedek }]);
+  expect(bekleyen).toEqual([sent.id]);
+  await post("/api/tv/yedek-sil", {}, session);
+  expect(await answer(await ask("GET", "/tv/yedek/ortak"))).toEqual([200, { surum: 0, veri: null }]);
+  await post("/api/tv/kaldir", { id }, session);
+  expect(await answer(await ask("GET", "/tv/yedek/ortak"))).toEqual([401, { hata: "tanimsiz" }]);
+});
+
+test("oturumsuz 401, başka kökenden 403", async () => {
+  const session = await login();
+  expect((await visit("/api/tv/durum")).status).toBe(401);
+  for (const action of ["kod", "gonder", "kaldir", "yedek-sil"]) {
+    expect((await post(`/api/tv/${action}`)).status).toBe(401);
+    expect((await post(`/api/tv/${action}`, {}, { ...session, origin: "https://kotu.example" })).status).toBe(403);
+    expect((await visit(`/api/tv/${action}`, { headers: session })).status).toBe(404);
+  }
+  // TV'nin anahtarı sayfanın yollarını, oturum TV'nin yollarını açmaz
+  expect((await ask("GET", "/api/tv/durum")).status).toBe(401);
+  expect((await visit("/tv/esles", { headers: session })).status).toBe(401);
+  for (const action of ["durum", "baska", ""]) expect((await post(`/api/tv/${action}`, {}, session)).status).toBe(404);
+});
+
+test("yanlış kodlar girişi kilitlemez", async () => {
+  const session = await login();
+  const kod = await newCode();
+  const wrong = kod === "AAAAAAAA" ? "BBBBBBBB" : "AAAAAAAA";
+  expect(await answer(await post("/api/tv/kod", { kod: "abc" }, session))).toEqual([200, { hata: "kod_bicim", metin: "Kod 8 karakterdir, TV'deki gibi yazın" }]);
+  for (let i = 0; i < 10; i++) {
+    expect(await answer(await post("/api/tv/kod", { kod: wrong }, session))).toEqual([
+      200, { hata: "kod_yanlis", metin: "Bu kod geçerli değil ya da süresi doldu. TV'deki koda bakın" },
+    ]);
+  }
+  const locked = [200, { hata: "kod_kilitli", metin: "Çok fazla yanlış kod yazıldı, 10 dakika sonra yeniden deneyin" }];
+  expect(await answer(await post("/api/tv/kod", { kod }, session))).toEqual(locked);
+  expect(await answer(await post("/api/tv/gonder", { kod, yalnizYedek: true }, session))).toEqual(locked);
+  expect((await post("/api/giris", { parola: "deneme-parola" })).status).toBe(200);
+});
+
+test("eklentideki Her şeyi sil bağlı TV'leri ve yedeği bırakır", async () => {
+  const session = await install();
+  await pair(session, { yalnizYedek: true });
+  await ask("PUT", "/tv/yedek/ortak", { surum: 0, veri: { a: 1 } });
+  expect((await post("/api/sil", {}, session)).status).toBe(200);
+  expect(await (await ask("GET", "/tv/yedek/ortak")).json()).toMatchObject({ veri: { a: 1 } });
+  const after = await status(session);
+  expect([after.tvler.length, after.hesaplar]).toEqual([1, []]);
 });
