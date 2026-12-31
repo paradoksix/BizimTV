@@ -11,6 +11,9 @@ function base64url(data: ArrayBuffer): string {
   return btoa(String.fromCharCode(...new Uint8Array(data))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 
+/** TV anahtarının sunucuda duran biçimi. Anahtar 256 bit rastgeledir; tuz ve yavaş özet gerekmez. */
+export const keyDigest = async (key: string): Promise<string> => base64url(await sha256(key));
+
 /** Gizli değerler panelden girilmeden kurulum sayfası kullanılamaz. */
 export async function isReady(env: Env): Promise<boolean> {
   if ((env.SETUP_PASSWORD ?? "").length < MIN_PASSWORD) return false;
