@@ -2,9 +2,11 @@
 
 ViTV işine başlayan her oturum önce bunu okur. Kapsam ve kararlar `docs/tizen-uygulamasi-ozellikler.md`, kurulum değerleri `docs/tizen-kurulum.md` içindedir.
 
-**Şu an:** Aşama 0 ve 1 bitti (2026-12-27); D1–D13 ve G1–G3 sonuçları ve tasarıma etkileri 3. bölümde. 2. aşama bitti: tasarımı kullanıcı onayladı (`docs/superpowers/specs/2026-12-27-vitv-design.md`). **3. aşama sürüyor:** sunucu ve `/iptv` sayfasının planını kullanıcı onayladı, kodu çalışma dalında yazıldı ve sınandı (2026-12-31, `docs/superpowers/plans/2026-12-27-vitv-sunucu.md`); **yayında değil**, planın 7. görevindeki iki yayın için `main`'e almadan önce ayrı ayrı izin istenir. Sonra TV uygulamasının planı yazılır. TV uygulamasının kodu yok. "ViTV Deneme" 1.0.2 TV'de, `bizimtv-prova` yayında; yeni deneme gerekmezse ikisi de `tv-deneme/` ile birlikte kaldırılır. Bu belgelerin güncel hâli `claude/friendly-fermat-9r52s5` dalındadır, `main`'de değildir.
+**Şu an:** Aşama 0 ve 1 bitti (2026-12-27); D1–D13 ve G1–G3 sonuçları ve tasarıma etkileri 3. bölümde. 2. aşama bitti: tasarımı kullanıcı onayladı (`docs/superpowers/specs/2026-12-27-vitv-design.md`). **3. aşama sürüyor:** sunucu ve `/iptv` sayfasının planını kullanıcı onayladı, kodu çalışma dalında yazıldı, sınandı, iki bağımsız denetimden geçti ve önemli bulguları düzeltildi (2026-12-31, `docs/superpowers/plans/2026-12-27-vitv-sunucu.md`); **yayında değil**, planın 7. görevindeki iki yayın için `main`'e almadan önce ayrı ayrı izin istenir. Sonra TV uygulamasının planı yazılır. TV uygulamasının kodu yok. "ViTV Deneme" 1.0.2 TV'de, `bizimtv-prova` yayında; yeni deneme gerekmezse ikisi de `tv-deneme/` ile birlikte kaldırılır. Bu belgelerin güncel hâli `claude/friendly-fermat-9r52s5` dalındadır, `main`'de değildir.
 
 **TV uygulamasının planına kalanlar:** `src/core`'un Chromium 120 uyarlaması (5. bölüm), sızıntı taramasının yeni kalıpları, QR üreteci, eklenti sayfasına ViTV bağlantısı ve "Her şeyi sil"in ViTV'ye dokunmadığını yazan not. Uygulamanın konuşacağı yollar sunucu planının "Sunucu yolları" tablosundadır.
+
+**`/iptv` sayfasında ertelenen küçük kusurlar:** gönderme yanıtı beklenirken yeni kod yazılırsa sonuç görünmez; art arda aramada düğme "Aranıyor…" yazısında kalabilir; "Kaldır" onayı açıkken oturum düşerse TV'nin kaldırılmadığı yazmaz; TV bulununca ekran okuyucuya haber verilmez. 1 MB'a yakın yedek parçasının işlemci süresi yayından sonra ölçülür.
 
 Aşama bitince bu satırı ve 3. bölümdeki sonuç sütununu güncelle. Yeni oturum buradan devam eder.
 
