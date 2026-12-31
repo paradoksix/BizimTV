@@ -65,6 +65,7 @@ Tek aile: Bricolage Grotesque, `public/yazi/` içinden sunulur (OFL, lisans yan�
 - **Bilgisayar:** duvar solda sabit (en az 380 piksel, %34), iş alanı sağda en çok 860 piksel.
 - Kaydet çubuğu kategoriler boyunca ekranın altında kalır.
 - Bölümler kart değildir; boşluk ve ince çizgiyle ayrılır.
+- **`/iptv` sayfası:** aynı duvar ve iş alanı. Televizyon ve dantel yoktur, çünkü gösterilecek satır yoktur; duvarda yerlerine kod alanı durur. Bölüm çubuğu da yoktur, sayfa kısadır. İş alanında sırayla hesabı gönderme (yalnızca kod bulununca), bağlı TV'ler ve yedek vardır.
 
 ## Elevation & Depth
 
@@ -82,6 +83,8 @@ Denetimler 8, televizyon ve onay penceresi 14 piksel köşelidir.
 - **Dilimli seçim:** gerçek radyo düğmeleri; seçili olan dolgulu. Seçim kapalıysa geçerli olan yine dolgulu, öteki soluktur.
 - **Açılır liste:** yerleşik `details`; başlığı dolgulu satır, oku yönünü gösterir.
 - **Sayfa değiştirici:** listenin altında ortalı "Geri", sayfa menüsü, "İleri"; sayfa boyu sağa yaslı, telefonda alt satırda.
+- **Kod alanı (`/iptv`):** 24 piksel, kalın, aralıklı büyük harf ve eşit genişlikte rakam; TV'deki kodla göz göze karşılaştırılır.
+- **Hesap seçimi (`/iptv`):** her satırı en az 48 piksel olan radyo listesi, ince çizgiyle ayrılır.
 - **Durum kutusu (`.durum`):** boşken yer kaplamaz; iyi, hata ve yansız türü vardır.
 - **Alan ve düğme:** en az 48 piksel yükseklik.
 

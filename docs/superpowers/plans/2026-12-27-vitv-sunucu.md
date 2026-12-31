@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Durum:** kullanıcı onayı bekliyor. Onaylanmadan kod yazılmaz.
+**Durum:** onaylandı. 1–6. görevler ve belgeler çalışma dalında bitti (2026-12-31); `main`'e alınmadı, iki yayın için ayrı ayrı izin istenecek.
 
 **Goal:** Kullanıcı telefondaki `/iptv` sayfasından IPTV hesabını TV'ye kodla gönderebilsin, ViTV yedeğini aynı sunucuda tutabilsin; yayındaki Stremio eklentisi hiç değişmesin.
 
