@@ -28,7 +28,8 @@ const CODE_MS = 10 * 60_000;
 const MAX_WAITING = 5;
 const WRONG_MS = 10 * 60_000;
 const MAX_WRONG = 10;
-const MAX_NAME = 60;
+const MAX_NAME = 24;
+const GIVEN_MS = 24 * 60 * 60_000;
 const MAX_DEVICES = 10;
 const MAX_PARTS = 20;
 
@@ -67,9 +68,10 @@ function readCode(input: unknown): string | undefined {
   return CODE_FORMAT.test(code) ? code : undefined;
 }
 
+/** Adı TV'nin kendisi söyler: kısa tutulur, onay sorusuna güven verici bir ileti sığmasın. */
 function readName(model: unknown): string {
-  const name = typeof model === "string" ? model.replace(/\p{C}/gu, "").trim() : "";
-  return [...name].slice(0, MAX_NAME).join("") || "Samsung TV";
+  const name = typeof model === "string" ? model.replace(/[^\p{L}\p{N} -]/gu, "").trim() : "";
+  return [...name].slice(0, MAX_NAME).join("").trim() || "Samsung TV";
 }
 
 /** ViTV'nin sunucudaki kaydı: bekleyen kodlar, bağlı TV'ler ve yedek. `id`, cihaz anahtarının özetidir. */
@@ -83,6 +85,7 @@ export class Tv extends DurableObject<Env> {
     ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS waiting (id TEXT PRIMARY KEY, code TEXT UNIQUE, name TEXT, until INTEGER, iv BLOB, data BLOB);
       CREATE TABLE IF NOT EXISTS device (id TEXT PRIMARY KEY, name TEXT, joined INTEGER, seen INTEGER, backup INTEGER);
+      CREATE TABLE IF NOT EXISTS given (id TEXT PRIMARY KEY, at INTEGER);
       CREATE TABLE IF NOT EXISTS part (name TEXT PRIMARY KEY, version INTEGER, at INTEGER, iv BLOB, data BLOB);
       CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT);
     `);
@@ -107,7 +110,9 @@ export class Tv extends DurableObject<Env> {
     const kalanSn = Math.ceil((row.until - this.now()) / 1000);
     if (row.code !== null) return { durum: "bekliyor", kalanSn };
     try {
-      return { durum: "onay", kaynak: await unseal<Source | null>(await this.#vaultKey(), row as Sealed), kalanSn };
+      const kaynak = await unseal<Source | null>(await this.#vaultKey(), row as Sealed);
+      if (kaynak) this.ctx.storage.sql.exec("INSERT OR REPLACE INTO given VALUES (?, ?)", id, this.now());
+      return { durum: "onay", kaynak, kalanSn };
     } catch {
       // `CONFIG_KEY` bu arada değişmiştir; TV yeni kod ister.
       return { durum: "yok" };
@@ -152,8 +157,11 @@ export class Tv extends DurableObject<Env> {
     return { id: found.id, zaman: now };
   }
 
-  /** En son görülen TV başta. `bekleyen`: gönderilmiş ama daha alınmamış hesaplar. */
-  async overview(): Promise<{ tvler: TvInfo[]; bekleyen: string[]; yedek?: number }> {
+  /**
+   * En son görülen TV başta. `bekleyen`: gönderilmiş, sonucu daha belli olmayan hesaplar.
+   * `verilen`: hesabı son bir günde okuyan TV'ler; bağlandığını bildirmeyen de buradan anlaşılır.
+   */
+  async overview(): Promise<{ tvler: TvInfo[]; bekleyen: string[]; verilen: { id: string; zaman: number }[]; yedek?: number }> {
     const { sql } = this.ctx.storage;
     const devices = sql.exec<{ id: string; name: string; joined: number; seen: number; backup: number | null }>(
       "SELECT * FROM device ORDER BY seen DESC, joined DESC",
@@ -164,6 +172,7 @@ export class Tv extends DurableObject<Env> {
         id, ad: name, baglandi: joined, gorulme: seen, ...(backup === null ? {} : { yedek: backup }),
       })),
       bekleyen: sql.exec<{ id: string }>("SELECT id FROM waiting WHERE code IS NULL AND until > ?", this.now()).toArray().map(({ id }) => id),
+      verilen: sql.exec<{ id: string; zaman: number }>("SELECT id, at AS zaman FROM given").toArray(),
       ...(last === null ? {} : { yedek: last }),
     };
   }
@@ -255,6 +264,7 @@ export class Tv extends DurableObject<Env> {
 
   #sweep(): void {
     this.ctx.storage.sql.exec("DELETE FROM waiting WHERE until <= ?", this.now());
+    this.ctx.storage.sql.exec("DELETE FROM given WHERE at <= ?", this.now() - GIVEN_MS);
   }
 
   async #schedule(): Promise<void> {

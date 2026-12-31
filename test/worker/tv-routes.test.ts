@@ -7,7 +7,7 @@ import { account, panelCount, selection, usePanel } from "./helpers.ts";
 
 const SITE = "https://bizimtv.example";
 const MB = 1024 * 1024;
-const TABLES = ["waiting", "device", "part", "state"];
+const TABLES = ["waiting", "device", "given", "part", "state"];
 /** TV'lerin kendi ürettiği anahtarlar. */
 const KEY_A = "A".repeat(43);
 const KEY_B = `${"b-_4".repeat(10)}xyz`;
@@ -306,7 +306,7 @@ test("kaynak da yalnizYedek de yoksa gönderilmez", async () => {
 
 test("durum: bağlı TV'ler, bekleyen, son yedek", async () => {
   const session = await login();
-  expect(await status(session)).toEqual({ tvler: [], bekleyen: [], hesaplar: [] });
+  expect(await status(session)).toEqual({ tvler: [], bekleyen: [], verilen: [], hesaplar: [] });
   const { id } = await pair(session, { yalnizYedek: true });
   await ask("PUT", "/tv/yedek/ortak", { surum: 0, veri: {} });
   const sent = await (await post("/api/tv/gonder", { kod: await newCode(KEY_B), yalnizYedek: true }, session)).json<{ id: string }>();

@@ -32,14 +32,20 @@ import { $, busy, confirmed, connect, moment, say, signIn } from "/ortak.js";
 
   // Kod
 
-  /** QR kodu adresin # bölümünde taşır; okununca adresten silinir. */
+  /** QR kodu adresin # bölümünde taşır. Sunucu yanıtlayana kadar orada kalır: girişte sayfa yenilenirse kaybolmasın. */
   function takeHash() {
     const code = /^#([a-z0-9]{8})$/i.exec(location.hash)?.[1];
-    if (location.hash) history.replaceState(null, "", location.pathname);
-    if (!code) return false;
+    if (!code) {
+      clearHash();
+      return false;
+    }
     $("kod").value = code;
     forgetTv();
     return true;
+  }
+
+  function clearHash() {
+    if (location.hash) history.replaceState(null, "", location.pathname);
   }
 
   /** Açık onay da kapanır: başka bir TV için verilmişti. Gönderilmiş hesabın sonucu ekranda kalır. */
@@ -57,12 +63,15 @@ import { $, busy, confirmed, connect, moment, say, signIn } from "/ortak.js";
     const result = await busy($("kod-bul"), "Aranıyor…", () => call("tv/kod", { kod }));
     // Yanıt beklenirken başka bir kod yazılmış ya da okutulmuş olabilir.
     if (kod !== $("kod").value || result.status === 401) return;
+    if (result.status === 200) clearHash();
     if (!result.ok) return say("kod-durumu", result.text, "hata");
-    found = { kod, ad: result.data.ad };
+    // Kod TV'dekiyle karşılaştırılır, o yüzden TV'deki gibi yazılır.
+    found = { kod: kod.replace(/[\s-]/g, "").toUpperCase(), ad: result.data.ad };
     sent = undefined;
     clearTimeout(polling);
     say("gonder-durumu", "");
     $("tv-adi").textContent = found.ad;
+    $("tv-kodu").textContent = found.kod;
     drawAccounts();
     show("gonder-formu", true);
     show("gonder", true);
@@ -108,13 +117,15 @@ import { $, busy, confirmed, connect, moment, say, signIn } from "/ortak.js";
     if (!onlyBackup && !source) return say("gonder-durumu", "Bütün alanları doldurun.", "hata");
 
     $("onay-evet").className = "ana";
+    const check = `TV’nizde ${tv.kod} yazmıyorsa göndermeyin.`;
     const sure = onlyBackup
-      ? await confirmed("Yedek bağlansın mı?", `${tv.ad} yedeği okuyup yazabilir. TV’deki hesap değişmez.`, "Gönder")
-      : await confirmed("Hesap gönderilsin mi?", `${account ? nameOf(account) : "Yazdığınız hesap"} şifresiyle birlikte ${tv.ad} adlı TV’ye gönderilir.`, "Gönder");
+      ? await confirmed("Yedek bağlansın mı?", `${tv.ad} yedeği okuyup yazabilir. TV’deki hesap değişmez. ${check}`, "Gönder")
+      : await confirmed("Hesap gönderilsin mi?", `${account ? nameOf(account) : "Yazdığınız hesap"} şifresiyle birlikte ${tv.ad} adlı TV’ye gönderilir. ${check}`, "Gönder");
     if (!sure || tv !== found) return;
 
     const result = await busy($("gonder-dugmesi"), "Gönderiliyor…", () => call("tv/gonder", { kod: tv.kod, ...(onlyBackup ? { yalnizYedek: true } : { kaynak: source }) }));
     if (tv !== found || result.status === 401) return;
+    if (result.status === 0) return say("gonder-durumu", "Yanıt alınamadı, hesap gönderilmiş olabilir. TV’ye bakın; kod hâlâ görünüyorsa yeniden deneyin.", "hata");
     if (!result.ok) return say("gonder-durumu", result.text, "hata");
     for (const id of ["kod", "sunucu", "kullanici", "sifre", "liste"]) $(id).value = "";
     forgetTv();
@@ -139,10 +150,13 @@ import { $, busy, confirmed, connect, moment, say, signIn } from "/ortak.js";
   }
 
   /** Gönderilen hesabın sonucu belli olduysa yazar. */
-  function settle({ tvler, bekleyen }) {
+  function settle({ tvler, bekleyen, verilen }) {
     const linked = tvler.some(({ id, baglandi }) => id === sent.id && baglandi >= sent.zaman);
     if (!linked && bekleyen.includes(sent.id)) return false;
     if (linked) say("gonder-durumu", sent.onlyBackup ? "TV yedeğe bağlandı." : "TV hesabı aldı.", "iyi");
+    else if (verilen.some(({ id, zaman }) => id === sent.id && zaman >= sent.zaman)) {
+      say("gonder-durumu", "Hesap TV’ye ulaştı ama TV bağlandığını bildirmedi. TV’nizde hesap yoksa IPTV şifrenizi değiştirin.", "hata");
+    }
     else say("gonder-durumu", `${sent.onlyBackup ? "TV yedeğe bağlanmadı." : "TV hesabı almadı."} TV’de yeni kod alıp yeniden deneyin.`, "hata");
     sent = undefined;
     return true;
@@ -229,7 +243,10 @@ import { $, busy, confirmed, connect, moment, say, signIn } from "/ortak.js";
     event.preventDefault();
     findTv();
   });
-  $("kod").addEventListener("input", forgetTv);
+  $("kod").addEventListener("input", () => {
+    clearHash();
+    forgetTv();
+  });
   $("gonder-formu").addEventListener("submit", (event) => {
     event.preventDefault();
     send();

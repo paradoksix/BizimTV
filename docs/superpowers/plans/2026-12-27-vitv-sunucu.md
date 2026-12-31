@@ -44,7 +44,7 @@ TV uygulamasının planı bu tabloya dayanır. `/tv/yokla` dışında hepsi `Aut
 | İstek | Yanıt |
 |---|---|
 | `GET /tv/yokla` | 204; gizli değerler eksikken de çalışır |
-| `POST /tv/esles` `{model}` | `{kod, kalanSn}`; 5 kod bekliyorsa 429 `{hata:"dolu"}` |
+| `POST /tv/esles` `{model}` | `{kod, kalanSn}`; ad en çok 24 harf, rakam, boşluk ya da tiredir, gerisi atılır; 5 kod bekliyorsa 429 `{hata:"dolu"}` |
 | `GET /tv/esles` | `{durum:"bekliyor",kalanSn}`, `{durum:"onay",kaynak,kalanSn}` ya da `{durum:"yok"}`. `kaynak`, `src/core`'daki `Source`'tur; yalnızca yedek bağlanıyorsa `null` |
 | `DELETE /tv/esles` ("aldım") | `{bagli}`. Onaylıysa TV'yi bağlar ve geçici kopyayı siler; onaysızsa yalnızca kodu bırakır. Yinelenebilir |
 | `GET /tv/yedek/<parça>` | `{surum, veri, zaman?}`; parça yoksa `{surum:0, veri:null}` |
@@ -57,7 +57,7 @@ Sayfa (`/api/tv/*`, oturum ve aynı köken şart; iş hataları bugünkü gibi 2
 
 | İstek | Yanıt |
 |---|---|
-| `GET durum` | `{tvler:[{id,ad,baglandi,gorulme,yedek?}], bekleyen:[id], yedek?, hesaplar: SourceInfo[]}` |
+| `GET durum` | `{tvler:[{id,ad,baglandi,gorulme,yedek?}], bekleyen:[id], verilen:[{id,zaman}], yedek?, hesaplar: SourceInfo[]}`. `verilen`: hesabı son bir günde okuyan TV'ler |
 | `POST kod` `{kod}` | `{ad}` |
 | `POST gonder` `{kod, kaynak}` ya da `{kod, yalnizYedek:true}` | `{id, zaman}`. `kaynak`: `{saved:id}` ya da kurulum formunun alanları |
 | `POST kaldir` `{id}` | `{ok:true}` |

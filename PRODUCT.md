@@ -33,7 +33,7 @@ Kendi Cloudflare hesabınızda çalışır; kategoriler Stremio ana sayfasında 
 - Kaynakta yüzlerce kategori olabilir. Adlar sağlayıcıdan gelir; uzun olabilir, HTML içerebilir.
 - En çok 10 kayıtlı kaynak. Şifre ve M3U adresi sayfaya geri gönderilmez.
 - Durağan HTML, CSS ve JS; çalışma anında dış bağımlılık yok, yapım adımı yok. İçerik güvenlik ilkesi yalnızca kendi kaynağına izin verir; satır içi biçem ve betik çalışmaz.
-- `/iptv` hesabı sağlayıcıda sınamaz, TV'deki hesabı göstermez ve eklentinin kaydını değiştirmez. TV'nin adı TV'den gelir; HTML içerebilir.
+- `/iptv` hesabı sağlayıcıda sınamaz, TV'deki hesabı göstermez ve eklentinin kaydını değiştirmez. TV'nin adı TV'den gelir ve doğrulanmaz; güven veren kanıt ad değil, TV'de görünen koddur.
 - Terimler: kaynak, kategori, satır, ana sayfa, Keşfet, eşleşme, açılış. `/iptv` sayfasında: hesap, kod, bağlı TV, yedek.
 
 ## Brand Commitments

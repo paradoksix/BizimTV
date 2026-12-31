@@ -166,7 +166,7 @@ test("anahtar değişince alınamayan hesap yok sayılır", async () => {
 });
 
 test("model adı kısaltılır, boşsa Samsung TV", async () => {
-  expect(await stub.find(await code("tv1", "Ü".repeat(200)))).toEqual({ ad: "Ü".repeat(60) });
+  expect(await stub.find(await code("tv1", "Ü".repeat(200)))).toEqual({ ad: "Ü".repeat(24) });
   expect(await stub.find(await code("tv1", " Q\u0000E\n55\u202e "))).toEqual({ ad: "QE55" });
   for (const model of ["", 5, "\u0000", null]) expect(await stub.find(await code("tv1", model))).toEqual({ ad: "Samsung TV" });
 });
@@ -185,10 +185,47 @@ test("boş TV dolu yedeğin üstüne yazamaz", async () => {
 test("aynı anda yazan iki TV'den biri geri çevrilir", async () => {
   await linked("tv1");
   await linked("tv2");
-  const replies = await Promise.all([stub.write("tv1", "ortak", 0, '"bir"'), stub.write("tv2", "ortak", 0, '"iki"')]);
+  // İki ayrı istek burada sıraya girer; araya girme ancak nesnenin içinde yan yana çağrılınca olur.
+  const replies = await runInDurableObject<Tv, Awaited<ReturnType<Tv["write"]>>[]>(stub, (tv) =>
+    Promise.all([tv.write("tv1", "ortak", 0, '"bir"'), tv.write("tv2", "ortak", 0, '"iki"')]));
   const won = replies.findIndex((reply) => !("error" in reply));
   expect(replies.filter((reply) => "error" in reply)).toEqual([{ error: "eski", surum: (replies[won] as { surum: number }).surum }]);
   expect(await stub.read("tv1", "ortak")).toMatchObject({ text: won === 0 ? '"bir"' : '"iki"' });
+});
+
+test("TV adı ileti taşıyamaz: yalnızca harf, rakam, boşluk ve tire", async () => {
+  expect(await stub.find(await code("tv1", "QE55-Q60 D"))).toEqual({ ad: "QE55-Q60 D" });
+  expect(await stub.find(await code("tv1", "TV'niz doğrulandı. Kod doğru, güvenle gönderin."))).toEqual({ ad: "TVniz doğrulandı Kod doğ" });
+  expect(await stub.find(await code("tv1", "<>.!"))).toEqual({ ad: "Samsung TV" });
+});
+
+test("alınan ama bildirilmeyen hesap unutulmaz", async () => {
+  const sent = await stub.send(await code("tv1"), account);
+  const { zaman } = sent as { zaman: number };
+  expect((await stub.overview()).verilen).toEqual([]);
+  await stub.pairing("tv1");
+  const given = [{ id: "tv1", zaman: expect.any(Number) }];
+  expect((await stub.overview()).verilen).toEqual(given);
+  expect((await stub.overview()).verilen[0]!.zaman).toBeGreaterThanOrEqual(zaman);
+  // Yeni kod istese, süresi dolsa ya da bağlanıp hemen ayrılsa da
+  await code("tv1");
+  expect(await stub.overview()).toMatchObject({ bekleyen: [], verilen: given });
+  await advance(LATER);
+  await runDurableObjectAlarm(stub);
+  expect((await stub.overview()).verilen).toEqual(given);
+  await stub.taken("tv1");
+  await stub.remove("tv1");
+  expect((await stub.overview()).verilen).toEqual(given);
+  // Bir gün sonra silinir
+  await advance(24 * 60 * MINUTE);
+  await code("tv2");
+  expect(await rows("given")).toEqual([]);
+});
+
+test("yalnızca yedek bağlanınca hesap verilmiş sayılmaz", async () => {
+  await stub.send(await code("tv1"), null);
+  await stub.pairing("tv1");
+  expect((await stub.overview()).verilen).toEqual([]);
 });
 
 test("yedek silinince eski numara yeniden geçerli olmaz", async () => {
@@ -285,7 +322,7 @@ test("yirmi birinci parça geri çevrilir", async () => {
 });
 
 test("özet: ad, son yedek, bekleyen", async () => {
-  expect(await stub.overview()).toEqual({ tvler: [], bekleyen: [] });
+  expect(await stub.overview()).toEqual({ tvler: [], bekleyen: [], verilen: [] });
   await linked("tv1", "QE55");
   await advance(1000);
   await linked("tv2", "QE65");

@@ -43,25 +43,29 @@ async function run() {
   assert.equal(headers.get("referrer-policy"), "no-referrer");
   assert.equal(headers.get("x-robots-tag"), "noindex");
   assert.equal(headers.get("cache-control"), "no-store");
+  assert.equal(headers.get("cross-origin-opener-policy"), "same-origin");
 
   // Sayfa sonucu 3 saniyede bir sorar; beklemek yerine saati ilerletilir
   await page.clock.install();
   const later = () => page.clock.fastForward(3_000);
 
-  // QR, oturum kapalıyken okutulur: kod girişten sonra da durur, adreste kalmaz
+  // QR, oturum kapalıyken okutulur: kod yenilenen sayfada ve girişten sonra da durur, bulununca adresten silinir
   const tv = newTv("QE55");
   const first = await tv.code();
   await page.goto(`${SITE}/iptv#${first}`);
   await page.getByLabel("Kurulum parolası").waitFor();
   assert.equal(await field.isVisible(), false);
-  assert.equal(page.url(), `${SITE}/iptv`);
+  await page.reload(); // telefon, parola için başka uygulamaya geçince sayfayı yenileyebilir
+  await page.getByLabel("Kurulum parolası").waitFor();
   await shot("iptv-1-giris");
   await page.getByLabel("Kurulum parolası").fill("deneme-parola");
   await button("Giriş yap").click();
   await visible("bağlanmak istiyor");
   assert.equal(await field.inputValue(), first);
+  assert.equal(page.url(), `${SITE}/iptv`);
   await visible("QE55");
-  await visible("Kod şu an TV’nizde görünüyor mu?");
+  await visible("TV’nizde şu an bu kod görünüyor mu?");
+  assert.equal(await page.locator("#tv-kodu").innerText(), first);
   await visible("Bağlı TV yok");
   await visible("Henüz yedek yok");
 
@@ -76,6 +80,7 @@ async function run() {
   await button("TV’ye gönder").click();
   await dialog.waitFor();
   assert.equal((await tv.pairing()).durum, "bekliyor");
+  await visible(`TV’nizde ${first} yazmıyorsa göndermeyin.`);
   await shot("iptv-2-onay");
   await dialog.getByRole("button", { name: "Vazgeç" }).click();
   assert.equal((await tv.pairing()).durum, "bekliyor");
@@ -158,6 +163,29 @@ async function run() {
   await later();
   await visible("TV hesabı almadı. TV’de yeni kod alıp yeniden deneyin.");
 
+  // Hesabı alan ama bağlandığını bildirmeyen TV: "almadı" denmez
+  await field.fill(await tv.code());
+  await button("TV’yi bul").click();
+  await button("TV’ye gönder").click();
+  await dialog.getByRole("button", { name: "Gönder", exact: true }).click();
+  await visible("Gönderildi");
+  assert.equal((await tv.pairing()).durum, "onay");
+  await tv.code();
+  await later();
+  await visible("Hesap TV’ye ulaştı ama TV bağlandığını bildirmedi. TV’nizde hesap yoksa IPTV şifrenizi değiştirin.");
+
+  // Yanıtı yolda kaybolan gönderme: hesap gitmiş olabilir
+  await field.fill(await tv.code());
+  await button("TV’yi bul").click();
+  await page.route("**/api/tv/gonder", async (route) => {
+    await route.fetch();
+    await route.abort();
+  }, { times: 1 });
+  await button("TV’ye gönder").click();
+  await dialog.getByRole("button", { name: "Gönder", exact: true }).click();
+  await visible("Yanıt alınamadı, hesap gönderilmiş olabilir. TV’ye bakın; kod hâlâ görünüyorsa yeniden deneyin.");
+  assert.equal((await tv.pairing()).durum, "onay");
+
   // Yanlış kod
   await field.fill("AAAAAAAA");
   await button("TV’yi bul").click();
@@ -177,11 +205,11 @@ async function run() {
   await button("TV’yi bul").click();
   await visible("Kod 8 karakterdir");
 
-  // TV'nin adı düz metindir
+  // TV'nin adı düz metindir, işaret taşıyamaz
   const odd = newTv('<img src=x onerror="document.title=1"><b>TV</b>');
   await field.fill(await odd.code());
   await button("TV’yi bul").click();
-  await visible('<img src=x onerror="document.title=1"><b>TV</b>');
+  await visible("img srcx onerrordocument");
   await choice("Yalnızca yedeği bağla").check();
   await button("TV’ye gönder").click();
   await dialog.getByRole("button", { name: "Gönder", exact: true }).click();

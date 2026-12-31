@@ -85,7 +85,7 @@ Yayın ve listeler sunucudan geçmez.
 
 1. TV rastgele 256 bitlik bir cihaz anahtarı üretir, sunucudan kod ister. Ekranda 8 karakterlik kod (karışan 0/O, 1/I/L yok) ve QR görünür. QR, kodu adresin `#` bölümünde taşır; kod sunucu kayıtlarına düşmez.
 2. Kullanıcı telefonda `/iptv` sayfasını açar, eklentinin kurulum parolasıyla girer. QR'dan geldiyse kod doludur.
-3. Sayfa TV'nin model adını gösterir, "Kod şu an TV'nizde görünüyor mu?" diye sorar. Kullanıcı kayıtlı hesaplardan birini ya da "Başka hesap yaz"ı seçer. Kayıtlı hesap yalnızca sunucu adı ve maskeli kullanıcı adıyla görünür, şifre hiç gösterilmez.
+3. Sayfa TV'nin model adını ve kodu gösterir, "TV'nizde şu an bu kod görünüyor mu?" diye sorar; onay penceresi de kodu yineler. Kullanıcı kayıtlı hesaplardan birini ya da "Başka hesap yaz"ı seçer. Kayıtlı hesap yalnızca sunucu adı ve maskeli kullanıcı adıyla görünür, şifre hiç gösterilmez.
 4. "TV'ye gönder" ayrı bir onay ister.
 5. TV hesabı alır, kasaya yazar, sunucuya "aldım" der; geçici kopya o anda silinir. "Aldım" gelmezse 10 dakika sonra silinir. Yanıt yolda kaybolursa TV bu süre içinde yeniden isteyebilir.
 6. TV bağlantıyı sınar, yedeği alır, ana sayfayı açar.
