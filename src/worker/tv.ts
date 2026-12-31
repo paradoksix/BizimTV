@@ -8,6 +8,15 @@ export type Pairing =
   | { durum: "onay"; kaynak: Source | null; kalanSn: number }
   | { durum: "yok" };
 
+/** `yedek`: bu TV'nin son yazdığı an. */
+export interface TvInfo {
+  id: string;
+  ad: string;
+  baglandi: number;
+  gorulme: number;
+  yedek?: number;
+}
+
 /** 0/O ve 1/I/L karıştığı için yoktur. */
 const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const CODE_LENGTH = 8;
@@ -20,6 +29,8 @@ const MAX_WAITING = 5;
 const WRONG_MS = 10 * 60_000;
 const MAX_WRONG = 10;
 const MAX_NAME = 60;
+const MAX_DEVICES = 10;
+const MAX_PARTS = 20;
 
 /** Bekleyen kod ya da onaylanmış, alınmayı bekleyen hesap. Onaylanınca `code` boşalır, `data` dolar. */
 type Waiting = {
@@ -34,6 +45,8 @@ type Waiting = {
 interface State {
   /** Son yanlış kodların zamanları. */
   wrong: number[];
+  /** Yedeğe verilen son numara. Hiç geri dönmez: yinelenen numara, bir TV'nin ötekini görmeden ezmesine yol açardı. */
+  version: number;
 }
 
 /** Bütün TV'ler tek kayıtta durur. */
@@ -112,6 +125,10 @@ export class Tv extends DurableObject<Env> {
          ON CONFLICT (id) DO UPDATE SET name = excluded.name, joined = excluded.joined, seen = excluded.seen`,
         id, row.name, now, now,
       );
+      sql.exec(
+        "DELETE FROM device WHERE id NOT IN (SELECT id FROM device ORDER BY id = ? DESC, seen DESC, joined DESC LIMIT ?)",
+        id, MAX_DEVICES,
+      );
     }
     sql.exec("DELETE FROM waiting WHERE id = ?", id);
     return { bagli: sql.exec("SELECT 1 FROM device WHERE id = ?", id).toArray().length > 0 };
@@ -135,10 +152,84 @@ export class Tv extends DurableObject<Env> {
     return { id: found.id, zaman: now };
   }
 
+  /** En son görülen TV başta. `bekleyen`: gönderilmiş ama daha alınmamış hesaplar. */
+  async overview(): Promise<{ tvler: TvInfo[]; bekleyen: string[]; yedek?: number }> {
+    const { sql } = this.ctx.storage;
+    const devices = sql.exec<{ id: string; name: string; joined: number; seen: number; backup: number | null }>(
+      "SELECT * FROM device ORDER BY seen DESC, joined DESC",
+    );
+    const { last } = sql.exec<{ last: number | null }>("SELECT max(at) AS last FROM part").one();
+    return {
+      tvler: devices.toArray().map(({ id, name, joined, seen, backup }) => ({
+        id, ad: name, baglandi: joined, gorulme: seen, ...(backup === null ? {} : { yedek: backup }),
+      })),
+      bekleyen: sql.exec<{ id: string }>("SELECT id FROM waiting WHERE code IS NULL AND until > ?", this.now()).toArray().map(({ id }) => id),
+      ...(last === null ? {} : { yedek: last }),
+    };
+  }
+
+  /** TV'nin yedek yetkisi kesilir; yedek öteki TV'ler için durur. */
+  async remove(id: unknown): Promise<void> {
+    if (typeof id !== "string") return;
+    this.ctx.storage.sql.exec("DELETE FROM waiting WHERE id = ?", id);
+    this.ctx.storage.sql.exec("DELETE FROM device WHERE id = ?", id);
+  }
+
+  /** Yedeğin bir parçası, JSON metni olarak. Çözülemeyen parça yalnızca numarasıyla döner; TV üstüne yazabilir. */
+  async read(id: string, part: string): Promise<{ surum: number; text: string | null; zaman?: number } | { error: "tanimsiz" }> {
+    if (!this.#seen(id)) return { error: "tanimsiz" };
+    const [row] = this.ctx.storage.sql
+      .exec<{ version: number; at: number; iv: ArrayBuffer; data: ArrayBuffer }>("SELECT version, at, iv, data FROM part WHERE name = ?", part)
+      .toArray();
+    if (!row) return { surum: 0, text: null };
+    try {
+      return { surum: row.version, text: JSON.stringify(await unseal(await this.#vaultKey(), row)), zaman: row.at };
+    } catch {
+      return { surum: row.version, text: null };
+    }
+  }
+
+  /** `surum`: TV'nin bildiği numara. Sunucudaki başkaysa yazılmaz; TV okuyup birleştirir. `null` parçayı siler. */
+  async write(
+    id: string, part: string, surum: number, text: string | null,
+  ): Promise<{ surum: number } | { error: "tanimsiz" | "cok_parca" } | { error: "eski"; surum: number }> {
+    const sealed = text === null ? undefined : await seal(await this.#vaultKey(), JSON.parse(text));
+    // Buradan sonra beklenmez: bu arada başka bir TV yazmış ya da bu TV kaldırılmış olabilir.
+    if (!this.#seen(id)) return { error: "tanimsiz" };
+    const { sql } = this.ctx.storage;
+    const [known] = sql.exec<{ version: number }>("SELECT version FROM part WHERE name = ?", part).toArray();
+    const current = known?.version ?? 0;
+    if (surum !== current) return { error: "eski", surum: current };
+    if (sealed && !known && sql.exec<{ count: number }>("SELECT count(*) AS count FROM part").one().count >= MAX_PARTS) {
+      return { error: "cok_parca" };
+    }
+    const now = this.now();
+    sql.exec("UPDATE device SET backup = ? WHERE id = ?", now, id);
+    if (!sealed) {
+      sql.exec("DELETE FROM part WHERE name = ?", part);
+      return { surum: 0 };
+    }
+    const version = (this.#get("version") ?? 0) + 1;
+    this.#set("version", version);
+    sql.exec("INSERT OR REPLACE INTO part VALUES (?, ?, ?, ?, ?)", part, version, now, sealed.iv, sealed.data);
+    return { surum: version };
+  }
+
+  /** Bağlı TV'ler kalır, numara sayacı sıfırlanmaz. */
+  async eraseBackup(): Promise<void> {
+    this.ctx.storage.sql.exec("DELETE FROM part");
+    this.ctx.storage.sql.exec("UPDATE device SET backup = NULL");
+  }
+
   /** Alınmayan hesap ve süresi dolan kod diskte kalmaz. */
   override async alarm(): Promise<void> {
     this.#sweep();
     await this.#schedule();
+  }
+
+  /** TV bağlıysa görüldüğü anı yazar. */
+  #seen(id: string): boolean {
+    return this.ctx.storage.sql.exec("UPDATE device SET seen = ? WHERE id = ? RETURNING id", this.now(), id).toArray().length > 0;
   }
 
   /** Yalnızca yanlış kod deneme sayılır; bozuk yazım sayılmaz. */

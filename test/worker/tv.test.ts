@@ -1,6 +1,6 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import type { Source } from "../../src/core/types.ts";
 import type { Tv } from "../../src/worker/index.ts";
 import { importKey, unseal } from "../../src/worker/vault.ts";
@@ -27,6 +27,18 @@ async function code(id: string, model: unknown = "QE55"): Promise<string> {
   const reply = await stub.ask(id, model);
   if ("error" in reply) throw new Error(reply.error);
   return reply.kod;
+}
+
+/** Yalnızca yedeğe bağlı TV. */
+async function linked(id: string, model = id): Promise<void> {
+  await stub.send(await code(id, model), null);
+  await stub.taken(id);
+}
+
+async function written(id: string, part: string, surum: number, text: string): Promise<number> {
+  const reply = await stub.write(id, part, surum, text);
+  if ("error" in reply) throw new Error(reply.error);
+  return reply.surum;
 }
 
 /** Var olmayan ama biçimi doğru bir kod. */
@@ -157,4 +169,148 @@ test("model adı kısaltılır, boşsa Samsung TV", async () => {
   expect(await stub.find(await code("tv1", "Ü".repeat(200)))).toEqual({ ad: "Ü".repeat(60) });
   expect(await stub.find(await code("tv1", " Q\u0000E\n55\u202e "))).toEqual({ ad: "QE55" });
   for (const model of ["", 5, "\u0000", null]) expect(await stub.find(await code("tv1", model))).toEqual({ ad: "Samsung TV" });
+});
+
+test("boş TV dolu yedeğin üstüne yazamaz", async () => {
+  await linked("tv1");
+  await linked("tv2");
+  expect(await stub.read("tv1", "ortak")).toEqual({ surum: 0, text: null });
+  const surum = await written("tv1", "ortak", 0, '{"a":1}');
+  expect(surum).toBeGreaterThan(0);
+  expect(await stub.write("tv2", "ortak", 0, "{}")).toEqual({ error: "eski", surum });
+  expect(await stub.read("tv2", "ortak")).toEqual({ surum, text: '{"a":1}', zaman: expect.any(Number) });
+  expect(await written("tv2", "ortak", surum, '{"a":2}')).toBeGreaterThan(surum);
+});
+
+test("aynı anda yazan iki TV'den biri geri çevrilir", async () => {
+  await linked("tv1");
+  await linked("tv2");
+  const replies = await Promise.all([stub.write("tv1", "ortak", 0, '"bir"'), stub.write("tv2", "ortak", 0, '"iki"')]);
+  const won = replies.findIndex((reply) => !("error" in reply));
+  expect(replies.filter((reply) => "error" in reply)).toEqual([{ error: "eski", surum: (replies[won] as { surum: number }).surum }]);
+  expect(await stub.read("tv1", "ortak")).toMatchObject({ text: won === 0 ? '"bir"' : '"iki"' });
+});
+
+test("yedek silinince eski numara yeniden geçerli olmaz", async () => {
+  await linked("tv1");
+  await linked("tv2");
+  const first = await written("tv1", "ortak", 0, '"bir"');
+  await stub.eraseBackup();
+  expect(await stub.read("tv2", "ortak")).toEqual({ surum: 0, text: null });
+  expect(await stub.write("tv1", "ortak", first, '"eski"')).toEqual({ error: "eski", surum: 0 });
+  const second = await written("tv2", "ortak", 0, '"iki"');
+  expect(second).toBeGreaterThan(first);
+  expect(await stub.write("tv1", "ortak", first, '"eski"')).toEqual({ error: "eski", surum: second });
+  expect(await stub.read("tv1", "ortak")).toMatchObject({ text: '"iki"' });
+});
+
+test("silinen parça yok sayılır", async () => {
+  await linked("tv1");
+  const surum = await written("tv1", "profil-a", 0, "1");
+  expect(await stub.write("tv1", "profil-a", surum + 1, null)).toEqual({ error: "eski", surum });
+  expect(await stub.write("tv1", "profil-a", surum, null)).toEqual({ surum: 0 });
+  expect(await stub.read("tv1", "profil-a")).toEqual({ surum: 0, text: null });
+  expect(await stub.write("tv1", "profil-a", surum, "2")).toEqual({ error: "eski", surum: 0 });
+  expect(await written("tv1", "profil-a", 0, "2")).toBeGreaterThan(surum);
+});
+
+test("anahtar değişince eski yedek üstüne yazılabilir", async () => {
+  await linked("tv1");
+  const surum = await written("tv1", "ortak", 0, '"bir"');
+  await runInDurableObject(stub, (_, state) => void state.storage.sql.exec("UPDATE part SET data = ?", new Uint8Array(40).buffer));
+  expect(await stub.read("tv1", "ortak")).toEqual({ surum, text: null });
+  expect(await stub.write("tv1", "ortak", surum, '"iki"')).toEqual({ surum: surum + 1 });
+  expect(await stub.read("tv1", "ortak")).toMatchObject({ text: '"iki"' });
+});
+
+test("bağlı olmayan ya da kaldırılan TV yedeğe ulaşamaz", async () => {
+  await linked("tv1");
+  await linked("tv2");
+  const surum = await written("tv1", "ortak", 0, '"bir"');
+  await code("tv3");
+  expect(await stub.read("tv3", "ortak")).toEqual({ error: "tanimsiz" });
+  for (const id of [undefined, null, 5, {}]) await stub.remove(id);
+  await stub.remove("tv1");
+  expect(await stub.read("tv1", "ortak")).toEqual({ error: "tanimsiz" });
+  expect(await stub.write("tv1", "ortak", surum, "{}")).toEqual({ error: "tanimsiz" });
+  expect(await stub.write("tv1", "ortak", surum, null)).toEqual({ error: "tanimsiz" });
+  expect(await stub.read("tv2", "ortak")).toMatchObject({ surum, text: '"bir"' });
+});
+
+test("kaldırılan TV'nin alınmamış hesabı da silinir", async () => {
+  await linked("tv1");
+  await stub.send(await code("tv1"), account);
+  await stub.remove("tv1");
+  expect(await stub.pairing("tv1")).toEqual({ durum: "yok" });
+  expect(await stub.taken("tv1")).toEqual({ bagli: false });
+});
+
+test("kaldırma, şifreleme sürerken gelirse yazılmaz", async () => {
+  await linked("tv1");
+  await runInDurableObject<Tv, void>(stub, async (tv) => {
+    const { encrypt } = SubtleCrypto.prototype;
+    const spy = vi.spyOn(SubtleCrypto.prototype, "encrypt").mockImplementation(async function (this: SubtleCrypto, ...args) {
+      const sealed = await encrypt.apply(this, args);
+      await tv.remove("tv1");
+      return sealed;
+    });
+    expect(await tv.write("tv1", "ortak", 0, "{}")).toEqual({ error: "tanimsiz" });
+    spy.mockRestore();
+  });
+  expect(await rows("part")).toEqual([]);
+});
+
+test("on birinci TV gelince en uzun süredir görünmeyen düşer", async () => {
+  for (let i = 1; i <= 10; i++) {
+    await linked(`tv${i}`);
+    await advance(1000);
+  }
+  await stub.read("tv1", "ortak");
+  await advance(1000);
+  // Yeniden bağlanan TV yer açtırmaz
+  await linked("tv10");
+  expect((await stub.overview()).tvler).toHaveLength(10);
+  await advance(1000);
+  await linked("tv11");
+  expect((await stub.overview()).tvler.map(({ id }) => id)).toEqual(["tv11", "tv10", "tv1", "tv9", "tv8", "tv7", "tv6", "tv5", "tv4", "tv3"]);
+});
+
+test("yirmi birinci parça geri çevrilir", async () => {
+  await linked("tv1");
+  let last = 0;
+  for (let i = 0; i < 20; i++) last = await written("tv1", `profil-${i}`, 0, "1");
+  expect(await stub.write("tv1", "ortak", 0, "1")).toEqual({ error: "cok_parca" });
+  expect(await stub.write("tv1", "ortak", 0, null)).toEqual({ surum: 0 });
+  expect(await stub.write("tv1", "profil-19", last, "2")).toEqual({ surum: last + 1 });
+});
+
+test("özet: ad, son yedek, bekleyen", async () => {
+  expect(await stub.overview()).toEqual({ tvler: [], bekleyen: [] });
+  await linked("tv1", "QE55");
+  await advance(1000);
+  await linked("tv2", "QE65");
+  await advance(1000);
+  await written("tv1", "ortak", 0, "{}");
+  await code("tv3");
+  await stub.send(await code("tv4"), account);
+  const [first, second] = (await rows("device")).map(({ joined }) => Number(joined)) as [number, number];
+  const at = first + 2000;
+  // Bağlama anı gerçek saatle ilerler; yalnızca sıra ve ilişki denetlenir
+  const { tvler, bekleyen, yedek } = await stub.overview();
+  expect(tvler).toEqual([
+    { id: "tv1", ad: "QE55", baglandi: first, gorulme: yedek, yedek },
+    { id: "tv2", ad: "QE65", baglandi: second, gorulme: second },
+  ]);
+  expect(yedek).toBeGreaterThanOrEqual(at);
+  expect(bekleyen).toEqual(["tv4"]);
+  await stub.eraseBackup();
+  const after = await stub.overview();
+  expect([after.yedek, after.tvler.map((tv) => tv.yedek)]).toEqual([undefined, [undefined, undefined]]);
+});
+
+test("yedek açık yazılmaz", async () => {
+  await linked("tv1");
+  await written("tv1", "ortak", 0, '{"favori":"Favori Kanal"}');
+  const [{ data }] = (await rows("part")) as [{ data: ArrayBuffer }];
+  expect(new TextDecoder().decode(data)).not.toContain("Favori Kanal");
 });
