@@ -42,7 +42,7 @@ test("depoda düz metin durmaz, anahtar dışarı verilemez", async () => {
   expect(Object.keys(store.all.get("hesap")).sort()).toEqual(["data", "iv"]);
   const keys = [...store.all.values()].filter((value) => value instanceof CryptoKey);
   expect(keys).toHaveLength(1);
-  expect(keys[0].extractable).toBe(false);
+  expect(keys[0]!.extractable).toBe(false);
 });
 
 test("her yazışta yeni iv", async () => {
