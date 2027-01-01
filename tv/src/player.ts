@@ -7,6 +7,11 @@ export type PlayerState =
   | { kind: "playing"; index: number; silent: boolean }
   | { kind: "failed"; code: string };
 
+/** Görüntünün ekrana yerleşmesi. */
+export type Shape = "auto" | "fit" | "fill";
+
+const MODES = { auto: "PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO", fit: "PLAYER_DISPLAY_MODE_LETTER_BOX", fill: "PLAYER_DISPLAY_MODE_FULL_SCREEN" } as const;
+
 const BUFFER_SEC = 4;
 /** Ağır 4K kanal 8 saniyede açılıyordu. */
 const OPENING_MS = 20_000;
@@ -32,6 +37,8 @@ export class Player {
   /** Denenen ya da sıradaki adres. */
   #index = 0;
   #bufferSec = BUFFER_SEC;
+  /** Eski çözünürlüklü kanalların noktaları kare değildir; otomatik seçilmezse insanlar ince görünür. */
+  #shape: Shape = "auto";
   /** Şu anki yayın; her açılışta yenilenir. */
   #session: object | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -59,6 +66,20 @@ export class Player {
     this.#wanted = undefined;
     this.#settle(0);
     this.#onState({ kind: "idle" });
+  }
+
+  /** Oynayan yayına hemen, sonrakilere açılırken uygulanır. */
+  shape(shape: Shape): void {
+    this.#shape = shape;
+    if (this.#session && this.#state() !== "NONE") this.#fit();
+  }
+
+  #fit(): void {
+    try {
+      this.#av.setDisplayMethod(MODES[this.#shape]);
+    } catch {
+      // Oranı seçemeyen TV'de yayın yine sürsün.
+    }
   }
 
   #fail(code: string): void {
@@ -115,12 +136,7 @@ export class Player {
         onerror: (code) => failed(code),
       });
       av.setDisplayRect(0, 0, 1920, 1080);
-      try {
-        // Eski çözünürlüklü kanalların noktaları kare değildir; bu seçilmezse insanlar ince görünür.
-        av.setDisplayMethod("PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO");
-      } catch {
-        // Oranı seçemeyen TV'de yayın yine açılsın.
-      }
+      this.#fit();
       av.prepareAsync(
         () => {
           // Bu arada vazgeçildiyse TV şimdi kapatılabilir; yoksa bağlantı açık kalırdı.

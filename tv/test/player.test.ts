@@ -149,6 +149,19 @@ test("ses izi olmayan yayın söylenir", () => {
   expect(last()).toEqual({ kind: "playing", index: 0, silent: true });
 });
 
+test("görüntü biçimi oynarken hemen, sonraki yayınlarda açılırken uygulanır", () => {
+  const modes = () => av.log.filter((line) => line.startsWith("PLAYER_DISPLAY_MODE"));
+  player.shape("fit"); // yayın yokken saklanır
+  expect(modes()).toEqual([]);
+  playing("a");
+  player.shape("fill");
+  player.open(["b"]);
+  player.shape("auto");
+  expect(modes()).toEqual(["PLAYER_DISPLAY_MODE_LETTER_BOX", "PLAYER_DISPLAY_MODE_FULL_SCREEN", "PLAYER_DISPLAY_MODE_FULL_SCREEN", "PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO"]);
+  av.fixedShape = true;
+  expect(() => player.shape("fit")).not.toThrow();
+});
+
 test("görüntü oranı seçilemezse yayın yine açılır", () => {
   av.fixedShape = true;
   playing("a");

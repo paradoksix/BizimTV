@@ -8,7 +8,7 @@ import type { AvListener, AvPlay, Platform } from "./platform.ts";
 /**
  * TV'deki ölçümler. Yalnızca `--deneme` derlemesinde bulunur ve kumandayla kullanılır, sonucu ekranda
  * yazar: gerçek hesapla hata ayıklama bağlantısı açılmaz. Sonuç kanal, film ya da adres içermez.
- *   yayın sürerken: tampon, açılış ve beklemeler görünür; yukarı tuşu tamponu değiştirip yeniden açar
+ *   yayın sürerken: tampon, açılış ve beklemeler görünür; denetimler açıkken yukarı tuşu tamponu değiştirip yeniden açar
  *   kanal listesinde art arda altı kez sağa: logolar neden gelmiyor
  *   window.olc(): kare hızı ve afişler (TV'de 2027-01-01'de ölçüldü)
  */
@@ -187,8 +187,7 @@ export function installTrial({ press, channels, reopen, source }: Deps): void {
   };
   let streak = 0;
   document.addEventListener("keydown", ({ keyCode }) => {
-    const playing = document.body.classList.contains("oynuyor") && !document.querySelector(".kanal")?.checkVisibility();
-    if (playing && keyCode === 38) {
+    if (keyCode === 38 && document.querySelector(".denetimler")?.checkVisibility()) {
       heard.chosen = BUFFERS[(BUFFERS.indexOf(heard.buffer) + 1) % BUFFERS.length]!;
       reopen();
       return;

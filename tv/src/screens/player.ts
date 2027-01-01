@@ -1,15 +1,24 @@
 import type { Channel } from "../../../src/core/types.ts";
 import type { BroadcastState } from "../broadcast.ts";
 import { reconnectingText, SILENT_TEXT, STALLED_TEXT } from "../messages.ts";
-import { make, type Screen } from "../navigation.ts";
+import { type Action, make, type Screen } from "../navigation.ts";
 import type { Light, Pictures } from "../pictures.ts";
 import type { Zap } from "../zap.ts";
+import type { Shape } from "../player.ts";
+import { playerControls } from "./controls.ts";
 import { drawLogo } from "./logo.ts";
 
 interface Deps {
   pictures: Pictures;
   light: Light;
   zap: Zap;
+  isFavorite(channel: Channel): boolean;
+  /** Favoriyi değiştirir, yeni durumu döndürür. */
+  onFavorite(channel: Channel): boolean;
+  hasPrevious(): boolean;
+  onPrevious(): void;
+  shape(): Shape;
+  onShape(shape: Shape): void;
   /** Kanal listesi istendi. */
   onList(): void;
   onRetry(): void;
@@ -24,13 +33,16 @@ export interface PlayerScreen extends Screen {
 }
 
 const SILENT_MS = 8_000;
+const NOTICE_MS = 2_000;
 
 /** Tam ekran yayın; açılırken kanalın kendisi, kopunca ışığı, geri gelmezse nedeni görünür. */
-export function playerScreen({ pictures, light, zap, onList, onRetry, onLeave, onHidden }: Deps): PlayerScreen {
+export function playerScreen(deps: Deps): PlayerScreen {
+  const { pictures, light, zap, onList, onPrevious, onRetry, onLeave, onHidden } = deps;
   let current: BroadcastState = { kind: "idle" };
   let previewed: { no: string; name?: string } | undefined;
   let choice = 0;
   let quiet: ReturnType<typeof setTimeout> | undefined;
+  let noticed: ReturnType<typeof setTimeout> | undefined;
 
   const logo = make("aciliyor-logo");
   const number = make("aciliyor-no");
@@ -43,7 +55,10 @@ export function playerScreen({ pictures, light, zap, onList, onRetry, onLeave, o
   const failed = make("hata", "", reason, code, make("dugmeler", "", ...buttons));
   const silent = make("sessiz", SILENT_TEXT);
   const waiting = make("bekleniyor");
-  const el = make("ekran oynatici", "", make("golge"), logo, foot, failed, waiting, silent);
+  const notice = make("bildirim");
+  notice.hidden = true;
+  const controls = playerControls({ ...deps, onPrevious, onFavorite: favor, onClosed: arrange });
+  const el = make("ekran oynatici", "", make("golge"), logo, foot, failed, waiting, silent, controls.el, notice);
 
   const draw = () => buttons.forEach((button, i) => button.classList.toggle("odak", i === choice));
 
@@ -70,15 +85,25 @@ export function playerScreen({ pictures, light, zap, onList, onRetry, onLeave, o
     logo.hidden = progress.hidden = !opening;
     foot.hidden = !opening && !previewed;
     failed.hidden = current.kind !== "stopped" || previewed !== undefined;
-    el.classList.toggle("golgeli", previewed !== undefined && current.kind === "playing");
+    el.classList.toggle("golgeli", current.kind === "playing" && (previewed !== undefined || controls.isOpen));
     const shown = previewed ?? (current.kind === "opening" ? { no: String(current.channel.no ?? ""), name: current.channel.name } : undefined);
     number.textContent = shown?.no ?? "";
     name.textContent = shown?.name ?? "";
   }
 
+  function favor(): void {
+    if (current.kind === "idle") return;
+    notice.textContent = deps.onFavorite(current.channel) ? "Favorilere eklendi" : "Favorilerden çıkarıldı";
+    notice.hidden = false;
+    clearTimeout(noticed);
+    noticed = setTimeout(() => (notice.hidden = true), NOTICE_MS);
+  }
+
   return {
     el,
     preview: (view) => {
+      // Seçilen kanalın adı denetimlerin yerinde yazar.
+      if (view) controls.close();
       previewed = view;
       arrange();
     },
@@ -89,6 +114,7 @@ export function playerScreen({ pictures, light, zap, onList, onRetry, onLeave, o
       const covered = before.kind !== "idle" && before.kind !== "playing" ? before.channel : undefined;
       if (state.kind !== "idle" && state.kind !== "playing" && state.channel !== covered) void show(state.channel);
 
+      if (state.kind !== "playing" || (before.kind === "playing" && before.channel !== state.channel)) controls.close();
       arrange();
       const stalled = state.kind === "playing" && state.stalled;
       waiting.hidden = state.kind !== "reconnecting" && !stalled;
@@ -108,25 +134,42 @@ export function playerScreen({ pictures, light, zap, onList, onRetry, onLeave, o
       draw();
     },
     press: (action) => {
-      if (action === "back") return zap.cancel();
-      if (action === "next" || action === "previous") {
-        zap.step(action === "next" ? 1 : -1);
-        return true;
-      }
-      if (action.startsWith("digit")) {
-        zap.digit(Number(action.slice(5)));
-        return true;
-      }
-      if (action === "list" || (action === "left" && failed.hidden)) {
-        onList();
-        return true;
-      }
-      if (failed.hidden) return true;
+      const used = press(action);
+      arrange();
+      return used;
+    },
+    hidden: () => {
+      controls.close();
+      onHidden();
+    },
+  };
+
+  function press(action: Action): boolean {
+    if (action === "back" && zap.cancel()) return true;
+    if (action === "next" || action === "previous") {
+      zap.step(action === "next" ? 1 : -1);
+    } else if (action.startsWith("digit")) {
+      zap.digit(Number(action.slice(5)));
+    } else if (action === "yellow") {
+      favor();
+      controls.update();
+    } else if (action === "list") {
+      onList();
+    } else if (controls.isOpen) {
+      controls.press(action);
+    } else if (action === "back") {
+      return false;
+    } else if (!failed.hidden) {
       if (action === "left" || action === "right") choice = action === "right" ? 1 : 0;
       draw();
       if (action === "ok") (choice === 0 ? onRetry : onLeave)();
-      return true;
-    },
-    hidden: onHidden,
-  };
+    } else if (action === "left") {
+      onList();
+    } else if (action === "right") {
+      if (deps.hasPrevious()) onPrevious();
+    } else if (current.kind === "playing" && !previewed) {
+      controls.open(current.channel, action === "blue");
+    }
+    return true;
+  }
 }

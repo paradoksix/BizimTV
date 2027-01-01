@@ -38,7 +38,7 @@ function memoryStore(): Store {
 async function openVault() {
   const open = async (store: Store) => {
     const vault = await Vault.open(store);
-    return { vault, known: { device: await vault.read("cihaz"), saved: await vault.read("hesap"), list: await vault.read("liste"), viewer: await vault.read("izleyen") } };
+    return { vault, known: { device: await vault.read("cihaz"), saved: await vault.read("hesap"), list: await vault.read("liste"), viewer: await vault.read("izleyen"), settings: await vault.read("ayarlar") } };
   };
   try {
     return await open(indexedStore());
@@ -63,6 +63,8 @@ async function main(): Promise<void> {
   let saverOff = false;
   const names = platform.keys(KEYS);
   const has = (key: string) => [...names.values()].includes(key);
+
+  let settings = known.settings ?? {};
 
   const viewer = new Viewer(known.viewer, {
     now: Date.now,
@@ -100,6 +102,8 @@ async function main(): Promise<void> {
     onWatched: (channel) => viewer.watched(channel),
   });
 
+  broadcast.shape(settings.shape ?? "auto");
+
   /** Yayın listenin arkasındayken söylenecek olan. */
   function trouble(): string | undefined {
     const { state } = broadcast;
@@ -126,6 +130,19 @@ async function main(): Promise<void> {
     pictures,
     light,
     zap,
+    isFavorite: (channel) => viewer.isFavorite(channel),
+    onFavorite: (channel) => viewer.toggle(channel),
+    hasPrevious: () => broadcast.previous !== undefined,
+    onPrevious: () => {
+      zap.cancel();
+      if (broadcast.previous) watch(broadcast.previous);
+    },
+    shape: () => settings.shape ?? "auto",
+    onShape: (shape) => {
+      settings = { ...settings, shape };
+      broadcast.shape(shape);
+      void vault.write("ayarlar", settings).catch(() => {});
+    },
     // Yayın sürerken liste onun üstünde açılır ve Geri yayına döner; yoksa listeye dönülür.
     onList: () => {
       const { state } = broadcast;

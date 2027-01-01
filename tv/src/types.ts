@@ -1,4 +1,5 @@
 import type { Account, Category, Format, Source } from "../../src/core/types.ts";
+import type { Shape } from "./player.ts";
 
 /** Kanal listesi. Kanalların `no` alanı doludur. */
 export interface LiveList {
@@ -24,6 +25,11 @@ export interface Mark {
 export interface ViewerData {
   favorites: Mark[];
   recent: Mark[];
+}
+
+export interface TvSettings {
+  /** Seçilen görüntü biçimi; ilk değer "auto". */
+  shape?: Shape;
 }
 
 export interface SavedAccount {

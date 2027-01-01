@@ -1,7 +1,7 @@
 import type { Channel, Format } from "../../src/core/types.ts";
 import { playerText, stopText } from "./messages.ts";
 import type { AvPlay } from "./platform.ts";
-import { Player, type PlayerState } from "./player.ts";
+import { Player, type PlayerState, type Shape } from "./player.ts";
 import { type Verdict, Watchdog } from "./watchdog.ts";
 
 export type BroadcastState =
@@ -76,6 +76,10 @@ export class Broadcast {
   /** Şimdikinden önce oynayan kanal. */
   get previous(): Channel | undefined {
     return this.#played?.id === this.#channel?.id ? this.#before : this.#played;
+  }
+
+  shape(shape: Shape): void {
+    this.#player.shape(shape);
   }
 
   open(channel: Channel): void {

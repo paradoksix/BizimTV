@@ -81,7 +81,7 @@ async function run() {
     const playing = (suffix) => page.waitForFunction((end) => window.tv.state === "PLAYING" && window.tv.opened.at(-1).endsWith(end) && !document.body.innerText.includes("Açılıyor"), suffix);
     /** Oynayan yayını koparır, kendiliğinden yeniden açılmasını bekler. */
     const cutAndBack = async () => {
-      const count = await tv(() => { window.tv.cut(); return window.tv.opened.length; });
+      const count = await tv(() => { const before = window.tv.opened.length; window.tv.cut(); return before; });
       // Bekçinin aralığı ve sunucuyu yoklaması; saat yalnızca gerektikçe ilerletilir.
       for (let i = 0; i < 20 && (await tv(() => window.tv.opened.length)) <= count; i++) {
         await page.waitForTimeout(50);
@@ -451,6 +451,128 @@ async function run() {
     assert.equal(await tv(() => window.tv.opened.length), count);
     await key("yellow");
     await focused("2 Deneme Kanalı");
+    await one.close();
+  }
+
+  /** Oynatırken tuşlar ve denetimler. */
+  async function controls() {
+    const one = await linked("kullanici");
+    const { page, key, sees, focused, tv, playing, later, text, shot } = one;
+    const empty = async () => {
+      await page.waitForFunction(() => document.getElementById("app").innerText.trim() === "").catch(async () => assert.fail(await text()));
+      assert.equal(await page.evaluate(() => document.querySelector(".golgeli")), null);
+    };
+    const full = () => page.evaluate(() => document.querySelector(".denetimler .yildiz").classList.contains("dolu"));
+    await focused("TRT 1");
+    await key("ok");
+    await playing("/1.m3u8");
+    await page.waitForFunction(() => document.body.classList.contains("oynuyor"));
+    // Önceki kanal yokken Sağ bir şey yapmaz, düğmesi de görünmez
+    await key("right");
+    await empty();
+    for (const open of ["ok", "up", "down"]) {
+      await key(open);
+      await focused("Kanallar");
+      await sees("TRT 1");
+      assert.doesNotMatch(await text(), /Önceki kanal/);
+      await key("back");
+      await empty();
+    }
+    // 5 saniye dokunulmazsa kapanır, tuş süreyi yeniler
+    await key("ok");
+    await later(4_000);
+    await key("right");
+    await focused("Favori");
+    await later(4_000);
+    await focused("Favori");
+    await shot("20-denetimler");
+    await later(1_000);
+    await empty();
+
+    // Favori: düğme ve sarı tuş
+    await key("ok");
+    await key("right");
+    assert.equal(await full(), false);
+    await key("ok");
+    await sees("Favorilere eklendi");
+    assert.equal(await full(), true);
+    await key("yellow");
+    await sees("Favorilerden çıkarıldı");
+    assert.equal(await full(), false);
+    await key("back");
+    await key("yellow"); // denetimler kapalıyken de
+    await sees("Favorilere eklendi");
+    await later(2_000);
+    await empty();
+
+    // Görüntü: seçim hemen uygulanır ve hatırlanır
+    await key("blue");
+    await focused("Otomatik");
+    await key("down");
+    await focused("Sığdır");
+    await key("ok");
+    await empty();
+    assert.equal(await tv(() => window.tv.shape), "PLAYER_DISPLAY_MODE_LETTER_BOX");
+    await key("ok");
+    await key("right");
+    await key("right");
+    await focused("Görüntü Sığdır");
+    await key("ok");
+    await focused("Sığdır");
+    await key("down");
+    await key("down");
+    await focused("Doldur");
+    await shot("21-goruntu");
+    await key("ok");
+    await focused("Görüntü Doldur");
+    assert.equal(await tv(() => window.tv.shape), "PLAYER_DISPLAY_MODE_FULL_SCREEN");
+    await key("ok");
+    await key("back"); // yalnızca seçenekler kapanır
+    await focused("Görüntü Doldur");
+    await key("back");
+    await empty();
+
+    // Önceki kanal: Sağ ve düğme
+    await key("2");
+    await later(1_500);
+    await playing("/2.m3u8");
+    await page.waitForFunction(() => document.body.classList.contains("oynuyor"));
+    await key("right");
+    await playing("/1.m3u8");
+    await page.waitForFunction(() => document.body.classList.contains("oynuyor"));
+    await key("ok");
+    await key("right");
+    await focused("Önceki kanal");
+    await key("ok");
+    await playing("/2.m3u8");
+    await page.waitForFunction(() => document.body.classList.contains("oynuyor"));
+    await empty();
+    // "Kanallar" listeyi yayının üstünde açar
+    await key("ok");
+    await key("ok");
+    await focused("2 Deneme Kanalı");
+    await key("back");
+    await empty();
+
+    // Yayın durunca denetimler kapanır, durma ekranının düğmeleri çalışır
+    await key("ok");
+    await one.cutAndBack();
+    await empty();
+    await one.cutAndBack();
+    await key("ok");
+    await tv(() => window.tv.cut());
+    await sees("Hesap başka bir cihazda açılmış olabilir.");
+    await focused("Yeniden dene");
+    await key("up");
+    await focused("Yeniden dene");
+    await key("ok");
+    await playing("/2.m3u8");
+
+    await one.open();
+    await focused("1 TRT 1");
+    await key("ok");
+    await playing("/1.m3u8");
+    assert.equal(await tv(() => window.tv.shape), "PLAYER_DISPLAY_MODE_FULL_SCREEN");
     await one.close();
   }
 
@@ -910,8 +1032,11 @@ async function run() {
     await page.getByText(/Tampon 4 sn · açılış \d+,\d sn · bekleme 0 kez · geride 0,\d sn · ses AACL/).waitFor();
     await tv(() => window.tv.stall(900));
     await page.getByText(/bekleme 1 kez · geride (0,[89]|1,\d) sn/).waitFor();
+    await key("up"); // denetimleri açar
     await key("up");
     await page.getByText("Tampon 6 sn").waitFor();
+    await playing("/1.m3u8");
+    await key("up");
     await key("up");
     await page.getByText("Tampon 10 sn").waitFor();
     await playing("/1.m3u8");
@@ -954,7 +1079,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   for (const trial of chosen(wholeWay, lostAnswer)) await trial();
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, listening, otherAccount, otherWays, brokenNet, favourites, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
+  const queue = chosen(measures, listening, otherAccount, otherWays, brokenNet, favourites, controls, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
   await Promise.all([1, 2, 3].map(async () => {
     for (let trial = queue.shift(); trial; trial = queue.shift()) await trial();
   }));
