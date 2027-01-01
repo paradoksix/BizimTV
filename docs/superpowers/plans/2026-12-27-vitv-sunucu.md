@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Durum:** onaylandı. 1–6. görevler ve belgeler çalışma dalında bitti (2026-12-31); 1. yayın çıktı (2027-01-01, PR 21). 2. yayın için ayrıca izin istenecek.
+**Durum:** onaylandı. 1–6. görevler ve belgeler çalışma dalında bitti (2026-12-31); İki yayın da çıktı (2027-01-01; ilki PR 21).
 
 **Goal:** Kullanıcı telefondaki `/iptv` sayfasından IPTV hesabını TV'ye kodla gönderebilsin, ViTV yedeğini aynı sunucuda tutabilsin; yayındaki Stremio eklentisi hiç değişmesin.
 
