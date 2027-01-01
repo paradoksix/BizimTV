@@ -99,6 +99,12 @@ async function run() {
       await page.waitForFunction(() => /\b[A-Z2-9]{4} [A-Z2-9]{4}\b/.test(document.getElementById("app").innerText));
       return /\b([A-Z2-9]{4}) ([A-Z2-9]{4})\b/.exec(await text()).slice(1).join("");
     };
+    /** Denemenin bilerek çıkardığı konsol hatası. */
+    const expected = (pattern) => {
+      const place = problems.findIndex((text) => pattern.test(text));
+      assert.ok(place >= 0, `beklenen hata çıkmadı: ${pattern}`);
+      problems.splice(place, 1);
+    };
     const close = async () => {
       assert.deepEqual(problems, []);
       await context.close();
@@ -108,7 +114,7 @@ async function run() {
       assert.ok((await mobile.send(await code(), username)).id);
       await later(3_000);
     };
-    return { page, open, later, approve, key, text, sees, focus, focused, tv, playing, cutAndBack, shot, code, close };
+    return { page, open, later, approve, key, text, sees, focus, focused, tv, playing, cutAndBack, shot, code, expected, close };
   }
 
   /** Hesabı telefondan alan ve listesi açılan TV. */
@@ -157,6 +163,17 @@ async function run() {
     assert.doesNotMatch(await one.text(), /Yetişkin|Gece Denemesi/);
     await page.waitForFunction(() => document.querySelectorAll(".kanal canvas").length >= 1);
     await shot("2-canli");
+
+    // Güvenlik ilkesi: sayfaya sonradan giren betik çalışmaz. Bütün denemeler bu ilkeyle koşar, ihlal hata sayılır.
+    const blocked = await page.evaluate(() => new Promise((resolve) => {
+      document.addEventListener("securitypolicyviolation", (event) => resolve([event.effectiveDirective, window.kotu]), { once: true });
+      const script = document.createElement("script");
+      script.textContent = "window.kotu = 1";
+      document.body.append(script);
+      setTimeout(() => resolve("engellenmedi"), 1_000);
+    }));
+    assert.deepEqual(blocked, ["script-src-elem", undefined]);
+    one.expected(/Content Security Policy/);
 
     // Kategoriler: solda, sağa geçince kanallar
     await key("left");

@@ -3,7 +3,7 @@
  *   node tv/derle.mjs [--deneme] [--sunucu <adres>] [--cikti <klasör>]
  * Sunucunun adresi depoda durmaz; `--sunucu` verilmezse git'in görmediği tv/yerel.json'dan okunur.
  */
-import { cpSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -11,6 +11,7 @@ import { buildSync } from "esbuild";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const PROJECT = join(HERE, "uygulama");
+const IMAGES = "; img-src http: https:";
 const FONT = join(HERE, "../node_modules/@fontsource-variable/mona-sans");
 
 function readServer(server, local) {
@@ -20,7 +21,7 @@ function readServer(server, local) {
   }
   const url = URL.canParse(server) ? new URL(server) : undefined;
   // Cihaz anahtarı ve hesap bu adresle gidip gelir.
-  if (url?.protocol !== "https:" && url?.hostname !== "localhost") throw new Error("Sunucunun adresi https ile başlamalı.");
+  if (url?.protocol !== "https:" && !(url?.protocol === "http:" && url.hostname === "localhost")) throw new Error("Sunucunun adresi https ile başlamalı.");
   return url.origin;
 }
 
@@ -28,7 +29,10 @@ function readServer(server, local) {
 export function build({ server, trial = false, out = PROJECT, local = join(HERE, "yerel.json") } = {}) {
   const origin = readServer(server, local);
   mkdirSync(join(out, "yazi"), { recursive: true });
-  if (out !== PROJECT) for (const name of ["config.xml", "icon.png", "index.html", "tizen_web_project.yaml"]) cpSync(join(PROJECT, name), join(out, name));
+  if (out !== PROJECT) for (const name of ["config.xml", "icon.png", "tizen_web_project.yaml"]) cpSync(join(PROJECT, name), join(out, name));
+  // Ölçüm derlemesi afişleri düz <img> ile de yükler. Ürün derlemesi sayfayı depodaki hâline döndürür.
+  const page = readFileSync(join(PROJECT, "index.html"), "utf8").replace(IMAGES, "");
+  writeFileSync(join(out, "index.html"), trial ? page.replace("form-action 'none'", `$&${IMAGES}`) : page);
   buildSync({
     entryPoints: [join(HERE, "src/app.ts")],
     outfile: join(out, "app.js"),

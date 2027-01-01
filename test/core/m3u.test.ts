@@ -97,3 +97,16 @@ test("numaralı istenince kanal listedeki sırasını taşır", () => {
   expect(parseM3u(text, true).flatMap((c) => c.channels.map(({ name, no }) => [name, no]))).toEqual([["A", 1], ["C", 3], ["B", 2]]);
   expect(parseM3u(text).flatMap((c) => c.channels).some((channel) => "no" in channel)).toBe(false);
 });
+
+test("çok uzun satır listeyi kilitlemez; ilk 8.192 karakteri okunur", () => {
+  // Eşittir bulunmayan uzun metinde öznitelik araması her harften yeniden başlar.
+  const long = `#EXTINF:-1 group-title="Spor" ${"a".repeat(1_000_000)}`;
+  const started = performance.now();
+  const categories = parseM3u(list(long, "http://p.example/1", "#EXTINF:-1,Kısa", "http://p.example/2"));
+  expect(performance.now() - started).toBeLessThan(1_000);
+  expect(categories.map(({ name, channels }) => [name, channels.length])).toEqual([["Spor", 1], ["Diğer", 1]]);
+  expect(categories[0]!.channels[0]!.name.length).toBeLessThanOrEqual(8_192);
+  // Sınırın altındaki satır aynen okunur
+  const short = `#EXTINF:-1 group-title="Spor" x="${"y".repeat(8_000)}",Ad`;
+  expect(parseM3u(list(short, "http://p.example/1"))[0]).toMatchObject({ name: "Spor", channels: [{ name: "Ad" }] });
+});

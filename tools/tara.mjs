@@ -22,7 +22,10 @@ const PATTERNS = [
   // Samsung'un belgelerinde örnek ağ adresleri vardır.
   { ad: "özel ağ adresi", kalip: /(?<![\d.])((?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3})(?![\d.]*\d)/g, haric: /^docs\/samsung\// },
   { ad: "DUID", kalip: /[Dd][Uu][Ii][Dd]["'\s]*[:=]\s*["']?([A-Z0-9]{12,})\b/g },
-  { ad: "sertifika parolası", kalip: /(?:--password[= ]|\bpassword=")([^\s<>"'`$…-][^\s"'`]*)/gi, uydurma: MADE_UP_PASSWORD },
+  { ad: "DUID", kalip: /\bDUID\s+(?=[A-Z]*\d)([A-Z0-9]{12,})\b/g },
+  { ad: "sertifika parolası", kalip: /(?:--password[= ]["']?|\bpassword=["'])([^\s<>"'`$…-][^\s"'`]*)/gi, uydurma: MADE_UP_PASSWORD },
+  { ad: "cihaz anahtarı", kalip: /\bBearer\s+([\w-]{43})(?![\w-])/gi },
+  { ad: "ViTV sunucusu", kalip: /"sunucu"\s*:\s*"https?:\/\/([^\s/:"<…]+)/gi },
 ];
 
 /** Bulguların türlerini verir; değerin kendisini yazmaz. */

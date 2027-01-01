@@ -20,7 +20,7 @@ test("uygulama tek dosyaya derlenir, sunucunun adresi içindedir", () => {
 });
 
 test("sunucuya yalnızca https ile gidilir; yerel deneme dışında", () => {
-  for (const server of ["http://sunucu.example", "sunucu.example", "ftp://sunucu.example", ""]) {
+  for (const server of ["http://sunucu.example", "sunucu.example", "ftp://sunucu.example", "ftp://localhost", "file://localhost/a", ""]) {
     expect(() => build({ server, out: fresh() })).toThrow("https");
   }
   expect(() => build({ server: "http://localhost:8811", out: fresh() })).not.toThrow();
@@ -38,6 +38,21 @@ test("ölçüm kodu yalnızca deneme derlemesindedir", () => {
   };
   expect(code(true)).toContain("olc");
   expect(code(false)).not.toMatch(/\bolc\b|afisSayisi/);
+});
+
+const POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src http: https:; object-src 'self'; base-uri 'none'; form-action 'none'";
+const policyOf = (html: string) => /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html)?.[1];
+
+test("içerik güvenlik ilkesi; ölçüm derlemesi yalnızca resme izin ekler", () => {
+  const page = (folder: string) => readFileSync(join(folder, "index.html"), "utf8");
+  expect(policyOf(readFileSync(new URL("../uygulama/index.html", import.meta.url), "utf8"))).toBe(POLICY);
+  const out = fresh();
+  build({ server: "https://sunucu.example", out, trial: true });
+  expect(policyOf(page(out))).toBe(`${POLICY}; img-src http: https:`);
+  build({ server: "https://sunucu.example", out });
+  expect(policyOf(page(out))).toBe(POLICY);
+  // İlke, ilk betikten önce gelmelidir
+  expect(page(out).indexOf("Content-Security-Policy")).toBeLessThan(page(out).indexOf("<script"));
 });
 
 test("config.xml: en düşük sürüm ve yalnızca gereken izinler", () => {

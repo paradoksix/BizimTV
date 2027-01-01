@@ -87,6 +87,12 @@ test.each([
   ["DUID, sorgu", "duid=" + "ABCD2345EFGH6"],
   ["sertifika parolası, komut", "--pass" + "word gercekparola1"],
   ["sertifika parolası, profil", '<profileitem ca="" pass' + 'word="gercekparola1" />'],
+  ["sertifika parolası, tırnaklı", "--pass" + 'word "gercekparola1"'],
+  ["sertifika parolası, eşittir ve tırnak", "--pass" + "word='gercekparola1'"],
+  ["sertifika parolası, tek tırnaklı profil", "pass" + "word='gercekparola1'"],
+  ["cihaz anahtarı", "authorization: Bea" + `rer ${"a1_-".repeat(10)}xyz`],
+  ["ViTV sunucusu", `{ "sunu` + `cu": "https://${host}" }`],
+  ["DUID, iki nokta olmadan", "TV DU" + "ID ABCD2345EFGH6"],
 ])("tarama yakalar: %s", (_, text) => {
   expect(scan(text)).toHaveLength(1);
 });
@@ -104,6 +110,13 @@ test.each([
   '<input password="parola">',
   "--password <parola>",
   "--prompt-password",
+  "--password 'parola'",
+  "password='parola'",
+  "Bearer <cihaz anahtarı>",
+  "`Bearer ${key}`",
+  '{ "sunucu": "https://sunucu.example" }',
+  '{ "sunucu": "http://localhost:8811" }',
+  "DUID YAZILMAMALIDIR",
   "DUID yazılmaz; yerine DEVICE_DUID kullanılır",
 ])("tarama uydurmayı geçer: %s", (text) => {
   expect(scan(text)).toEqual([]);

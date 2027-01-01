@@ -8,6 +8,9 @@ interface Entry {
   logo?: string;
 }
 
+/** Çok uzun satırda öznitelik aramak dakikalar sürer; gerçek satırlar bundan çok kısadır. */
+const MAX_INFO = 8_192;
+
 const EXTINF = /^#EXTINF:[^\s,]*((?:\s+[^\s=,"]+=(?:"[^"]*"|[^\s,"]*))*)\s*,(.*)$/i;
 
 function parseInfo(line: string): Entry {
@@ -45,7 +48,7 @@ export function parseM3u(text: string, numbered = false): Category[] {
     start = end + 1;
 
     if (/^#EXTINF:/i.test(line)) {
-      entry = parseInfo(line);
+      entry = parseInfo(line.slice(0, MAX_INFO));
     } else if (/^#EXTGRP:/i.test(line)) {
       if (entry && !entry.group) entry.group = line.slice(8).trim();
     } else if (entry && line !== "" && !line.startsWith("#")) {
