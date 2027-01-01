@@ -185,3 +185,11 @@ test("hata iletisi adres ya da şifre içermez", async () => {
   const error = await fetchAccount(xtream("reddet"), viaPanel, 0).catch((e: Error) => e);
   expect(String((error as Error).stack)).not.toMatch(/parola|panel\.example/);
 });
+
+test("numaralı istenince kanal, sağlayıcının tam listesindeki sırasını taşır", async () => {
+  const numbered = (await fetchLive(xtream(), viaPanel, true)).flatMap(({ channels }) => channels);
+  expect(numbered.find(({ name }) => name === "Spor Yedek")).toMatchObject({ no: 8 });
+  expect(numbered.find(({ name }) => name === "TRT 1")).toMatchObject({ no: 1 });
+  const plain = (await fetchLive(xtream(), viaPanel)).flatMap(({ channels }) => channels);
+  expect(plain.some((channel) => "no" in channel)).toBe(false);
+});

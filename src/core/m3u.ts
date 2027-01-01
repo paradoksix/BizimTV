@@ -31,10 +31,11 @@ function isLive(url: string): boolean {
   return webAddress(url) !== undefined && !/\/(movie|series)\//i.test(path) && !/\.(mp4|mkv|avi|mov|m4v|wmv)$/i.test(path);
 }
 
-export function parseM3u(text: string): Category[] {
+export function parseM3u(text: string, numbered = false): Category[] {
   const categories = new CategoryList();
   const seen = new Map<string, number>();
   let entry: Entry | null = null;
+  let no = 0;
 
   // Listeler 20 MB'ı bulabilir; satırları tek diziye bölmek belleği ikiye katlar.
   for (let start = 0; start < text.length; ) {
@@ -57,6 +58,7 @@ export function parseM3u(text: string): Category[] {
           name: entry.name,
           ...(entry.logo ? { logo: entry.logo } : {}),
           url: line,
+          ...(numbered ? { no: ++no } : {}),
         });
       }
       entry = null;

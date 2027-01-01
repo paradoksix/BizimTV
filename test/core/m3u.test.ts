@@ -91,3 +91,9 @@ test.each([
 ])("%s yetişkin mi", (name, expected) => {
   expect(isAdultName(name)).toBe(expected);
 });
+
+test("numaralı istenince kanal listedeki sırasını taşır", () => {
+  const text = list(info("A"), "http://panel.example/1.ts", info("B", "Spor"), "http://panel.example/2.ts", info("C"), "http://panel.example/3.ts");
+  expect(parseM3u(text, true).flatMap((c) => c.channels.map(({ name, no }) => [name, no]))).toEqual([["A", 1], ["C", 3], ["B", 2]]);
+  expect(parseM3u(text).flatMap((c) => c.channels).some((channel) => "no" in channel)).toBe(false);
+});

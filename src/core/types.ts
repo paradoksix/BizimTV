@@ -29,6 +29,8 @@ export interface Channel {
   logo?: string;
   /** Yalnızca M3U kanallarında bulunur. */
   url?: string;
+  /** Sağlayıcının tam listesindeki sıra, 1'den. Yalnızca istenince bulunur; eklenti kullanmaz. */
+  no?: number;
 }
 
 export interface Category {
@@ -102,4 +104,5 @@ export interface Selection {
   discover: CategoryRef[];
 }
 
-export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+/** `maxBytes`: bir yanıtın en büyük boyu; verilmezse buluttaki sınır geçerlidir. */
+export type Fetch = ((url: string, init?: RequestInit) => Promise<Response>) & { maxBytes?: number };

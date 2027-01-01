@@ -61,7 +61,7 @@ export async function fetchAccount(source: XtreamSource, f: Fetch, now: number):
   };
 }
 
-export async function fetchLive(source: XtreamSource, f: Fetch): Promise<Category[]> {
+export async function fetchLive(source: XtreamSource, f: Fetch, numbered = false): Promise<Category[]> {
   const names = new Map<string, string>();
   const categories = new CategoryList();
   for (const row of rows(await api(source, f, "get_live_categories", {}, LIST_STALL_MS))) {
@@ -69,12 +69,14 @@ export async function fetchLive(source: XtreamSource, f: Fetch): Promise<Categor
     names.set(text(row.category_id), name);
     categories.category(name);
   }
+  let no = 0;
   for (const row of rows(await api(source, f, "get_live_streams", {}, LIST_STALL_MS))) {
+    no++;
     const id = text(row.stream_id);
     if (id === "") continue;
     const category = names.get(text(row.category_id)) ?? "";
     const logo = webAddress(text(row.stream_icon));
-    categories.add(category, { id: "x" + id, name: text(row.name) || `Kanal ${id}`, ...(logo ? { logo } : {}) });
+    categories.add(category, { id: "x" + id, name: text(row.name) || `Kanal ${id}`, ...(logo ? { logo } : {}), ...(numbered ? { no } : {}) });
     if (text(row.is_adult) === "1") categories.category(category).adult = true;
   }
   return categories.list();

@@ -80,6 +80,13 @@ test.each([
   ["JSON'da şifre", `{"username":"veli","pass` + `word":"123"}`],
   ["kurulum adresi", "https://bir.iki" + ".workers.dev/"],
   ["eklenti anahtarı", `/${"a".repeat(43)}/manifest.json`],
+  ["özel ağ adresi", "sdb connect 192.168" + ".1.34:26101"],
+  ["özel ağ adresi, 10", "TV 10.0" + ".0.7 adresinde"],
+  ["özel ağ adresi, 172", "172.20" + ".3.4"],
+  ["DUID", "DUID: " + "ABCD2345EFGH6"],
+  ["DUID, sorgu", "duid=" + "ABCD2345EFGH6"],
+  ["sertifika parolası, komut", "--pass" + "word gercekparola1"],
+  ["sertifika parolası, profil", '<profileitem ca="" pass' + 'word="gercekparola1" />'],
 ])("tarama yakalar: %s", (_, text) => {
   expect(scan(text)).toHaveLength(1);
 });
@@ -91,6 +98,19 @@ test.each([
   "http://panel.example:8080/kullanici/parola/4411.ts",
   '{"username":"kullanici","password":"parola"}',
   "https://github.com/Stremio/stremio-bugs/issues/3025",
+  "192.0.2.7",
+  '"version": "10.1.2"',
+  "172.32.0.1",
+  '<input password="parola">',
+  "--password <parola>",
+  "--prompt-password",
+  "DUID yazılmaz; yerine DEVICE_DUID kullanılır",
 ])("tarama uydurmayı geçer: %s", (text) => {
   expect(scan(text)).toEqual([]);
+});
+
+test("Samsung belgelerindeki örnek ağ adresleri bulgu sayılmaz", () => {
+  const text = "192.168" + ".0.10 --pass" + "word gercekparola1";
+  expect(scan(text, "docs/samsung/1-kurulum/a.md")).toEqual(["sertifika parolası"]);
+  expect(scan(text, "docs/a.md")).toHaveLength(2);
 });
