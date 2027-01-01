@@ -307,6 +307,153 @@ async function run() {
     await one.close();
   }
 
+  /** Favoriler, son izlenenler, üst satır ve yayının üstünde açılan liste. */
+  async function favourites() {
+    const one = await linked("kullanici");
+    const { page, key, sees, focused, tv, playing, later, text, shot } = one;
+    const starred = () => page.evaluate(() => [...document.querySelectorAll(".kanal")].filter((row) => row.querySelector(".yildiz")?.checkVisibility()).map((row) => row.querySelector(".ad").textContent));
+    const running = () => page.evaluate(() => [...document.querySelectorAll(".suruyor")].filter((el) => el.checkVisibility()).map((el) => el.closest(".kanal").querySelector(".ad").textContent));
+    await focused("TRT 1");
+    await sees("Favori"); // alttaki ipucu
+    // Boş favoriler: nasıl eklendiği yazar, kanal sütununa geçilmez
+    await key("left");
+    await key("up");
+    await focused("Son izlenenler");
+    await sees("İzlediğiniz kanallar burada görünür");
+    await key("up");
+    await focused("Favoriler");
+    await sees("Bir kanalda sarı tuşa basın ya da denetimlerden Favori’yi seçin");
+    await key("right");
+    await focused("Favoriler");
+    await shot("16-favori-yok");
+    // Üst satır
+    await key("up");
+    await focused("Canlı TV");
+    await key("left");
+    await focused("Canlı TV");
+    await key("down");
+    await focused("Favoriler");
+
+    // Sarı tuş ekler ve çıkarır
+    await key("down");
+    await key("down");
+    await key("right");
+    await focused("TRT 1");
+    await key("yellow");
+    assert.deepEqual(await starred(), ["TRT 1"]);
+    await key("yellow");
+    assert.deepEqual(await starred(), []);
+    await key("yellow");
+    await key("down");
+    await key("down");
+    await key("yellow");
+    await focused("3 Logosuz Kanal");
+    assert.deepEqual(await starred(), ["TRT 1", "Logosuz Kanal"]);
+
+    // Yeniden açılınca favoriler seçilidir; çıkarılanın yerine komşusu, sonuncusundan sonra kategori odaklanır
+    await one.open();
+    await focused("1 TRT 1");
+    await sees("Logosuz Kanal");
+    assert.doesNotMatch(await text(), /Deneme Kanalı/);
+    await page.waitForFunction(() => document.querySelectorAll(".kanal canvas").length >= 1);
+    await shot("17-favoriler");
+    await key("ok");
+    await playing("/1.m3u8");
+    // CH favorilerde ilerler
+    await key("next");
+    await later(350);
+    await playing("/3.m3u8");
+    await key("next");
+    await later(350);
+    await playing("/1.m3u8");
+    assert.equal(await tv(() => window.tv.opened.length), 3);
+    await later(15_000);
+
+    // Sol ve CH'ye basma listeyi yayının üstünde, oynayan kanalda açar; Geri yayına döner
+    for (const open of ["left", "list"]) {
+      await key(open);
+      await focused("1 TRT 1");
+      assert.deepEqual(await running(), ["TRT 1"]);
+      if (open === "left") await shot("18-yayin-ustunde");
+      await key("back");
+      await page.waitForFunction(() => document.getElementById("app").innerText.trim() === "");
+    }
+    await key("left");
+    await key("down");
+    await key("ok"); // listeden başka kanal: oynatıcı tek kalır
+    await playing("/3.m3u8");
+    await key("back");
+    await focused("3 Logosuz Kanal");
+    await key("back");
+    await sees("ViTV’den çıkılsın mı?");
+    await key("back");
+
+    // Son izlenenler yalnızca 15 saniye oynayanlar
+    await key("left");
+    await key("down");
+    await focused("Son izlenenler");
+    await key("right");
+    await focused("1 TRT 1");
+    assert.equal(await page.locator(".kanal").count(), 1);
+
+    await key("left");
+    await key("up");
+    await key("right");
+    await focused("1 TRT 1");
+    await key("yellow");
+    await focused("3 Logosuz Kanal");
+    await key("yellow");
+    await focused("Favoriler");
+    await sees("Bir kanalda sarı tuşa basın");
+
+    // Oynayan kanal açık listede yoksa kendi kategorisi açılır
+    await key("down");
+    await key("down");
+    await key("down");
+    await focused("Spor");
+    await key("right");
+    await key("down");
+    await key("yellow");
+    await key("ok");
+    await playing("/8.m3u8");
+    await key("1");
+    await later(1_500);
+    await playing("/1.m3u8");
+    await key("list");
+    await focused("1 TRT 1");
+    await sees("Deneme Kanalı");
+    await key("back");
+
+    // Favori listeden kalkar: soluk durur, açılmaz; yenilenince odak kimliğiyle korunur
+    await key("back");
+    await key("down");
+    await key("yellow");
+    await key("left");
+    await key("up");
+    await key("up");
+    await key("right");
+    await focused("8 Spor Yedek");
+    await key("down");
+    await focused("2 Deneme Kanalı");
+    await page.route(/get_live_streams/, async (route) => {
+      const streams = await (await route.fetch()).json();
+      await route.fulfill({ json: streams.filter(({ stream_id }) => stream_id !== 8) });
+    });
+    await later(12 * 3_600_000);
+    await sees("Listede yok");
+    await focused("2 Deneme Kanalı");
+    await key("up");
+    await focused("Spor Yedek Listede yok");
+    await shot("19-listede-yok");
+    const count = await tv(() => window.tv.opened.length);
+    await key("ok");
+    await focused("Spor Yedek");
+    assert.equal(await tv(() => window.tv.opened.length), count);
+    await key("yellow");
+    await focused("2 Deneme Kanalı");
+    await one.close();
+  }
+
   /** CH ve sayılarla kanal değiştirme. */
   async function zapping() {
     const one = await linked("buyuk");
@@ -396,6 +543,7 @@ async function run() {
     assert.deepEqual(await one.tv(() => Object.keys(window.tv.keys)), ["48", "49", "50", "51", "52", "53", "54", "55", "56", "57", "428", "458"]);
     await one.key("down");
     await one.focused("Deneme Kanalı");
+    assert.equal(await one.page.locator(".ipucu").count(), 0);
     await one.close();
   }
 
@@ -806,7 +954,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   for (const trial of chosen(wholeWay, lostAnswer)) await trial();
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, listening, otherAccount, otherWays, brokenNet, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
+  const queue = chosen(measures, listening, otherAccount, otherWays, brokenNet, favourites, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
   await Promise.all([1, 2, 3].map(async () => {
     for (let trial = queue.shift(); trial; trial = queue.shift()) await trial();
   }));

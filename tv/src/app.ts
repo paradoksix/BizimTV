@@ -14,6 +14,7 @@ import { playerScreen } from "./screens/player.ts";
 import { installTrial, listenTo } from "./trial.ts";
 import type { LiveList, SavedAccount } from "./types.ts";
 import { indexedStore, type Store, Vault } from "./vault.ts";
+import { Viewer } from "./viewer.ts";
 import { Zap } from "./zap.ts";
 
 const REFRESH_MS = 12 * 3_600_000;
@@ -37,7 +38,7 @@ function memoryStore(): Store {
 async function openVault() {
   const open = async (store: Store) => {
     const vault = await Vault.open(store);
-    return { vault, known: { device: await vault.read("cihaz"), saved: await vault.read("hesap"), list: await vault.read("liste") } };
+    return { vault, known: { device: await vault.read("cihaz"), saved: await vault.read("hesap"), list: await vault.read("liste"), viewer: await vault.read("izleyen") } };
   };
   try {
     return await open(indexedStore());
@@ -60,6 +61,14 @@ async function main(): Promise<void> {
   let pairingOpen = false;
 
   let saverOff = false;
+  const names = platform.keys(KEYS);
+  const has = (key: string) => [...names.values()].includes(key);
+
+  const viewer = new Viewer(known.viewer, {
+    now: Date.now,
+    save: (data) => void vault.write("izleyen", data).catch(() => {}),
+    onChange: () => live.update(),
+  });
 
   const single = () => account?.library?.account?.maxConnections === 1;
 
@@ -88,7 +97,7 @@ async function main(): Promise<void> {
       live.status();
     },
     onFormat: (format) => void (account && format !== account.saved.format && keep(account, { format })),
-    onWatched: () => {},
+    onWatched: (channel) => viewer.watched(channel),
   });
 
   /** Yayın listenin arkasındayken söylenecek olan. */
@@ -117,6 +126,13 @@ async function main(): Promise<void> {
     pictures,
     light,
     zap,
+    // Yayın sürerken liste onun üstünde açılır ve Geri yayına döner; yoksa listeye dönülür.
+    onList: () => {
+      const { state } = broadcast;
+      if (state.kind !== "idle") live.reveal(state.channel);
+      if (state.kind === "playing") navigator.open(live);
+      else navigator.back();
+    },
     onRetry: () => broadcast.retry(),
     onLeave: () => navigator.back(),
     // Açılırken vazgeçildiyse yayın başlamasın; oynuyorsa listenin arkasında sürer.
@@ -134,12 +150,17 @@ async function main(): Promise<void> {
 
   // Hesap
 
+  /** Oynatıcıyı öne getirir; liste onun üstünde açıldıysa altından çıkar. */
+  const showPlayer = () => (navigator.beneath === full ? navigator.back() : navigator.open(full));
+
   const live = liveScreen({
     view: () => {
       const { library, problem = library?.problem, busy = false } = account ?? {};
       const lost = trouble();
       return {
         ...(library ? { categories: library.categories } : {}),
+        favorites: viewer.favorites,
+        recent: viewer.recent,
         ...(library?.at ? { at: library.at } : {}),
         ...(problem ? { problem } : {}),
         ...(lost ? { lost } : {}),
@@ -149,14 +170,18 @@ async function main(): Promise<void> {
     pictures,
     light,
     playing: () => broadcast.state.kind === "playing",
+    current: () => (broadcast.state.kind === "idle" || broadcast.state.kind === "stopped" ? undefined : broadcast.state.channel),
+    isFavorite: (channel) => viewer.isFavorite(channel),
+    hints: has("ColorF2Yellow") ? [{ color: "sari", label: "Favori" }] : [],
+    onFavorite: (entry) => void (entry.channel ? viewer.toggle(entry.channel) : viewer.remove(entry)),
     onOpen: (channel) => {
       watch(channel);
-      navigator.open(full);
+      showPlayer();
     },
     onRetry: () => {
       if (trouble()) {
         broadcast.retry();
-        navigator.open(full);
+        showPlayer();
       } else if (account) {
         void refresh(account);
       }
@@ -172,16 +197,24 @@ async function main(): Promise<void> {
   }
 
   function library(mine: NonNullable<typeof account>, saved: LiveList): Library {
-    return new Library({
-      source: mine.saved.source,
+    const { source } = mine.saved;
+    const bind = () => viewer.bind(source, one.categories, one.hidden);
+    const one = new Library({
+      source,
       saved,
       fetch: tvFetch,
       now: Date.now,
       save: async (list) => {
         if (account === mine) await vault.write("liste", list);
       },
-      onChange: () => account === mine && live.update(),
+      onChange: () => {
+        if (account !== mine) return;
+        bind();
+        live.update();
+      },
     });
+    bind();
+    return one;
   }
 
   /** Listeyi yeniler. Hesap daha hiç okunamadıysa ilk bağlantıyı kurar. */
@@ -270,7 +303,6 @@ async function main(): Promise<void> {
 
   if (TRIAL) installTrial({ channels: () => live.channels, reopen: () => broadcast.retry(), press: (action) => navigator.press(action, false), source: () => account?.saved.source });
 
-  const names = platform.keys(KEYS);
   document.addEventListener("keydown", (event) => {
     const action = actionOf(event.keyCode, names);
     if (!action || (event.target instanceof HTMLInputElement && !inField(action))) return;

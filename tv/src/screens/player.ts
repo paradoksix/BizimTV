@@ -10,6 +10,8 @@ interface Deps {
   pictures: Pictures;
   light: Light;
   zap: Zap;
+  /** Kanal listesi istendi. */
+  onList(): void;
   onRetry(): void;
   onLeave(): void;
   onHidden(): void;
@@ -24,7 +26,7 @@ export interface PlayerScreen extends Screen {
 const SILENT_MS = 8_000;
 
 /** Tam ekran yayın; açılırken kanalın kendisi, kopunca ışığı, geri gelmezse nedeni görünür. */
-export function playerScreen({ pictures, light, zap, onRetry, onLeave, onHidden }: Deps): PlayerScreen {
+export function playerScreen({ pictures, light, zap, onList, onRetry, onLeave, onHidden }: Deps): PlayerScreen {
   let current: BroadcastState = { kind: "idle" };
   let previewed: { no: string; name?: string } | undefined;
   let choice = 0;
@@ -113,6 +115,10 @@ export function playerScreen({ pictures, light, zap, onRetry, onLeave, onHidden 
       }
       if (action.startsWith("digit")) {
         zap.digit(Number(action.slice(5)));
+        return true;
+      }
+      if (action === "list" || (action === "left" && failed.hidden)) {
+        onList();
         return true;
       }
       if (failed.hidden) return true;

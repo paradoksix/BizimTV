@@ -55,7 +55,9 @@ class Index {
       names = new Map();
       for (const found of this.#categories.get(category) ?? []) {
         const key = fold(found.channel.name);
-        names.set(key, [...(names.get(key) ?? []), found]);
+        const same = names.get(key);
+        if (same) same.push(found);
+        else names.set(key, [found]);
       }
       this.#names.set(category, names);
     }
@@ -73,6 +75,7 @@ export class Viewer {
   /** Kayıtların bugünkü listedeki karşılığı. */
   #found = new Map<Mark, Found | undefined>();
   #favorites: ReadonlySet<string> = new Set();
+  readonly #marks = new WeakMap<Listed, Mark>();
 
   constructor(data: ViewerData | undefined, deps: Deps) {
     this.#data = data ?? { favorites: [], recent: [] };
@@ -99,6 +102,16 @@ export class Viewer {
     return on;
   }
 
+  /** Kaydı çıkarır. Kanalı listede olmayan kayıt başka yoldan silinemez. */
+  remove(entry: Listed): void {
+    const mark = this.#marks.get(entry);
+    const { favorites, recent } = this.#data;
+    this.#change({
+      favorites: favorites.map((one) => (one === mark ? { ...one, at: this.#deps.now(), gone: true } : one)),
+      recent: recent.filter((one) => one !== mark),
+    });
+  }
+
   isFavorite(channel: Channel): boolean {
     return this.#favorites.has(channel.id);
   }
@@ -123,7 +136,9 @@ export class Viewer {
     return marks.flatMap((mark) => {
       const found = this.#find(mark);
       if (mark.gone || found?.hidden) return [];
-      return found ? [{ name: found.channel.name, channel: found.channel }] : [{ name: mark.name }];
+      const entry: Listed = found ? { name: found.channel.name, channel: found.channel } : { name: mark.name };
+      this.#marks.set(entry, mark);
+      return [entry];
     });
   }
 

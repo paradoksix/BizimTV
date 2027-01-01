@@ -71,6 +71,18 @@ test("kimlik: hiçbiri yoksa kayıt durur, liste düzelince kanal geri gelir", (
   expect(viewer.favorites).toEqual([{ name: "Haber B", channel: HABER[1] }]);
 });
 
+test("listede olmayan kayıt da çıkarılabilir", () => {
+  after([cat("haber", HABER[0]!)]);
+  viewer.remove(viewer.favorites[0]!);
+  expect([viewer.favorites, saved!.favorites]).toMatchObject([[], [{ id: "x2", gone: true }]]);
+  bind([cat("haber", ...HABER)]);
+  viewer.watched(HABER[0]!);
+  viewer.watched(HABER[1]!);
+  bind([cat("haber", HABER[0]!)]);
+  viewer.remove(viewer.recent[0]!);
+  expect(viewer.recent.map(({ name }) => name)).toEqual(["Haber A"]);
+});
+
 test("kimlik: hesap değişmişse numaraya bakılmaz, yalnızca ad ve kategori", () => {
   const same = ch(77, "Haber B");
   expect(after([cat("haber", ch(2, "Belgesel"), same)], [], other).list).toEqual([{ name: "Haber B", channel: same }]);

@@ -67,6 +67,11 @@ export class Navigator {
     this.#enter();
   }
 
+  /** Üstteki ekranın altında duran. */
+  get beneath(): Screen | undefined {
+    return this.#stack.at(-2);
+  }
+
   back(): void {
     if (this.#stack.length < 2) {
       this.ask({ title: "ViTV’den çıkılsın mı?", action: "Çık", run: this.#onExit });
