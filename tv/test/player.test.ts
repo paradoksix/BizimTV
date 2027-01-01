@@ -33,6 +33,19 @@ test("açılış sırası; süre ilerleyince oynuyor sayılır", () => {
   expect(states).toEqual([{ kind: "opening" }, { kind: "playing", index: 0, silent: false }]);
 });
 
+test("tampon açılışta seçilir; ilerleyen süre bildirilir", () => {
+  const times: number[] = [];
+  player = new Player(av, (state) => states.push(state), (ms) => times.push(ms));
+  player.open(["a"], 6);
+  expect(av.log.filter((line) => line.startsWith("PLAYER_BUFFER"))).toEqual(["PLAYER_BUFFER_FOR_PLAY 6", "PLAYER_BUFFER_FOR_RESUME 6"]);
+  av.ready();
+  for (const ms of [0, 500, 900, 900]) av.time(ms);
+  const old = av.listener!;
+  player.close();
+  old.oncurrentplaytime(1_400);
+  expect(times).toEqual([500, 900, 900]);
+});
+
 test("yeni yayın, eskisi tam kapanınca açılır", () => {
   playing("a");
   player.open(["b"]);

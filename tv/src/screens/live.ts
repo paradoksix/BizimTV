@@ -11,7 +11,7 @@ export interface LiveView {
   /** Listenin okunduğu an. */
   at?: number;
   problem?: ErrorCode;
-  /** Listenin arkasında süren yayın kesildiyse nedeni. */
+  /** Listenin arkasındaki yayının sorunu. */
   lost?: string;
   busy: boolean;
 }
@@ -173,7 +173,11 @@ export function liveScreen({ view, pictures, light, playing, onOpen, onRetry, on
   return {
     el,
     update,
-    status: draw,
+    status: () => {
+      draw();
+      // Arkadaki yayın kesilince zemin yeniden ışıktır.
+      void glow();
+    },
     get channels() {
       return category?.channels ?? [];
     },

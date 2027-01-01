@@ -26,26 +26,31 @@ function codeOf(error: unknown): string {
 export class Player {
   readonly #av: AvPlay;
   readonly #onState: (state: PlayerState) => void;
+  readonly #onProgress: (ms: number) => void;
   /** Açılması istenen yayının adresleri. */
   #wanted: string[] | undefined;
   /** Denenen ya da sıradaki adres. */
   #index = 0;
+  #bufferSec = BUFFER_SEC;
   /** Şu anki yayın; her açılışta yenilenir. */
   #session: object | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(av: AvPlay, onState: (state: PlayerState) => void) {
+  /** `onProgress`: oynayan yayının süresi; ilerlemese de TV'nin her bildirişinde gelir. */
+  constructor(av: AvPlay, onState: (state: PlayerState) => void, onProgress: (ms: number) => void = () => {}) {
     this.#av = av;
     this.#onState = onState;
+    this.#onProgress = onProgress;
   }
 
   /** Adresler sırayla denenir; oynamaya başlayan yayın kesilirse ötekine geçilmez. */
-  open(urls: string[]): void {
+  open(urls: string[], bufferSec = BUFFER_SEC): void {
     if (urls.length === 0) {
       this.#fail("NO_ADDRESS");
       return;
     }
     this.#wanted = urls;
+    this.#bufferSec = bufferSec;
     this.#onState({ kind: "opening" });
     this.#settle(0);
   }
@@ -95,13 +100,16 @@ export class Player {
     const av = this.#av;
     try {
       av.open(urls[index]!);
-      for (const option of ["PLAYER_BUFFER_FOR_PLAY", "PLAYER_BUFFER_FOR_RESUME"] as const) av.setBufferingParam(option, "PLAYER_BUFFER_SIZE_IN_SECOND", BUFFER_SEC);
+      for (const option of ["PLAYER_BUFFER_FOR_PLAY", "PLAYER_BUFFER_FOR_RESUME"] as const) av.setBufferingParam(option, "PLAYER_BUFFER_SIZE_IN_SECOND", this.#bufferSec);
       av.setListener({
         oncurrentplaytime: (ms) => {
-          if (!mine() || started || ms <= 0) return;
-          started = true;
-          clearTimeout(this.#timer);
-          this.#onState({ kind: "playing", index, silent: this.#silent() });
+          if (!mine() || (!started && ms <= 0)) return;
+          if (!started) {
+            started = true;
+            clearTimeout(this.#timer);
+            this.#onState({ kind: "playing", index, silent: this.#silent() });
+          }
+          this.#onProgress(ms);
         },
         onstreamcompleted: () => failed("ENDED"),
         onerror: (code) => failed(code),

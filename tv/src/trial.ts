@@ -65,7 +65,7 @@ const BUFFERS = [4, 6, 10, 15];
 const seconds = (ms: number) => (ms / 1000).toFixed(1).replace(".", ",");
 
 /** Oynatıcının gördüğünü sayar. Ürün kodu değişmez: araya yalnızca deneme derlemesinde girilir. */
-const heard = { buffer: BUFFERS[0]!, opened: 0, started: 0, first: 0, last: 0, waits: 0, audio: "", on: false };
+const heard = { buffer: BUFFERS[0]!, chosen: undefined as number | undefined, opened: 0, started: 0, first: 0, last: 0, waits: 0, audio: "", on: false };
 
 export function listenTo(platform: Platform): Platform {
   const { av } = platform;
@@ -75,7 +75,7 @@ export function listenTo(platform: Platform): Platform {
       Object.assign(heard, { opened: performance.now(), started: 0, first: 0, last: 0, waits: 0, audio: "", on: true });
       av.open(url);
     },
-    setBufferingParam: (option, unit) => av.setBufferingParam(option, unit, heard.buffer),
+    setBufferingParam: (option, unit, amount) => av.setBufferingParam(option, unit, (heard.buffer = heard.chosen ?? amount)),
     setListener: (listener) => av.setListener({
       ...listener,
       oncurrentplaytime: (ms) => {
@@ -189,7 +189,7 @@ export function installTrial({ press, channels, reopen, source }: Deps): void {
   document.addEventListener("keydown", ({ keyCode }) => {
     const playing = document.body.classList.contains("oynuyor") && !document.querySelector(".kanal")?.checkVisibility();
     if (playing && keyCode === 38) {
-      heard.buffer = BUFFERS[(BUFFERS.indexOf(heard.buffer) + 1) % BUFFERS.length]!;
+      heard.chosen = BUFFERS[(BUFFERS.indexOf(heard.buffer) + 1) % BUFFERS.length]!;
       reopen();
       return;
     }

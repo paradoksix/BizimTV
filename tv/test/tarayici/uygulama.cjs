@@ -77,6 +77,16 @@ async function run() {
     };
     const tv = (work, value) => page.evaluate(work, value);
     const playing = (suffix) => page.waitForFunction((end) => window.tv.state === "PLAYING" && window.tv.opened.at(-1).endsWith(end) && !document.body.innerText.includes("Açılıyor"), suffix);
+    /** Oynayan yayını koparır, kendiliğinden yeniden açılmasını bekler. */
+    const cutAndBack = async () => {
+      const count = await tv(() => { window.tv.cut(); return window.tv.opened.length; });
+      // Bekçinin aralığı ve sunucuyu yoklaması; saat yalnızca gerektikçe ilerletilir.
+      for (let i = 0; i < 20 && (await tv(() => window.tv.opened.length)) <= count; i++) {
+        await page.waitForTimeout(50);
+        if (i > 2) await later(2_000);
+      }
+      await page.waitForFunction(() => window.tv.state === "PLAYING" && document.body.classList.contains("oynuyor"));
+    };
     const shot = async (name) => {
       if (!process.env.E2E_SHOTS) return;
       mkdirSync(process.env.E2E_SHOTS, { recursive: true });
@@ -96,7 +106,7 @@ async function run() {
       assert.ok((await mobile.send(await code(), username)).id);
       await later(3_000);
     };
-    return { page, open, later, approve, key, text, sees, focus, focused, tv, playing, shot, code, close };
+    return { page, open, later, approve, key, text, sees, focus, focused, tv, playing, cutAndBack, shot, code, close };
   }
 
   /** Hesabı telefondan alan ve listesi açılan TV. */
@@ -180,9 +190,17 @@ async function run() {
     await page.waitForFunction(() => !document.querySelector(".kanal")?.checkVisibility());
     assert.equal(await tv(() => window.tv.opened.length), 1);
 
-    // Yayın koparsa nedeni yazar, yeniden denenir
+    // Kopan yayın kendisi döner; art arda üçüncü erken kopuşta nedeni yazar
     await tv(() => window.tv.cut());
-    await sees("Yayın kesildi. Hesap başka bir cihazda açılmış olabilir.");
+    await sees("Yeniden bağlanıyor");
+    assert.equal(await tv(() => getComputedStyle(document.body).backgroundColor), "rgb(0, 0, 0)");
+    await shot("6-yeniden-baglaniyor");
+    await playing("/8.m3u8");
+    await page.waitForFunction(() => document.body.classList.contains("oynuyor"));
+    assert.deepEqual(await tv(() => [window.tv.opened.length, window.tv.buffers.at(-1), window.tv.saver.at(-1)]), [2, 6, 0]);
+    await one.cutAndBack();
+    await tv(() => window.tv.cut());
+    await sees("Hesap başka bir cihazda açılmış olabilir.");
     await sees("PLAYER_ERROR_CONNECTION_FAILED");
     await focused("Yeniden dene");
     assert.deepEqual(await tv(() => [window.tv.state, window.tv.saver.at(-1)]), ["NONE", 1]);
@@ -195,7 +213,7 @@ async function run() {
     assert.equal(await tv(() => window.tv.state), "NONE");
     await tv(() => { window.tv.online = false; }); // TV uyanınca ağ hemen gelmez
     await hide(tv, false);
-    await sees("Açılıyor");
+    await sees("İnternet bağlantısı yok, gelince açılacak");
     await page.waitForTimeout(300);
     assert.equal(await tv(() => window.tv.state), "NONE");
     await tv(() => { window.tv.online = true; });
@@ -234,7 +252,7 @@ async function run() {
   /** Açılırken vazgeçme, açılmayan yayın, sessiz yayın. */
   async function troubles() {
     const one = await linked("kullanici");
-    const { key, sees, focused, tv, playing, page } = one;
+    const { key, sees, focused, tv, playing, page, shot } = one;
     await focused("TRT 1");
     await tv(() => { window.tv.delay = 400; });
     await key("ok");
@@ -261,17 +279,92 @@ async function run() {
     await playing("/1.m3u8");
     await sees("TV bu yayının sesini çalamıyor.");
 
-    // Listenin arkasında kopan yayın sessizce kaybolmaz
+    // Listenin arkasında kopan yayın kendisi döner; liste ve odak yerinden oynamaz
     await key("back");
-    await focused("TRT 1");
+    await key("down");
+    await focused("Deneme Kanalı");
+    await tv(() => { window.tv.delay = 300; window.tv.cut(); });
+    await sees("Yeniden bağlanıyor");
+    await focused("Deneme Kanalı");
+    await page.waitForFunction(() => !document.getElementById("app").innerText.includes("Yeniden bağlanıyor"));
+    assert.equal(await tv(() => window.tv.state), "PLAYING");
+    await focused("Deneme Kanalı");
+    // Geri gelmezse nedeni listede yazar
+    await one.cutAndBack();
     await tv(() => window.tv.cut());
-    await sees("Yayın kesildi.");
+    await sees("Hesap başka bir cihazda açılmış olabilir.");
+    await focused("Deneme Kanalı");
+    await shot("12-arkada-durdu");
+    await key("up");
     await key("up");
     await focused("Yeniden dene");
     await key("ok");
     await playing("/1.m3u8");
     await key("back");
-    assert.doesNotMatch(await one.text(), /Yayın kesildi/);
+    assert.doesNotMatch(await one.text(), /başka bir cihazda/);
+    await one.close();
+  }
+
+  /** İnternet kesilir ve gelir; beklerken vazgeçilen yayın sonradan açılmaz. */
+  async function brokenNet() {
+    const one = await linked("kullanici");
+    const { page, key, sees, focused, tv, playing, later, shot } = one;
+    const opened = () => tv(() => window.tv.opened.length);
+    const offline = "İnternet bağlantısı yok, gelince açılacak";
+    await focused("TRT 1");
+    await key("ok");
+    await playing("/1.m3u8");
+    await tv(() => { window.tv.online = false; window.tv.cut(); });
+    await sees(offline);
+    await shot("13-internet-yok");
+    assert.equal(await tv(() => window.tv.saver.at(-1)), 1);
+    await later(60_000);
+    assert.equal(await opened(), 1);
+    await tv(() => { window.tv.online = true; });
+    await playing("/1.m3u8");
+    assert.deepEqual([await opened(), await tv(() => window.tv.saver.at(-1))], [2, 0]);
+
+    // Ağ geçidi var ama ne sağlayıcı ne sunucu yanıt veriyor
+    await page.route(`${SITE}/tv/yokla`, (route) => route.abort());
+    await tv(() => { window.tv.refuse = "/live/"; window.tv.cut(); });
+    await sees(offline);
+    await page.unrouteAll();
+    await tv(() => { window.tv.refuse = undefined; });
+    await later(15_000);
+    await playing("/1.m3u8");
+
+    // Beklerken Geri
+    await tv(() => { window.tv.online = false; window.tv.cut(); });
+    await sees(offline);
+    await key("back");
+    await focused("TRT 1");
+    assert.doesNotMatch(await one.text(), /İnternet/);
+    let count = await opened();
+    await tv(() => { window.tv.online = true; });
+    for (let i = 0; i < 3; i++) await later(15_000);
+    await page.waitForTimeout(200);
+    assert.deepEqual([await opened(), await tv(() => window.tv.state)], [count, "NONE"]);
+
+    // Beklerken Ana Ekran: uzaktayken açılmaz, dönünce açılır
+    await key("ok");
+    await playing("/1.m3u8");
+    await tv(() => { window.tv.online = false; window.tv.cut(); });
+    await sees(offline);
+    await hide(tv, true);
+    count = await opened();
+    await tv(() => { window.tv.online = true; });
+    for (let i = 0; i < 3; i++) await later(15_000);
+    await page.waitForTimeout(200);
+    assert.equal(await opened(), count);
+    await hide(tv, false);
+    await playing("/1.m3u8");
+
+    // Kısa duraklama söylenir, yayın yeniden açılmaz
+    count = await opened();
+    await tv(() => window.tv.stall(2_500));
+    await sees("Yükleniyor");
+    await page.waitForFunction(() => !document.getElementById("app").innerText.includes("Yükleniyor"));
+    assert.equal(await opened(), count);
     await one.close();
   }
 
@@ -411,7 +504,7 @@ async function run() {
     await hide(tv, true);
     await tv(() => { window.tv.online = false; });
     await hide(tv, false);
-    await sees("Açılıyor");
+    await sees("İnternet bağlantısı yok, gelince açılacak");
     await key("back");
     await focused("TRT 1");
     await tv(() => { window.tv.online = true; });
@@ -617,7 +710,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   for (const trial of chosen(wholeWay, lostAnswer)) await trial();
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, listening, otherAccount, otherWays, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
+  const queue = chosen(measures, listening, otherAccount, otherWays, brokenNet, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
   await Promise.all([1, 2, 3].map(async () => {
     for (let trial = queue.shift(); trial; trial = queue.shift()) await trial();
   }));

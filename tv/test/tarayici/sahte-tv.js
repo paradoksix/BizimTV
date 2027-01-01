@@ -8,9 +8,9 @@
     /** Bu metni içeren adresler açılmaz. */
     refuse: undefined,
     tracks: ["VIDEO", "AUDIO"],
-    /** Oynayan yayını koparır. */
     /** Veri gelmez: süre durur, sonra sürer. */
     stall: (ms) => { stalled = true; listener.onbufferingstart?.(); setTimeout(() => { stalled = false; listener.onbufferingcomplete?.(); }, ms); },
+    /** Oynayan yayını koparır. */
     cut: () => listener.onerror("PLAYER_ERROR_CONNECTION_FAILED"),
   });
   let stalled = false;

@@ -1,12 +1,12 @@
 import { type ErrorCode, SourceError } from "../../src/core/errors.ts";
-import type { Channel, Fetch, Source } from "../../src/core/types.ts";
-import { playerText } from "./messages.ts";
+import type { Fetch, Source } from "../../src/core/types.ts";
+import { Broadcast } from "./broadcast.ts";
+import { reconnectingText, STALLED_TEXT } from "./messages.ts";
 import { connect, Library, streams, tvFetch } from "./library.ts";
 import { actionOf, Navigator } from "./navigation.ts";
 import { acknowledge, newDeviceKey } from "./pairing.ts";
 import { fetchPicture, Light, Pictures } from "./pictures.ts";
 import { samsung } from "./platform.ts";
-import { Player, type PlayerState } from "./player.ts";
 import { liveScreen } from "./screens/live.ts";
 import { manualScreen } from "./screens/manual.ts";
 import { pairingScreen } from "./screens/pairing.ts";
@@ -19,11 +19,12 @@ const REFRESH_MS = 12 * 3_600_000;
 const LINK_MS = 30_000;
 /** Sağlayıcıya ulaşılamadıysa liste bu aralıkla yeniden denenir; TV açılırken ağ geç gelebilir. */
 const RETRY_MS = 60_000;
-/** TV uyanınca ağ hemen gelmez; en çok bu kadar beklenir. */
-const WAKE_MS = 15_000;
+const PROBE_TIMEOUT_MS = 5_000;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const serverFetch: Fetch = (url, init) => fetch(url, init);
+/** Sağlayıcı yanıt vermeyince internetin olup olmadığı buradan anlaşılır. */
+const probe = () => fetch(`${SERVER}/tv/yokla`, { cache: "no-store", signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) }).then(({ ok }) => ok, () => false);
 
 /** Depo açılamazsa uygulama yine çalışır; kayıt uygulama kapanınca gider. */
 function memoryStore(): Store {
@@ -53,105 +54,88 @@ async function main(): Promise<void> {
 
   /** Kullanılan hesap. Yenisi gelince nesne de değişir; eskisinin geç biten işleri böyle ayrılır. */
   let account: { saved: SavedAccount; library?: Library; problem?: ErrorCode; busy: boolean } | undefined;
-  let current: Channel | undefined;
-  let state: PlayerState = { kind: "idle" };
-  let resume = false;
-  /** Uyanışta ağ beklenirken açılacak yayın; vazgeçilince boşalır. */
-  let waking: Channel | undefined;
   let retrying: ReturnType<typeof setTimeout> | undefined;
-  /** Yayın listenin arkasındayken kesildiyse nedeni. */
-  let lost: string | undefined;
   /** Ekranda kod var. O sırada "aldım" denirse sunucu o kodu bırakılmış sayar. */
   let pairingOpen = false;
 
+  let saverOff = false;
+
+  const single = () => account?.library?.account?.maxConnections === 1;
+
   const navigator = new Navigator(root, () => {
-    player.close();
+    broadcast.close();
     platform.exit();
   });
 
   // Yayın
 
-  const player = new Player(platform.av, (next) => {
-    const wasPlaying = state.kind === "playing";
-    state = next;
-    const playing = next.kind === "playing";
-    document.body.classList.toggle("oynuyor", playing);
-    if (playing !== wasPlaying) platform.screenSaver(!playing);
-    full.state(next);
-    const behind = !full.el.isConnected || full.el.hidden;
-    const before = lost;
-    if (next.kind === "failed" && behind) lost = playerText(next.code, single());
-    else if (next.kind !== "idle") lost = undefined;
-    if (lost !== before) live.status();
-    if (!playing || !account || !current) return;
-    const { saved, library } = account;
-    const format = streams(saved.source, library!.account!, current, saved.format)[next.index]?.format;
-    if (format && format !== saved.format) void keep(account, { format });
+  const broadcast: Broadcast = new Broadcast({
+    av: platform.av,
+    online: platform.online,
+    probe,
+    urls: (channel) => {
+      const { saved, library } = account ?? {};
+      return saved && library?.account ? streams(saved.source, library.account, channel, saved.format) : [];
+    },
+    single,
+    onState: (state) => {
+      document.body.classList.toggle("oynuyor", state.kind === "playing");
+      // İnternet beklenirken ve yayın durunca ekranda sabit yazı kalır; ekran koruyucu açılsın.
+      const awake = state.kind === "opening" || state.kind === "playing" || (state.kind === "reconnecting" && !state.offline);
+      if (awake !== saverOff) platform.screenSaver(!(saverOff = awake));
+      full.state(state);
+      live.status();
+    },
+    onFormat: (format) => void (account && format !== account.saved.format && keep(account, { format })),
+    onWatched: () => {},
   });
 
-  const single = () => account?.library?.account?.maxConnections === 1;
+  /** Yayın listenin arkasındayken söylenecek olan. */
+  function trouble(): string | undefined {
+    const { state } = broadcast;
+    if (state.kind === "reconnecting") return reconnectingText(state.offline);
+    if (state.kind === "playing" && state.stalled) return STALLED_TEXT;
+    return state.kind === "stopped" ? state.text : undefined;
+  }
 
   const full = playerScreen({
     pictures,
     light,
-    single,
-    onRetry: () => current && play(current),
+    onRetry: () => broadcast.retry(),
     onLeave: () => navigator.back(),
     // Açılırken vazgeçildiyse yayın başlamasın; oynuyorsa listenin arkasında sürer.
     onHidden: () => {
-      waking = undefined;
-      if (state.kind !== "playing") player.close();
+      if (broadcast.state.kind !== "playing") broadcast.close();
     },
   });
 
-  function play(channel: Channel): void {
-    if (!account?.library?.account) return;
-    waking = undefined;
-    current = channel;
-    full.channel(channel);
-    const { saved, library } = account;
-    player.open(streams(saved.source, library.account!, channel, saved.format).map(({ url }) => url));
-  }
-
-  document.addEventListener("visibilitychange", async () => {
-    if (document.hidden) {
-      resume = state.kind === "playing" || state.kind === "opening" || waking !== undefined;
-      waking = undefined;
-      // Kesilen yayında açık bir şey yoktur; nedeni ekranda kalır.
-      if (state.kind !== "failed") player.close();
-      return;
-    }
-    if (!resume || !current) return;
-    resume = false;
-    const channel = (waking = current);
-    full.channel(channel);
-    full.state({ kind: "opening" });
-    for (let waited = 0; waited < WAKE_MS && !platform.online(); waited += 200) await wait(200);
-    // Beklerken başka kanal seçilmiş ya da vazgeçilmiş olabilir.
-    if (waking === channel) play(channel);
-  });
+  document.addEventListener("visibilitychange", () => (document.hidden ? broadcast.sleep() : broadcast.wake()));
 
   // Hesap
 
   const live = liveScreen({
-    view: () => ({
-      ...(account?.library ? { categories: account.library.categories } : {}),
-      ...(account?.library?.at ? { at: account.library.at } : {}),
-      ...((account?.library?.problem ?? account?.problem) ? { problem: (account.library?.problem ?? account.problem)! } : {}),
-      ...(lost ? { lost } : {}),
-      busy: account?.busy ?? false,
-    }),
+    view: () => {
+      const { library, problem = library?.problem, busy = false } = account ?? {};
+      const lost = trouble();
+      return {
+        ...(library ? { categories: library.categories } : {}),
+        ...(library?.at ? { at: library.at } : {}),
+        ...(problem ? { problem } : {}),
+        ...(lost ? { lost } : {}),
+        busy,
+      };
+    },
     pictures,
     light,
-    playing: () => state.kind === "playing",
+    playing: () => broadcast.state.kind === "playing",
     onOpen: (channel) => {
-      const same = current?.id === channel.id && state.kind === "playing";
-      if (!same) play(channel);
+      const { state } = broadcast;
+      if (!(state.kind === "playing" && state.channel.id === channel.id)) broadcast.open(channel);
       navigator.open(full);
     },
     onRetry: () => {
-      if (lost && current) {
-        play(current);
+      if (trouble()) {
+        broadcast.retry();
         navigator.open(full);
       } else if (account) {
         void refresh(account);
@@ -219,8 +203,7 @@ async function main(): Promise<void> {
   }
 
   function start(saved: SavedAccount, list?: LiveList): void {
-    player.close();
-    current = lost = undefined;
+    broadcast.forget();
     const mine: NonNullable<typeof account> = (account = { saved, busy: false });
     if (list) mine.library = library(mine, list);
     live.update();
@@ -265,7 +248,7 @@ async function main(): Promise<void> {
 
   // Açılış
 
-  if (TRIAL) installTrial({ channels: () => live.channels, reopen: () => current && play(current), press: (action) => navigator.press(action, false), source: () => account?.saved.source });
+  if (TRIAL) installTrial({ channels: () => live.channels, reopen: () => broadcast.retry(), press: (action) => navigator.press(action, false), source: () => account?.saved.source });
 
   document.addEventListener("keydown", (event) => {
     const action = actionOf(event.keyCode);
