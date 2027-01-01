@@ -1,61 +1,13 @@
 // Kurulum sayfasını gerçek tarayıcıda, yerel Worker ve uydurma sağlayıcıyla dener.
-// Playwright bu ortamda önceden kuruludur, projenin bağımlılığı değildir.
 const assert = require("node:assert/strict");
-const { spawn } = require("node:child_process");
-const { mkdtempSync, mkdirSync } = require("node:fs");
-const { tmpdir } = require("node:os");
-const { join } = require("node:path");
-const { chromium } = require("playwright");
+const { finish, openPage, serve } = require("./sunucu.cjs");
 
 const SITE = "http://localhost:8799";
 const PANEL = "http://localhost:8800";
-const SHOTS = process.env.E2E_SHOTS;
-const key = Buffer.from("0123456789abcdef0123456789abcdef").toString("base64");
-
-const children = [];
-function start(command, args) {
-  const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
-  child.log = "";
-  for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => (child.log += chunk));
-  children.push(child);
-  return child;
-}
-function stopAll() {
-  for (const child of children) {
-    try { process.kill(-child.pid, "SIGTERM"); } catch {}
-  }
-}
-async function ready(url, child) {
-  for (let i = 0; i < 100; i++) {
-    if (await fetch(url).then(() => true, () => false)) return;
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
-  throw new Error(`${url} açılmadı\n${child.log}`);
-}
 
 async function run() {
-  await ready(`${PANEL}/_sayac`, start("node", ["mock/serve.ts", "8800"]));
-  const state = mkdtempSync(join(tmpdir(), "bizimtv-e2e-"));
-  await ready(SITE, start("npx", [
-    "wrangler", "dev", "--port", "8799", "--persist-to", state, "--show-interactive-dev-session=false",
-    "--var", "SETUP_PASSWORD:deneme-parola", "--var", `CONFIG_KEY:${key}`,
-  ]));
-
-  const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
-  page.setDefaultTimeout(10_000);
-  const problems = [];
-  page.on("pageerror", (error) => problems.push(`sayfa hatası: ${error.message}`));
-  page.on("console", (message) => {
-    // 401 yanıtını ve açılmayan logoyu tarayıcı kendiliğinden yazar; beklenen durumlardır.
-    if (message.type() === "error" && !message.location().url.includes("/api/gorsel?") && !/status of 401|ERR_FAILED/.test(message.text())) problems.push(message.text());
-  });
-  const shot = async (name) => {
-    if (!SHOTS) return;
-    mkdirSync(SHOTS, { recursive: true });
-    await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
-  };
-  const visible = (text) => page.getByText(text, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 10_000 });
+  await serve({ site: SITE, panel: PANEL });
+  const { browser, page, problems, shot, visible } = await openPage();
   const fillSource = async (user, password) => {
     await page.getByLabel("Sunucu").fill(PANEL);
     await page.getByLabel("Kullanıcı adı").fill(user);
@@ -429,7 +381,4 @@ async function run() {
   await browser.close();
 }
 
-run().then(
-  () => { stopAll(); console.log("e2e: tamam"); process.exit(0); },
-  (error) => { console.error(error); for (const child of children) console.error(child.log.slice(-1500)); stopAll(); process.exit(1); },
-);
+finish(run);

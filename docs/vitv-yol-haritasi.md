@@ -2,7 +2,11 @@
 
 ViTV işine başlayan her oturum önce bunu okur. Kapsam ve kararlar `docs/tizen-uygulamasi-ozellikler.md`, kurulum değerleri `docs/tizen-kurulum.md` içindedir.
 
-**Şu an:** Aşama 0 başlamadı. Uygulama kodu yok; TV'de yalnızca boş deneme uygulaması kurulu.
+**Şu an:** Aşama 0 ve 1 bitti (2026-12-27); D1–D13 ve G1–G3 sonuçları ve tasarıma etkileri 3. bölümde. 2. aşama bitti: tasarımı kullanıcı onayladı (`docs/superpowers/specs/2026-12-27-vitv-design.md`). **3. aşama sürüyor:** sunucu ve `/iptv` sayfasının planını kullanıcı onayladı, kodu çalışma dalında yazıldı, sınandı, iki bağımsız denetimden geçti ve önemli bulguları düzeltildi (2026-12-31, `docs/superpowers/plans/2026-12-27-vitv-sunucu.md`); **iki yayını da çıktı** (2027-01-01): önce PR 21 ile yalnızca `Tv` sınıfı, sonra yollar ve `/iptv`. PR 21'den önceki sürüme geri dönülemez; sorun olursa ona dönülür. Sonra TV uygulamasının planı yazılır. TV uygulamasının kodu yok. "ViTV Deneme" 1.0.2 TV'de, `bizimtv-prova` yayında; yeni deneme gerekmezse ikisi de `tv-deneme/` ile birlikte kaldırılır. Deneme uygulaması (`tv-deneme/`), uydurma yayın sunucusu (`mock/prova.ts`) ve testi `main`'de değil, `claude/friendly-fermat-9r52s5` dalındadır.
+
+**TV uygulamasının planına kalanlar:** `src/core`'un Chromium 120 uyarlaması (5. bölüm), sızıntı taramasının yeni kalıpları, QR üreteci, eklenti sayfasına ViTV bağlantısı ve "Her şeyi sil"in ViTV'ye dokunmadığını yazan not. Uygulamanın konuşacağı yollar sunucu planının "Sunucu yolları" tablosundadır.
+
+**`/iptv` sayfasında ertelenen küçük kusurlar:** gönderme yanıtı beklenirken yeni kod yazılırsa sonuç görünmez; art arda aramada düğme "Aranıyor…" yazısında kalabilir; "Kaldır" onayı açıkken oturum düşerse TV'nin kaldırılmadığı yazmaz; TV bulununca ekran okuyucuya haber verilmez. 1 MB'a yakın yedek parçasının işlemci süresi yayından sonra ölçülür.
 
 Aşama bitince bu satırı ve 3. bölümdeki sonuç sütununu güncelle. Yeni oturum buradan devam eder.
 
@@ -24,8 +28,8 @@ Her aşama bitti ölçütü sağlanınca kapanır. 2. aşamanın tasarımı onay
 1. İskelet: `src/core` uyarlaması, eşleştirme, kanal listesi, bir kanalın oynaması
 2. Canlı TV: kategoriler, arama, favoriler, kanal değiştirme, program bilgisi, yeniden bağlanma, buffer
 3. Film ve dizi: raflar, ayrıntı, kaldığı yerden devam, sonraki bölüm, ses ve altyazı
-4. Profiller, renkli tuşlar, gizleme ve sıralama, ayarlar
-5. Dayanıklılık: internet kesintisi, arka plan ve dönüş, bellek, tanılama; gerekiyorsa yedekleme
+4. Profiller, yedekleme, renkli tuşlar, gizleme ve sıralama, ayarlar
+5. Dayanıklılık: internet kesintisi, arka plan ve dönüş, bellek, tanılama
 
 ## 2. Çalışma düzeni
 
@@ -49,30 +53,30 @@ Her aşama bitti ölçütü sağlanınca kapanır. 2. aşamanın tasarımı onay
 
 Önce uydurma sağlayıcı (`mock/`) ve herkese açık test yayınları kullanılır. Gerçek hesap isteyenler (G) biriktirilir ve bir seferde yapılır; D satırları bitmeden hesap istenmez.
 
-**Deneme uygulaması:** çalışma dalında `tv-deneme/` klasöründe durur, kendi kimliğiyle açılır, `main`'e girmez ve denemeler bitince silinir. TV'deki boş ViTV'nin üstüne kurulmaz; o, D13 için yerinde kalır.
+**Deneme uygulaması:** çalışma dalında `tv-deneme/` klasöründe durur, kendi kimliğiyle açılır, `main`'e girmez ve denemeler bitince silinir. TV'deki boş ViTV'nin üstüne kurulmaz; o, D13 için yerinde kalır. Menüden seçilir ya da bilgisayardan `calistir("D7")` ile başlatılır. `node tv-deneme/dene.cjs` onu TV'siz yürütür. G denemelerinde hesap yalnızca bellekte tutulur, diske yazılmaz; kayda kanal ve film adı, adres ve şifre düşmez (`dene.cjs` sınar).
 
-**Uydurma sağlayıcı:** `bizimtv-prova` adıyla yayında (`wrangler.prova.jsonc`), `http` üzerinden de yanıt veriyor ve CORS başlığı göndermiyor, yani D4'e uygun. Eklenecekler, önce testle: hiç bitmeyen ve istenince kesilen TS (D3), gelen User-Agent'ı geri söyleme (D4), büyük arşiv (D10), örnek dosyalar (D8, D9). Örnekler buluttaki `ffmpeg` ile üretilir. Yeniden yayımlamadan önce kullanıcıya sorulur.
+**Uydurma sağlayıcı:** `bizimtv-prova` adıyla yayında (`wrangler.prova.jsonc`), `http` üzerinden de yanıt veriyor ve CORS başlığı göndermiyor, yani D4'e uygun. Eklenenler `mock/prova.ts` başında yazar: bitmeyen ve üç türlü kesilen TS (D3), User-Agent (D4), örnek dosyalar (D8, D9; `tv-deneme/ornek.sh` üretir), `buyuk-arsiv` hesabı (D10), anahtarla açılan sonuç kaydı (D1 olmazsa yedek yol). 2026-12-26'da yayımlandı; yeniden yayımlamadan önce kullanıcıya sorulur. Sonuç kaydının anahtarı depoda yoktur. Örnekleri GitHub'daki çalışma dalından okur, dal silinmeden önce prova da kaldırılır. `test/core/prova.test.ts` örnek dosyalara bağlıdır, `tv-deneme/` silinince birlikte silinir.
 
 **G denemeleri:** hesabı kullanıcı sağlar ve bilgileri yalnızca kendisi, TV'de girer. Hesap tek bağlantılı olabilir ve yalnızca TS verebilir; o sırada başka yerde açılmaz. Hata ayıklama bağlantısı kapalı tutulur, çünkü istek adreslerinde şifre görünür. Bitince uygulamanın verisi silinir.
 
 | No | Deneme | Geçer | Geçmezse | Sonuç |
 |---|---|---|---|---|
-| D1 | Uygulamayı hata ayıklama kipinde açma (SDK'nın `tz run -d` komutu), bilgisayardan Chrome ile bağlanma | Konsol kaydı okunuyor, sayfa yenilenebiliyor. Motor sürümü de buradan okunur | Uygulama kaydını ekranda gösterir ya da bilgisayardaki küçük bir alıcıya yollar (güvenlik duvarı izni ister, kullanıcıya sorulur) | |
-| D2 | `localStorage` ve IndexedDB'ye değer yaz, üstüne yeni sürüm kur | Değerler duruyor | Yedekleme ilk sürüme girer. **Beklenen sonuç budur:** Samsung belgesi böyle yazıyor, SDK da kurmadan önce eski sürümü kaldırıyor | |
-| D3 | AVPlay ile hiç bitmeyen MPEG-TS, 20 dakika; sonra yayını sunucudan kes | Oynuyor, kesinti anlaşılıyor, yeniden açılıyor | **Dur, kullanıcıya söyle:** sağlayıcı yalnızca bunu veriyor | |
-| D4 | CORS başlığı vermeyen `http` adresinden `fetch`; gönderilen User-Agent | Yanıt okunuyor | **Dur, kullanıcıya söyle:** listeleri başka yoldan almak mimariyi değiştirir | |
-| D5 | Renk menüsü: uygulamada açılıyor mu, dört tuş geliyor mu, art arda basınca açık kalıyor mu | Üçü de evet | Renkli tuş kullanımı kullanıcıyla yeniden konuşulur | |
-| D6 | CH, sayı, medya, Geri ve Ana Ekran tuşları | Kaydedilen tuşlar geliyor. CH için iki Samsung belgesi çelişiyor | CH yerine yön tuşları | |
-| D7 | Kanal açılış süresi: 4 ve 10 saniyelik buffer | Ölçüldü | — | |
-| D8 | Film içi SRT, TV'nin "Altyazı" ayarı açık ve kapalı; birden çok ses izi | Metin olayla geliyor, ses değişiyor | Altyazı kapsamı kullanıcıyla konuşulur | |
-| D9 | H.264 4K, HEVC 4K, MP2 ve DTS ses örnekleri | Hangi hata kodunun geldiği yazıldı | — | |
-| D10 | Uydurma büyük arşiv: 20.000 kanal, 4.000 film, 2.000 dizi. `mock/` şu an en çok 100 film veriyor, genişletilir | Akıcı geziliyor, uygulama kapanmıyor. Belgeler deneme kurulumu için 120 MB, mağaza için 380 MB sınır yazıyor; hedef 120 | Kategori kategori yükleme | |
-| D11 | `crypto.subtle` ile dışarı verilemeyen anahtar, IndexedDB'de. Chromium 120'de var, TV'de denenmedi | Yeniden açınca çözülüyor | Saklama kullanıcıyla konuşulur | |
-| D12 | Canlı yayındayken Ana Ekran'a çıkıp dönme | Yayın geri geliyor | Yayın baştan açılır | |
-| D13 | Uygulama ertesi gün ve geliştirici modu kapalıyken duruyor mu | Duruyor | Başka yol kullanıcıyla kararlaştırılır | Kapat-aç ve fişten çekmede durdu (2026-12-26) |
-| G1 | Sağlayıcının listesi ve yayını TV'den doğrudan açılıyor | Açılıyor | **Dur, kullanıcıya söyle** | |
-| G2 | Bir canlı kanal 20 dakika, on kanal arka arkaya | Kopmuyor ya da kendisi dönüyor | — | |
-| G3 | MKV filmde ileri ve geri sarma, kaldığı yerden devam | Çalışıyor | — | |
+| D1 | Uygulamayı hata ayıklama kipinde açma (SDK'nın `tz run -d` komutu), bilgisayardan Chrome ile bağlanma | Konsol kaydı okunuyor, sayfa yenilenebiliyor. Motor sürümü de buradan okunur | Uygulama kaydını ekranda gösterir ya da bilgisayardaki küçük bir alıcıya yollar (güvenlik duvarı izni ister, kullanıcıya sorulur) | **Geçti** (2026-12-26), ama `tz run -d` ile değil: o "debug 0" deyip bağlantı noktası vermiyor. Yol: uygulamayı kapat, `sdb shell 0 debug <uygulama kimliği>` ile aç, verdiği bağlantı noktasını `sdb forward` ile bilgisayara al. Konsol okundu, uygulamaya komut gönderildi (`tv-deneme/bag.mjs`). TV: Tizen 10.0, Chromium 130. **Etki:** kayıt için ayrı alıcı gerekmez |
+| D2 | `localStorage` ve IndexedDB'ye değer yaz, üstüne yeni sürüm kur | Değerler duruyor | Yedekleme ilk sürüme girer. **Beklenen sonuç budur:** Samsung belgesi böyle yazıyor, SDK da kurmadan önce eski sürümü kaldırıyor | **Veri silindi** (2026-12-26): kapat-aç'ta duruyordu, 1.0.1 üstüne kurulunca `localStorage` ve IndexedDB boşaldı. SDK ile kurma denendi; mağaza güncellemesi denenmedi. **Etki:** yedekleme ilk sürüme girer (4. bölüm, 4. soru) |
+| D3 | AVPlay ile hiç bitmeyen MPEG-TS, 20 dakika; sonra yayını sunucudan kes | Oynuyor, kesinti anlaşılıyor, yeniden açılıyor | **Dur, kullanıcıya söyle:** sağlayıcı yalnızca bunu veriyor | **Geçti** (2026-12-26). 20 dakika oynadı, 3 saniyeyi aşan donma yok; oynatma süresi gerçek zamanın en çok 1,1 sn gerisinde kaldı, boş bellek değişmedi (485–499 MB). Kesinti anlaşılıyor ve yeniden açılıyor. Sunucu bağlantıyı kapatınca ya da koparınca, eldeki tampon bittikten sonra (yaklaşık 7 sn) "yayın bitti" olayı geliyor. Sunucu bağlı kalıp susunca olay gelmiyor, durum hep `PLAYING`; yalnızca oynatma süresinin durmasından anlaşılıyor. Yeniden açma yaklaşık 1 sn. Kısa tampon olayı 181 kez geldi, çoğu ilk üç dakikada, oynatma süresi buna rağmen ilerledi; görüntüye yansıyıp yansımadığına gözle bakılmadı. **Etki:** donma bekçisi oynatma süresini izler; "yükleniyor" göstergesi her tampon olayında değil, süre durunca çıkar |
+| D4 | CORS başlığı vermeyen `http` adresinden `fetch`; gönderilen User-Agent | Yanıt okunuyor | **Dur, kullanıcıya söyle:** listeleri başka yoldan almak mimariyi değiştirir | **Geçti** (2026-12-26): `http` yanıtı CORS başlığı olmadan okundu. `fetch` tarayıcı kimliğini (`Mozilla/5.0 (SMART-TV; … Tizen 10.0) …`), AVPlay `samsung-agent/1.1` gönderiyor. **Etki:** mimari değişmez; User-Agent'a bakan sağlayıcı ikisini ayrı görür, G1'de bakılır |
+| D5 | Renk menüsü: uygulamada açılıyor mu, dört tuş geliyor mu, art arda basınca açık kalıyor mu | Üçü de evet | Renkli tuş kullanımı kullanıcıyla yeniden konuşulur | **Kısmen geçti** (2026-12-27): menü uygulamada açılıyor, dört rengin tuşu da geliyor. Menü her basışta kapanıyor, yeniden basmak için 123 ile açmak gerekiyor. **Etki:** renkli tuş art arda basılan işlere verilmez; kullanımı tasarımda kullanıcıyla konuşulur |
+| D6 | CH, sayı, medya, Geri ve Ana Ekran tuşları | Kaydedilen tuşlar geliyor. CH için iki Samsung belgesi çelişiyor | CH yerine yön tuşları | **Geçti** (2026-12-27): CH yukarı `ChannelUp`, CH aşağı `ChannelDown`, CH'ye basma `Guide` gönderiyor; Geri ve yön tuşları geliyor. Sayı tuşları denenmedi, oynat/duraklat'tan kayıt gelmedi. Kullanıcı duraklatmak için yön tuşlarının ortasındaki OK'u kullanıyor (`Enter`). Ana Ekran uygulamaya gizlenme olayı olarak geliyor (D12). **Etki:** kanal değiştirme CH ile yapılır, CH'ye basınca kanal listesi ya da rehber açılabilir; film izlerken OK oynatır ve duraklatır, ayrı tuşa güvenilmez |
+| D7 | Kanal açılış süresi: 4 ve 10 saniyelik buffer | Ölçüldü | — | **Ölçüldü** (2026-12-26, üçer kez, oynatma süresinin ilerlemesine göre). Sunucu önceden veri biriktirmeyen TS: 4 sn 5,0–6,0 sn; 10 sn 5,0–11,1 sn. 10 sn'lik veriyi hemen veren TS: 0,9–1,0 sn; 1,3–2,1 sn. HLS: 1,8–2,3 sn; 1,9–2,0 sn. **Etki:** açılış tamponu 4 sn kalır; süreyi asıl sunucunun ne kadar veriyi hemen verdiği belirliyor |
+| D8 | Film içi SRT, TV'nin "Altyazı" ayarı açık ve kapalı; birden çok ses izi | Metin olayla geliyor, ses değişiyor | Altyazı kapsamı kullanıcıyla konuşulur | **Geçti** (2026-12-27), TV'nin "Altyazı" ayarı kapalıyken de açıkken de aynı: SRT metni iz seçmeden olayla geldi, iki altyazı arasında geçildi, ses izi değişti, ileri ve geri sarma 0,4 sn'nin altında. Türkçe harfler doğru. Altyazının dili boş geliyor, ses izininki geliyor. Kalın (300 Hz) ses izi ilk turda duyulmadı, ses açılınca duyuldu. İzleyen altyazıları sırayla gördü, üst üste çift yazı bildirmedi. **Etki:** altyazıyı uygulama çizer, TV ayarı şart değil; dil adı yoksa "Altyazı 1, 2" yazılır |
+| D9 | H.264 4K, HEVC 4K, MP2 ve DTS ses örnekleri | Hangi hata kodunun geldiği yazıldı | — | **Yazıldı** (2026-12-27, izleyen baktı). H.264 4K 25 kare, HEVC 4K 50 kare, AC3 ve MP2: görüntü ve ses var. H.264 4K 50 kare (düzey 5.2) her denemede hazırlanırken `InvalidAccessError` ile açılmadı; dosya erişilebilirdi ve belge en çok 5.1 diyor. DTS: görüntü var, ses yok, hata gelmiyor; ses izi listesi boş. **Etki:** `InvalidAccessError` hem ağ sorunu hem desteklenmeyen biçim demek, iletide ikisi de söylenir; ses izi yoksa "bu TV bu sesi çalamıyor" denir |
+| D10 | Uydurma büyük arşiv: 20.000 kanal, 4.000 film, 2.000 dizi. `mock/` şu an en çok 100 film veriyor, genişletilir | Akıcı geziliyor, uygulama kapanmıyor. Belgeler deneme kurulumu için 120 MB, mağaza için 380 MB sınır yazıyor; hedef 120 | Kategori kategori yükleme | **Çoğu geçti** (2026-12-26): kapanmadı. İndirme listede en çok 0,7 sn, ayrıştırma 0,2 sn, 20.000 kanalda arama 0,18 sn. Kanal listesi 50 kare/sn, 50 ms'yi aşan 1 kare. Afişler 45 kare/sn, 50 ms'yi aşan 31 kare, en uzunu 1 sn. Boş bellek 483 MB'den 416 MB'ye indi; uygulamanın kendi kullanımı okunamadı (`performance.memory` sabit 10 MB), yani 120 MB hedefi doğrulanmadı. Afişlerin hepsi aynı görseldi. **Etki:** listeler bir kerede yüklenebilir, yalnızca görünen satırlar çizilir; afişler kaydırma durunca yüklensin |
+| D11 | `crypto.subtle` ile dışarı verilemeyen anahtar, IndexedDB'de. Chromium 120'de var, TV'de denenmedi | Yeniden açınca çözülüyor | Saklama kullanıcıyla konuşulur | **Geçti** (2026-12-26): uygulama kapatılıp açılınca çözüldü, anahtar dışarı verilemedi. Üstüne kurunca D2 gibi silindi. **Etki:** şifreli saklama yapılabilir; yedek bu anahtara güvenemez |
+| D12 | Canlı yayındayken Ana Ekran'a çıkıp dönme | Yayın geri geliyor | Yayın baştan açılır | **Geçti** (2026-12-27, görüntü ve ses döndü). `suspend`/`restoreAsync`: 25 sn sonra dönüşte 12,7 ve 12,9 sn sürdü, eski konumdan devam etti. Çıkarken kapatıp dönünce yeniden açma: 1,1 ve 1,6 sn. İkisi ikişer kez denendi. **Etki:** canlı yayın çıkarken kapatılır, dönünce baştan açılır |
+| D13 | Uygulama ertesi gün ve geliştirici modu kapalıyken duruyor mu | Duruyor | Başka yol kullanıcıyla kararlaştırılır | **Geçti** (2026-12-27). Ertesi gün iki uygulama da duruyordu. Geliştirici modu kapatılıp TV yeniden başlatıldıktan sonra deneme uygulaması açıldı, kayıtlı verisi ve anahtarı yerindeydi; o sırada TV bilgisayardan bağlantı kabul etmiyordu. Kapat-aç ve fişten çekmede de durmuştu (2026-12-26). **Etki:** geliştirici modu yalnızca kurarken açılır |
+| G1 | Sağlayıcının listesi ve yayını TV'den doğrudan açılıyor | Açılıyor | **Dur, kullanıcıya söyle** | **Geçti** (2026-12-27). Hesap yalnızca TS veriyor ve tek bağlantıya izin veriyor. Binlerce öğelik canlı, film ve dizi listelerinin hepsi birlikte 2 saniyenin altında okundu. 4K HEVC ve E-AC3 sesli kanal oynadı, 8 sn'de açıldı. **Etki:** mimari değişmez, listeler açılışta yüklenir |
+| G2 | Bir canlı kanal 20 dakika, on kanal arka arkaya | Kopmuyor ya da kendisi dönüyor | — | **Kendisi dönüyor** (2026-12-27). On kanalın onu da açıldı: beşi 1,2–1,4 sn, beşi 4–5 sn. H.264, MPEG-2 ve MP2 türü ses sorunsuz. 20 dakikada yayın üç kez koptu (14., 15,5. ve 20. dakika), üçü de `PLAYER_ERROR_CONNECTION_FAILED` olayıyla anlaşıldı; ilk denemede geri açıldı (9,1, 1,2 ve 1,2 sn). İzleyen "ara sıra" takılma gördü. Kopmanın sağlayıcıdan mı ağdan mı geldiği belli değil. **Etki:** yeniden bağlanma ilk sürümün zorunlu parçası; kopunca son görüntü yerine kısa bir "yeniden bağlanıyor" gösterilir |
+| G3 | MKV filmde ileri ve geri sarma, kaldığı yerden devam | Çalışıyor | — | **Geçti** (2026-12-27). MKV filmde ileri ve geri sarma 3–7,5 sn sürdü, doğru yere gitti. Film kapatılıp açıldıktan sonra kaldığı yere sarma 3,2 sn, açılışla birlikte yaklaşık 6 sn. Film çok sayıda ses izi içeriyordu. **Etki:** sarma sürerken gösterge çıkar, art arda basışlar tek sarmada birleştirilir; ses izi listesi kaydırılabilir olur |
 
 D3 için yedek yol, `test/e2e/kopma.mjs` içindeki üreteci bilgisayarda çalıştırmaktır; `ffmpeg` ve güvenlik duvarı izni ister, bilgisayarda ikisi de yok.
 
@@ -80,21 +84,32 @@ D3 için yedek yol, `test/e2e/kopma.mjs` içindeki üreteci bilgisayarda çalı�
 
 **Kullanıcıya sorulacaklar** (teker teker, tasarım aşamasında):
 
-1. Eklentide kayıtlı hesap "TV'ye gönder" ile aktarılabilsin mi? Öneri: evet; eklentinin kaydı silinmez.
-2. Aynı hesap iki yerde açılınca kim kalsın? Öneri: son açan. ViTV sınırlı sayıda dener, sonra "başka cihazda açılmış olabilir" der.
-3. PIN gelmeden yetişkin kategorileri Ayarlar'dan açılabilsin mi? Öneri: evet, onayla.
-4. D2 veriyi siliyorsa yedek nerede dursun? "Profiller yalnızca TV'de" kararını değiştirebilir.
-5. ViTV'nin görünümü. `DESIGN.md` yalnızca kurulum sayfası içindir.
+1. Eklentide kayıtlı hesap "TV'ye gönder" ile aktarılabilsin mi? **Karar (2026-12-27): evet.** Kullanıcı kurulum sayfasında kodu onaylar, sayfa göndermeden önce ayrıca onay ister ve şifreyi göstermez. Eklentinin kaydı değişmez; başka bir hesabı elle girme seçeneği de durur. Aynı onayla yedek de geri gelir.
+2. Aynı hesap iki yerde açılınca kim kalsın? **Karar (2026-12-27): son açan.** ViTV sınırlı sayıda dener; yayın hemen yine kesiliyorsa durur, "Hesap başka bir cihazda açılmış olabilir" ve "Yeniden dene" gösterir. İnternet kesintisi ayrıdır: bekler, bağlantı gelince sürdürür.
+3. PIN gelmeden yetişkin kategorileri Ayarlar'dan açılabilsin mi? **Karar (2026-12-27): evet, onayla.** Yalnızca açan profilde görünür. Profillerin şifresi olmadığı için bu bir koruma değildir; kullanıcıya söylendi.
+4. Yedek nerede dursun? **Karar (2026-12-27): kullanıcının kendi sunucusunda.** IPTV şifresi yedeğe girmez.
+5. ViTV'nin görünümü. **Karar (2026-12-27): Apple cihazlarının tasarım anlayışı; ilk iki taslaktan A ("Sade") temel alınır, daha şık olur, başarımı çok düşürmez.** Buna göre çizilen beş ekranı kullanıcı onayladı (ana sayfa, filmler, canlı TV, kanal açılırken, oynatıcı); dizi, arama, ayarlar, eşleştirme ve profil ekranları sonradan çizildi ve tasarımla birlikte onaylandı (2026-12-27). Hepsi kullanıcının Claude hesabındaki "ViTV ekran taslakları" sayfasında. `DESIGN.md` yalnızca kurulum sayfası içindir.
+
+6. Yapım yolu. **Karar (2026-12-27): hazır arayüz paketi yok.** Düz TypeScript; seçenekler tasarım belgesinde.
+
+**Görünüm kuralları** (onaylanan taslaktan)
+
+- Ekran ışığını seçili öğeden alır: afişin ya da logonun küçültülüp bir kez yumuşatılmış hâli (yaklaşık 64×36) küçük bir katman olarak büyütülür. Canlı bulanıklık (`backdrop-filter`, `filter`) kullanılmaz; hareket yalnızca `transform` ve `opacity` ile olur. TV'deki hızı ilk geliştirme diliminde ölçülür; takılırsa ışık sabitlenir, düzen değişmez.
+- Zemin tam siyah, yazı beyaz, ikincil yazı beyazın %72'si. Renk yalnızca içerikten ve dört kumanda tuşundan gelir.
+- Yazı tipi Mona Sans (OFL), pakete konur: başlık ve sayılarda geniş, metinde normal kesim. En küçük yazı 26 px, liste yazısı 30 px. Samsung listede 38 px öneriyor (`docs/samsung/8-tasarim/apps-screen.md`); 30 px'in uzaktan okunduğuna TV'de bakılır.
+- Ekranda tek odak vardır; beyaz plaka ya da beyaz çerçeveyle gösterilir.
+- Kanalda logo gösterilir, çünkü Xtream kanal için başka görsel vermiyor. Düşük çözünürlüklü logo büyütülmez, logo yoksa kanalın adı yazılır.
+- Kanal açılırken (G2'de 1–5 sn, G1'deki 4K kanalda 8 sn) dönen gösterge yerine kanalın rengi, logosu ve numarası görünür.
 
 **Eşleştirmenin uyması gerekenler**
 
 - Kodu TV gösterir (QR ve elle yazılacak kısa kod). Kullanıcı kodu telefonda, parolayla girilen kurulum sayfasında onaylar.
 - Kısa kod tek başına hesabı vermez: TV en az 128 bitlik kendi anahtarıyla, bir kez alır. Kod denemelerinin ayrı sınırı olur; giriş kilidi paylaşılırsa ev sahibi dışarıda kalır.
-- Öneri: QR adresinin `#` bölümünde TV'nin açık anahtarı bulunur, telefon hesabı onunla şifreler, sunucu yalnızca şifreli metin görür.
+- Telefonda ayrıca şifreleme önerisinden vazgeçildi, nedeni tasarım belgesinde.
 - Geçici kayıt ayrı bir Durable Object'te durur. `Profile` içinde olursa tek alarmı film eşleştirmeyle paylaşır ve silme kaçabilir; `kaydet` kullanılırsa canlı eklentinin hesabı değişir. "Eklentinin durumu değişmedi" testi yazılır.
 - Sunucu adresi depoya yazılmaz; paketlerken git'in görmediği bir dosyadan gelir.
 - Telefon yalnızca biçimi denetler. Bağlantıyı TV sınar, çünkü sağlayıcıya o bağlanacak.
-- IPTV sayfasının "ayarları" neyi değiştirecek? Geçici kopya silindiği için TV'deki hesabı sonradan göremez; tasarımda netleştirilir.
+- IPTV sayfası TV'deki hesabı göremez, geçici kopya silinir. Sayfada ne bulunduğu tasarım belgesinde yazar.
 
 **Saklama**
 

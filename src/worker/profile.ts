@@ -267,6 +267,9 @@ function newToken(): string {
     .replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 
+/** Tek kullanıcı, tek profil. */
+export const profileOf = (env: Env): DurableObjectStub<Profile> => env.PROFILE.get(env.PROFILE.idFromName("profil"));
+
 export class Profile extends DurableObject<Env> {
   now: () => number = Date.now;
 
@@ -360,6 +363,22 @@ export class Profile extends DurableObject<Env> {
     }
   }
 
+  /** Kayıtlı hesaplar, kullanılan başta. Şifre ve M3U adresi verilmez. */
+  async accounts(): Promise<SourceInfo[]> {
+    const active = await this.#secret<Source>("source");
+    const saved = (await this.#savedSources()).map(({ source }) => sourceInfo(source, false));
+    return active ? [sourceInfo(active, true), ...saved] : saved;
+  }
+
+  /** Kayıtlı hesabın tamamı, şifresiyle. Yalnızca TV'ye gönderilirken kullanılır; hiçbir yolun yanıtında dönmez. */
+  async sourceOf(id: unknown): Promise<Source | { error: ErrorCode }> {
+    try {
+      return (await this.#chosenSource({ saved: id ?? null })).source;
+    } catch (error) {
+      return { error: codeOf(error) };
+    }
+  }
+
   async #savedSources(): Promise<SavedSource[]> {
     return (await this.#secret<SavedSource[]>("sources")) ?? [];
   }
@@ -417,7 +436,7 @@ export class Profile extends DurableObject<Env> {
         .slice(0, SHOWN_OPENINGS)
         .map(({ at, channel, agent, client, result }) => ({ at, channel, agent, client, result })),
       settings: await this.#settings(),
-      sources: [...(source ? [sourceInfo(source, true)] : []), ...(await this.#savedSources()).map((saved) => sourceInfo(saved.source, false))],
+      sources: await this.accounts(),
       ...(titles.length > 0 ? { library: this.#matcher.counts(titles, this.now()) } : {}),
     };
   }

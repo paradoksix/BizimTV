@@ -55,7 +55,11 @@ Canlı TV, film ve dizi birlikte gelir.
 - Ortak: IPTV hesabı ve bağlantı, buffer ayarı, kanal ve film listesi, tanılama
 - Uygulama son kullanılan profille açılır, profil ana ekrandan değiştirilir; "her açılışta sor" ayarı da bulunur
 - Profil bir ad ve renkten oluşur, en çok 5 tanedir. İlki kendiliğinden oluşur; tek profil varken profil ekranı çıkmaz
-- Profiller yalnızca TV'de durur, şifreleri yoktur
+- Profiller TV'de durur ve sunucuya yedeklenir, şifreleri yoktur
+
+**Yedek**
+- Favoriler, profiller, kalınan yerler ve ayarlar kullanıcının kendi Cloudflare hesabındaki sunucuya yedeklenir. TV'ye yeni sürüm kurmak kayıtlı veriyi siliyor (D2); güncellemeden sonra telefondan kod onaylanınca yedek geri gelir
+- IPTV şifresi yedeğe girmez
 
 **Renkli tuşlar**
 
@@ -66,7 +70,7 @@ Canlı TV, film ve dizi birlikte gelir.
 | Sarı | Favoriye ekle ya da çıkar | Favoriye ekle ya da çıkar |
 | Mavi | Görüntü oranı | Ara |
 
-- Ses, altyazı, görüntü oranı ve sıralamada ilk basış seçenekleri açar, aynı tuşa yeniden basmak sonrakine geçer ve hemen uygular. Kullanıcının kumandasında renkler ekrandaki menüden, yön tuşlarıyla basılıyor; menüyü kapatıp listede gezmek gerekmesin.
+- Ses, altyazı, görüntü oranı ve sıralamada renkli tuş seçenek listesini açar; listede yön tuşları ve Ok ile gezilir. Hiçbir iş aynı renkli tuşa art arda basmayı gerektirmez: kullanıcının kumandasında renkler ekrandaki menüden basılıyor ve menü her basışta kapanıyor (yol haritası, D5).
 - Favori tek basışta değişir. Kategoriyi gizle bir kez çalışır ve "Geri al" gösterir. Ara, arama ekranını açar. Oynatırken açılan kanal listesinde "Listelerde" sütunu geçerlidir (öneri).
 - Tuşların görevi ekranda renkleriyle yazar.
 - Hepsine renkli tuş olmadan, yön tuşları ve Ok ile de ulaşılır (`docs/samsung/8-tasarim/input-methods.md`).
@@ -81,7 +85,6 @@ Canlı TV, film ve dizi birlikte gelir.
 - Altyazı boyutu, rengi ve gecikmesi
 - Açılışta son kanal, favoriler ya da ana sayfa
 - HLS kalite sınırı, özel User-Agent
-- Ayar, favori ve kalınan yeri yedekleme. Samsung belgesi deneme kurulumunun eski sürümü ve verisini sildiğini yazıyor; TV'de doğrulanırsa **ilk sürüme alınır**, hesap da kapsama girer. Yedeğin yeri kararlaştırılmadı, kullanıcıya sorulur (profiller yalnızca TV'de duracaktı)
 
 ## 3. Olmayacaklar
 
@@ -105,11 +108,16 @@ Kullanıcının verdikleri:
 - Kurulum sitesi eklentiyle ortaktır ve aynı sunucuyu kullanır. İki ayrı sayfa olur: "eklenti kurulumu" ve "IPTV kurulumu ve ayarları". Amaç verimlilik, maliyetin artmaması.
 - Uygulama sıfırdan yazılır, `src/core` yeniden kullanılır. OpenIPTV (MIT) yalnızca başvuru kaynağıdır.
 - Telefondan girilen hesap TV'ye kodla eşleştirilerek geçer. Sunucudaki geçici kopya, TV hesabı alınca hemen, almazsa 10 dakika sonra silinir.
+- Eklentide kayıtlı hesap yeniden yazılmadan, kurulum sayfasından onaylanarak ViTV'ye gönderilebilir (2026-12-27).
+- Aynı hesap iki cihazda açılırsa yayın son açanda kalır; ViTV sınırlı sayıda dener ve durur (2026-12-27).
+- Yetişkin kategorileri baştan gizlidir; PIN gelmeden de Ayarlar'dan onayla, yalnızca açan profil için açılabilir (2026-12-27).
 - Numarayla kanal değiştirme olur. Kullanıcının kendi kumandasında sayı tuşu yok, onun için öncelikli değil.
 - Buffer kullanıcı tarafından ayarlanabilir.
 - Favoriler ve "izlemeye devam et" olur.
 - Canlı TV, film ve dizi ilk sürümde birlikte gelir.
-- Ses ve altyazı seçeneklerine renkli tuşlardan erişilir; atama 1. bölümdeki tablodur. Renk menüsü TV'de denenince kullanım değişebilir.
+- Ses ve altyazı seçeneklerine renkli tuşlardan erişilir; atama 1. bölümdeki tablodur. Renk menüsü TV'de denendi (D5); art arda basış isteyen iş verilmez.
+- Favoriler, profiller ve izleme geçmişi kullanıcının kendi sunucusuna yedeklenir (2026-12-27). Bu, "profiller yalnızca TV'de durur" kararının yerini alır.
+- Görünüm Apple cihazlarının tasarım anlayışına yakın olur. İlk iki taslaktan A ("Sade") temel alınır, daha şık olur, başarımı çok düşürmez; buna göre çizilen beş ekran onaylandı (2026-12-27).
 - İzleyen profili olur; uygulama son kullanılan profille açılır. Ayrıntılar 1. bölümde.
 
 SDK, sertifika ve TV'ye ilk deneme: `docs/tizen-kurulum.md`
