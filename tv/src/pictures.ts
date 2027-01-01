@@ -10,6 +10,12 @@ const RETRY_MS = 30_000;
 const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_PIXELS = 2048 * 2048;
 
+/** Açılmış resim. `card`: kendi zemini olan kart; saydam logo değildir. */
+export interface Picture {
+  bitmap: ImageBitmap;
+  card: boolean;
+}
+
 type Entry<P> = { result: Promise<P | undefined>; picture?: P; finished?: true; failedAt?: number };
 
 /** Resmin kendisi kullanılamaz; yeniden istemek bir şeyi değiştirmez. */
@@ -24,7 +30,7 @@ export class BadPicture extends Error {
 }
 
 /** Logo ve afişler: az sayıda indirme, sınırlı bellek. Bozuk resim bir daha denenmez. */
-export class Pictures<P = ImageBitmap> {
+export class Pictures<P = Picture> {
   readonly #load: (url: string, width: number, height: number) => Promise<P>;
   readonly #drop: (picture: P) => void;
   /** En son kullanılan sondadır. */
@@ -177,6 +183,54 @@ export function sizeOf(bytes: Uint8Array<ArrayBuffer>): { width: number; height:
   }
 }
 
+/** Resmin bir bölümü. */
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Bundan uzun resim dikey karttır. */
+const UPRIGHT = 1.2;
+/** Bundan küçük renk farkı zemin geçişidir, yazı değildir. */
+const FAINT_EDGE = 20;
+
+/**
+ * Dikey kartta logonun durduğu, kutunun oranında bant. Kartların üstünde ve altında süs şekilleri olabilir;
+ * bu yüzden zemin silinmez, keskin kenarların toplandığı yer ortadan başlanarak aranır.
+ */
+export function bandOf(pixels: Uint8ClampedArray, width: number, height: number, ratio: number): Box | undefined {
+  const band = Math.round(width / ratio);
+  if (height < width * UPRIGHT || band >= height) return undefined;
+  const [midX, midY] = [width >> 1, height >> 1];
+  // Köşeleri yuvarlak kart da karttır; kenarlarının ortası doludur.
+  const edges = [midX, (height - 1) * width + midX, midY * width, midY * width + width - 1];
+  if (edges.some((i) => pixels[i * 4 + 3]! < 250)) return undefined;
+
+  const ink = new Float64Array(height);
+  for (let y = 0; y < height - 1; y++) {
+    for (let x = 0; x < width - 1; x++) {
+      const at = (y * width + x) * 4;
+      let gap = 0;
+      for (let c = 0; c < 3; c++) gap = Math.max(gap, Math.abs(pixels[at + c]! - pixels[at + 4 + c]!), Math.abs(pixels[at + c]! - pixels[at + width * 4 + c]!));
+      if (gap > FAINT_EDGE) ink[y]! += gap;
+    }
+  }
+  let middle = height / 2;
+  for (let turn = 0; turn < 6; turn++) {
+    let [sum, weight] = [0, 0];
+    for (let y = Math.max(0, Math.ceil(middle - band / 2)); y < Math.min(height, middle + band / 2); y++) {
+      sum += ink[y]! * y;
+      weight += ink[y]!;
+    }
+    if (weight > 0) middle = sum / weight;
+  }
+  return { x: 0, y: Math.max(0, Math.min(Math.floor(middle - band / 2), height - band)), width, height: band };
+}
+
+/** Saydam ya da zemini silinen logo kutunun kenarına değmez. */
+const INSET = 0.85;
 /** Zemin bu boydaki kopyada silinir. Listede küçüktür: kaydırma durunca sekiz logo birden gelir. */
 const SMALL = 200;
 const LARGE = 512;
@@ -222,24 +276,32 @@ export function clearPockets(source: Uint8ClampedArray, pixels: Uint8ClampedArra
   }
 }
 
-/** Logonun zeminsiz, kırpılmış hâli. Zemin ayrılamıyorsa (fotoğraf gibi) `undefined`. */
-function bare(full: ImageBitmap, side: number): { canvas: OffscreenCanvas; box: { x: number; y: number; width: number; height: number } } | undefined {
+/**
+ * Resmin gösterilecek bölümü. Dikey kart kendi zeminiyle kutuyu doldurur; öteki logoların zemini silinir ve
+ * kutuya sığdırılır. Zemin ayrılamıyorsa (fotoğraf gibi) resmin tamamı.
+ */
+function cutLogo(full: ImageBitmap, side: number, ratio: number): { from: ImageBitmap | OffscreenCanvas; box: Box; card: boolean } {
   const scale = Math.min(1, side / Math.max(full.width, full.height));
   const [width, height] = [full.width, full.height].map((length) => Math.max(1, Math.round(length * scale))) as [number, number];
   const canvas = new OffscreenCanvas(width, height);
   const context = canvas.getContext("2d", { willReadFrequently: true })!;
   context.drawImage(full, 0, 0, width, height);
   const image = context.getImageData(0, 0, width, height);
+  const band = bandOf(image.data, width, height, ratio);
+  if (band) {
+    const y = Math.round(band.y / scale);
+    return { from: full, box: { x: 0, y, width: full.width, height: Math.min(full.height - y, Math.round(full.width / ratio)) }, card: true };
+  }
   const done = cutOut(image.data, width, height);
-  if (!done) return undefined;
+  if (!done) return { from: full, box: { x: 0, y: 0, width: full.width, height: full.height }, card: image.data[3]! > 250 };
   clearPockets(image.data, done.pixels, width, height);
   image.data.set(done.pixels);
   context.putImageData(image, 0, 0);
-  return { canvas, box: done.box };
+  return { from: canvas, box: done.box, card: false };
 }
 
-/** Logoyu zemini silinmiş ve gösterileceği boyda verir; küçük resmi büyütmez. */
-export async function fetchPicture(url: string, width: number, height: number): Promise<ImageBitmap> {
+/** Logoyu kutuda gösterileceği boyda verir; küçük resmi büyütmez. */
+export async function fetchPicture(url: string, width: number, height: number): Promise<Picture> {
   const reply = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!reply.ok) throw reply.status >= 500 ? new Error() : new BadPicture("http");
   const bytes = await readAll(reply);
@@ -251,13 +313,15 @@ export async function fetchPicture(url: string, width: number, height: number): 
     throw new BadPicture("bicim");
   });
   try {
-    const { canvas, box } = bare(full, Math.max(width, height) > SMALL ? LARGE : SMALL) ?? { canvas: full, box: { x: 0, y: 0, width: full.width, height: full.height } };
-    const scale = Math.min(1, width / box.width, height / box.height);
-    return await createImageBitmap(canvas, box.x, box.y, box.width, box.height, {
+    const { from, box, card } = cutLogo(full, Math.max(width, height) > SMALL ? LARGE : SMALL, width / height);
+    const room = card ? 1 : INSET;
+    const scale = Math.min(1, (width * room) / box.width, (height * room) / box.height);
+    const bitmap = await createImageBitmap(from, box.x, box.y, box.width, box.height, {
       resizeWidth: Math.max(1, Math.round(box.width * scale)),
       resizeHeight: Math.max(1, Math.round(box.height * scale)),
       resizeQuality: "medium",
     });
+    return { bitmap, card };
   } finally {
     full.close();
   }
@@ -305,7 +369,7 @@ export class Light {
     for (const layer of this.#layers) layer.classList.remove("onde");
   }
 
-  show(picture: ImageBitmap | undefined, name: string): void {
+  show(picture: Picture | undefined, name: string): void {
     this.#front = 1 - this.#front;
     const layer = this.#layers[this.#front]!;
     const context = layer.getContext("2d")!;
@@ -314,7 +378,7 @@ export class Light {
     if (picture) {
       // Önce birkaç noktaya indirilir, sonra yumuşatarak geri açılır.
       context.imageSmoothingQuality = "high";
-      context.drawImage(picture, 0, 0, 5, 3);
+      context.drawImage(picture.bitmap, 0, 0, 5, 3);
       context.drawImage(layer, 0, 0, 5, 3, 0, 0, LIGHT_WIDTH, LIGHT_HEIGHT);
     }
     this.#layers.forEach((one, i) => one.classList.toggle("onde", i === this.#front));

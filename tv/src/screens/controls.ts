@@ -32,7 +32,7 @@ export interface Controls {
 }
 
 const OPEN_MS = 5_000;
-const LOGO = { width: 92, height: 50 };
+const LOGO = { width: 108, height: 62 };
 const SHAPES: { shape: Shape; label: string }[] = [
   { shape: "auto", label: "Otomatik" },
   { shape: "fit", label: "Sığdır" },

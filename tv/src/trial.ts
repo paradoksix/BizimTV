@@ -117,7 +117,7 @@ async function logos(channels: readonly Channel[]): Promise<Record<string, numbe
   const urls = some.flatMap(({ logo }) => logo ?? []);
   const count: Record<string, number> = { kanal: some.length, adresli: urls.length, gelen: 0, http: 0, bicim: 0, boy: 0, dosya: 0, ulasilamayan: 0 };
   await load(urls, async (url) => {
-    const outcome = await fetchPicture(url, 92, 50).then((picture) => (picture.close(), "gelen"), (error: unknown) => (error instanceof BadPicture ? error.reason : "ulasilamayan"));
+    const outcome = await fetchPicture(url, 92, 50).then(({ bitmap }) => (bitmap.close(), "gelen"), (error: unknown) => (error instanceof BadPicture ? error.reason : "ulasilamayan"));
     count[outcome]!++;
     return true;
   });
@@ -169,7 +169,7 @@ export function installTrial({ press, channels, reopen, source }: Deps): void {
     const urls = [...new Set(shelves.flatMap(({ adult, titles }) => (adult ? [] : titles.flatMap(({ poster }) => poster ?? []))))].slice(0, posters * 2);
     // İki yol ayrı afişlerle ölçülür; ikincisi öncekinin önbelleğinden yararlanmasın.
     const half = Math.floor(urls.length / 2);
-    const pictures = new Pictures(fetchPicture, (picture) => picture.close());
+    const pictures = new Pictures(fetchPicture, ({ bitmap }) => bitmap.close());
     const afisFetch = await load(urls.slice(0, half), (url) => pictures.want(url, 220, 330));
     const afisImg = await load(urls.slice(half), async (url) => {
       const image = new Image(220, 330);

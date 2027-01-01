@@ -53,7 +53,7 @@ async function main(): Promise<void> {
   const platform = TRIAL ? listenTo(samsung()) : samsung();
   const root = document.getElementById("app")!;
   const { vault, known } = await openVault();
-  const pictures = new Pictures(fetchPicture, (picture) => picture.close());
+  const pictures = new Pictures(fetchPicture, ({ bitmap }) => bitmap.close());
   const light = new Light(document.getElementById("isiklar")!);
 
   /** Kullanılan hesap. Yenisi gelince nesne de değişir; eskisinin geç biten işleri böyle ayrılır. */

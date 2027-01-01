@@ -12,13 +12,15 @@ export async function drawLogo(box: HTMLElement, channel: Channel, pictures: Pic
     if (!channel.logo || pictures.isBroken(channel.logo, width, height)) letter(box, channel);
     return false;
   }
+  const { bitmap, card } = picture;
   const canvas = document.createElement("canvas");
-  canvas.width = picture.width;
-  canvas.height = picture.height;
-  canvas.getContext("2d")!.drawImage(picture, 0, 0);
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
   delete box.dataset.harf;
   // Kanalın rengi logonun rengiyle çakışabilir; logo koyu, yansız kutuda durur.
   box.style.backgroundColor = "";
+  box.classList.toggle("kartli", card);
   box.replaceChildren(canvas);
   return true;
 }

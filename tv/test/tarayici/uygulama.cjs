@@ -735,7 +735,7 @@ async function run() {
     await one.close();
   }
 
-  /** Logoların zemini silinir, kalan logo kutuyu doldurur; logosu olmayanın yerinde baş harfler durur. */
+  /** Dikey kartın logolu bandı kutuyu doldurur, saydam logo kutuya sığdırılır, logosu olmayanda baş harfler durur. */
   async function logos() {
     /** Sağlayıcının dikey kartları: geçişli, düz ya da saydam zemin üstünde kartın enine yakın bir logo. */
     const draw = (page, ground) => page.evaluate(async (colours) => {
@@ -746,6 +746,15 @@ async function run() {
         colours.forEach((colour, i) => shade.addColorStop(i / (colours.length - 1), colour));
         context.fillStyle = shade;
         context.fillRect(0, 0, 400, 600);
+        // Süs üçgenleri: üstte ve altta
+        context.fillStyle = "rgb(255 255 255 / .6)";
+        for (const [x, y] of [[300, 30], [340, 60], [370, 100], [350, 150], [40, 70], [40, 140], [180, 560], [320, 575]]) {
+          context.beginPath();
+          context.moveTo(x, y);
+          context.lineTo(x + 26, y + 6);
+          context.lineTo(x + 10, y + 28);
+          context.fill();
+        }
       }
       context.fillStyle = "rgb(214 20 40)";
       context.font = "900 120px sans-serif";
@@ -775,20 +784,27 @@ async function run() {
     await shot("27-logolar");
     const boxes = await page.evaluate(() => [...document.querySelectorAll(".kanal .logo")].map((box) => {
       const canvas = box.querySelector("canvas");
-      const corner = canvas?.getContext("2d").getImageData(0, 0, 1, 1).data[3];
-      return { harf: box.dataset.harf, zemin: getComputedStyle(box).backgroundColor, en: canvas?.width, kose: corner };
+      if (!canvas) return { harf: box.dataset.harf };
+      const { width, height } = canvas;
+      const { data } = canvas.getContext("2d").getImageData(0, 0, width, height);
+      const red = [];
+      for (let i = 0; i < width * height; i++) if (data[i * 4] > 170 && data[i * 4 + 1] < 90 && data[i * 4 + 3] > 200) red.push([i % width, Math.floor(i / width)]);
+      const span = (axis) => [Math.min(...red.map((at) => at[axis])), Math.max(...red.map((at) => at[axis]))];
+      return { width, height, kart: box.classList.contains("kartli"), kose: data[3], x: span(0), y: span(1) };
     }));
     assert.deepEqual(boxes.map(({ harf }) => harf), [undefined, "DEN", "LOG", undefined, undefined, undefined]);
-    for (const box of boxes.filter(({ harf }) => !harf)) {
-      assert.ok(box.en >= 80, `logo kutuyu doldurmuyor: ${JSON.stringify(box)}`);
-      assert.equal(box.zemin, "rgb(35, 35, 38)");
+    for (const { width, height, kose, x, y } of [boxes[0], boxes[4], boxes[5]]) {
+      // Kartın bandı kutuyu baştan başa doldurur, logonun hepsi içindedir
+      assert.deepEqual([width, height, kose], [108, 62, 255]);
+      assert.ok(x[1] - x[0] > 65 && x[0] > 3 && x[1] < 104 && y[0] > 5 && y[1] < 56, `logo bandın içinde değil: ${x} ${y}`);
     }
+    assert.ok(!boxes[3].kart && boxes[3].width >= 80 && boxes[3].width < 108, JSON.stringify(boxes[3]));
     await tv(() => { window.tv.delay = 1_500; });
     await key("ok");
     await sees("Açılıyor");
     await page.waitForSelector(".aciliyor-logo canvas");
     const size = await page.evaluate(() => { const { width, height } = document.querySelector(".aciliyor-logo canvas"); return [width, height]; });
-    assert.ok(size[0] > 180 && size[0] <= 400 && size[1] < 200, `${size}`); // kırpılır ama büyütülmez
+    assert.ok(size[0] === 400 && Math.abs(size[1] - 226) < 8, `${size}`); // kırpılır ama büyütülmez
     await shot("28-aciliyor-kart", 300);
     await one.close();
   }

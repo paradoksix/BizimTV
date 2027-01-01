@@ -33,7 +33,7 @@ const MAX_RESULTS = 200;
 const ROWS = 6;
 /** Yazarken her harfte aranmaz. */
 const TYPING_MS = 200;
-const LOGO = { width: 92, height: 50 };
+const LOGO = { width: 108, height: 62 };
 
 /** Kanal arama. Gizli kategorilerde aranmaz. */
 export function searchScreen({ channels, pictures, light, playing, onOpen, onLive }: Deps): SearchScreen {

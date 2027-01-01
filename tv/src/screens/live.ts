@@ -67,7 +67,7 @@ const FAVORITES = "favoriler";
 const RECENT = "son-izlenenler";
 /** CH'nin götürdüğü satır. */
 const PAGE = 8;
-const LOGO = { width: 92, height: 50 };
+const LOGO = { width: 108, height: 62 };
 /** Program bilgisi, odak bu kadar durunca istenir. */
 const TELL_MS = 300;
 const moment = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });

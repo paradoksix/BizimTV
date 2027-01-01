@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { BadPicture, clearPockets, colorOf, fetchPicture, initials, Pictures, sizeOf } from "../src/pictures.ts";
+import { BadPicture, bandOf, clearPockets, colorOf, fetchPicture, initials, Pictures, sizeOf } from "../src/pictures.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -87,6 +87,40 @@ test("resmin boyu açılmadan başlığından okunur", () => {
   expect(sizeOf(webp("VP8 ", 0, 0, 0, 0x9d, 0x01, 0x2a, ...le(640, 2), ...le(360, 2)))).toEqual({ width: 640, height: 360 });
   expect(sizeOf(webp("VP8L", 0x2f, ...le((99 << 0) | (49 << 14), 4)))).toEqual({ width: 100, height: 50 });
   for (const other of ["<svg width='9999'/>", "", "GIF8"]) expect(sizeOf(new Uint8Array(ascii(other)))).toBeUndefined();
+});
+
+/** Sağlayıcının dikey kartı: geçişli zemin, üstte ve altta süs üçgenleri, `top`–`bottom` arasında logo. */
+function card(top: number, bottom: number, extra: (x: number, y: number) => number[] | undefined = () => undefined) {
+  const [width, height] = [100, 150];
+  const pixels = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < width * height; i++) {
+    const [x, y] = [i % width, Math.floor(i / width)];
+    const speck = (y < 35 || y > 130) && (x * 7 + y * 3) % 23 < 4 && x > 50;
+    const ink = y >= top && y < bottom && x >= 8 && x < 92 && x % 14 < 9;
+    pixels.set(extra(x, y) ?? (ink ? [214, 20, 40, 255] : speck ? [235, 235, 245, 255] : [150 + y / 3, 140 + y / 3, 190, 255]), i * 4);
+  }
+  return bandOf(pixels, width, height, 108 / 62);
+}
+
+test("dikey kartta logonun bandı bulunur; süs üçgenleri onu kaydırmaz", () => {
+  // Altında "FULL HD" yazan yüksek logo da sığar
+  const tall = card(49, 100)!;
+  expect([tall.y <= 49, tall.y + tall.height >= 100]).toEqual([true, true]);
+  for (const [top, bottom] of [[60, 88], [50, 80], [75, 105]] as const) {
+    const band = card(top, bottom)!;
+    expect(band).toMatchObject({ x: 0, width: 100, height: 57 });
+    expect(band.y).toBeLessThanOrEqual(top - 5);
+    expect(band.y + band.height).toBeGreaterThanOrEqual(bottom + 5);
+  }
+});
+
+test("bant resmin dışına taşmaz; saydam ya da yatay resimde bant yoktur", () => {
+  const low = card(118, 150)!;
+  expect(low.y + low.height).toBeLessThanOrEqual(150);
+  expect(card(60, 88, (x) => (x < 3 ? [0, 0, 0, 0] : undefined))).toBeUndefined();
+  expect(bandOf(new Uint8ClampedArray(120 * 100 * 4).fill(255), 120, 100, 108 / 62)).toBeUndefined();
+  // Tek renk kartın ortası alınır
+  expect(bandOf(new Uint8ClampedArray(100 * 150 * 4).fill(255), 100, 150, 108 / 62)).toEqual({ x: 0, y: 46, width: 100, height: 57 });
 });
 
 test("harfin içinde kalan geçişli zemin de silinir, zeminden ayrı renk kalır", () => {
