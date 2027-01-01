@@ -2,6 +2,7 @@ import { type ErrorCode, SourceError } from "../../src/core/errors.ts";
 import type { Channel, Fetch, Source } from "../../src/core/types.ts";
 import { Broadcast } from "./broadcast.ts";
 import { reconnectingText, STALLED_TEXT } from "./messages.ts";
+import { Guide } from "./guide.ts";
 import { connect, Library, streams, tvFetch } from "./library.ts";
 import { actionOf, inField, KEYS, Navigator } from "./navigation.ts";
 import { acknowledge, newDeviceKey } from "./pairing.ts";
@@ -81,6 +82,9 @@ async function main(): Promise<void> {
 
   // Yayın
 
+  const guide = new Guide({ fetch: tvFetch, now: Date.now });
+  const programmes = async (channel: Channel) => (account ? guide.of(account.saved.source, channel) : []);
+
   const broadcast: Broadcast = new Broadcast({
     av: platform.av,
     online: platform.online,
@@ -132,6 +136,7 @@ async function main(): Promise<void> {
     zap,
     isFavorite: (channel) => viewer.isFavorite(channel),
     onFavorite: (channel) => viewer.toggle(channel),
+    programmes,
     hasPrevious: () => broadcast.previous !== undefined,
     onPrevious: () => {
       zap.cancel();
@@ -189,6 +194,7 @@ async function main(): Promise<void> {
     playing: () => broadcast.state.kind === "playing",
     current: () => (broadcast.state.kind === "idle" || broadcast.state.kind === "stopped" ? undefined : broadcast.state.channel),
     isFavorite: (channel) => viewer.isFavorite(channel),
+    programmes,
     hints: has("ColorF2Yellow") ? [{ color: "sari", label: "Favori" }] : [],
     onFavorite: (entry) => void (entry.channel ? viewer.toggle(entry.channel) : viewer.remove(entry)),
     onOpen: (channel) => {
@@ -274,6 +280,7 @@ async function main(): Promise<void> {
 
   function start(saved: SavedAccount, list?: LiveList): void {
     broadcast.forget();
+    guide.clear();
     const mine: NonNullable<typeof account> = (account = { saved, busy: false });
     if (list) mine.library = library(mine, list);
     live.update();

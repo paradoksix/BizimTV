@@ -1,11 +1,12 @@
 import { type ErrorCode, ERROR_TEXT } from "../../../src/core/errors.ts";
-import type { Category, Channel } from "../../../src/core/types.ts";
+import type { Category, Channel, Programme } from "../../../src/core/types.ts";
 import { LongList } from "../long-list.ts";
 import { make, type Screen } from "../navigation.ts";
 import type { Light, Pictures } from "../pictures.ts";
 import type { Listed } from "../viewer.ts";
 import { drawLogo, tint } from "./logo.ts";
 import { menu } from "./menu.ts";
+import { programmeCard } from "./programme.ts";
 
 /** Ekranın gösterdiği liste. `categories` yoksa hesap daha hiç okunamamıştır. */
 export interface LiveView {
@@ -30,6 +31,8 @@ interface Deps {
   /** Açık olan kanal. */
   current(): Channel | undefined;
   isFavorite(channel: Channel): boolean;
+  /** Süren program ve sonrakiler; bilgi yoksa boş. */
+  programmes(channel: Channel): Promise<Programme[]>;
   /** TV'nin gönderebildiği renkli tuşların ne yaptığı. */
   hints: { color: "sari" | "mavi"; label: string }[];
   onOpen(channel: Channel): void;
@@ -66,18 +69,23 @@ const PAGE = 8;
 const LOGO = { width: 92, height: 50 };
 /** Logolar ve ışık, kaydırma bu kadar durunca istenir. */
 const SETTLE_MS = 150;
+/** Program bilgisi, odak bu kadar durunca istenir. */
+const TELL_MS = 300;
 const moment = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
 const keyOf = ({ name, channel }: Listed): string => channel?.id ?? `?${name}`;
 const same = (a: Listed[], b: Listed[]) => a.length === b.length && a.every(({ name, channel }, i) => name === b[i]!.name && channel === b[i]!.channel);
 
-export function liveScreen({ view, pictures, light, playing, current, isFavorite, hints, onOpen, onFavorite, onRetry, onChangeAccount }: Deps): LiveScreen {
+export function liveScreen({ view, pictures, light, playing, current, isFavorite, programmes, hints, onOpen, onFavorite, onRetry, onChangeAccount }: Deps): LiveScreen {
   let column: "menu" | "groups" | "channels" = "channels";
   let groups: Group[] = [];
   let group: Group | undefined;
   let rows: Listed[] = [];
   let settling: ReturnType<typeof setTimeout> | undefined;
-  let ticking: ReturnType<typeof setInterval> | undefined;
+  let telling: ReturnType<typeof setTimeout> | undefined;
+  let ticking: ReturnType<typeof setInterval>[] = [];
+  /** Programı gösterilen ya da istenen kanal. */
+  let told: Channel | undefined;
   /** Çizilmiş ama logosu gelmemiş satırlar. Kaydırma isteği iptal edebilir; gelene kadar her duruşta yeniden istenir. */
   const bare = new Map<HTMLElement, { row: HTMLElement; channel: Channel }>();
   /** Çizilmiş satırlar; yıldız ve oynuyor işareti üstlerinde değişir. */
@@ -92,8 +100,9 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
   const groupHost = make("kategoriler");
   const channelHost = make("kanallar");
   const empty = make("liste-bos");
+  const programme = programmeCard();
   const keys = make("ipuclari", "", ...hints.map(({ color, label }) => make("ipucu", "", make(`tus ${color}`), make("", label))));
-  const el = make("ekran canli", "", make("perde"), top.el, groupHost, channelHost, empty, keys);
+  const el = make("ekran canli", "", make("perde"), top.el, groupHost, channelHost, empty, programme.el, keys);
 
   const groupList = new LongList<Group>(groupHost, {
     rowHeight: 78,
@@ -146,6 +155,21 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
     if (channelList.item?.channel === channel && !playing() && !el.hidden) light.show(picture, channel.name);
   }
 
+  /** Yalnızca üstünde durulan kanalın programı istenir. */
+  function tell(): void {
+    const channel = column === "channels" && !el.hidden ? channelList.item?.channel : undefined;
+    if (channel?.id === told?.id) return;
+    told = channel;
+    programme.show([]);
+    clearTimeout(telling);
+    if (channel) telling = setTimeout(() => void explain(channel), TELL_MS);
+  }
+
+  async function explain(channel: Channel): Promise<void> {
+    const list = await programmes(channel);
+    if (told?.id === channel.id) programme.show(list);
+  }
+
   function choose(next: Group | undefined, focus: number): void {
     group = next;
     rows = next?.rows() ?? [];
@@ -185,6 +209,7 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
       if (row.isConnected) mark(row, channel);
       else drawn.delete(row);
     }
+    tell();
   }
 
   function update(): void {
@@ -278,13 +303,14 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
     press,
     shown: () => {
       top.tick();
-      ticking = setInterval(top.tick, 5_000);
+      ticking = [setInterval(top.tick, 5_000), setInterval(() => told && void explain(told), 60_000)];
       update();
       settle();
     },
     hidden: () => {
-      clearInterval(ticking);
+      ticking.forEach(clearInterval);
       clearTimeout(settling);
+      tell();
     },
   };
 }

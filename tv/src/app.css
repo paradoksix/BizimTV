@@ -55,7 +55,7 @@ body.oynuyor { background: transparent; }
 
 /* Canlı TV */
 /* Üstteki karartı, parlak yayında saat okunsun diyedir. */
-.perde { position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / .7), transparent 200px), linear-gradient(90deg, rgb(0 0 0 / .93), rgb(0 0 0 / .9) 42%, rgb(0 0 0 / .5) 62%, transparent 88%); }
+.perde { position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / .7), transparent 200px), radial-gradient(110% 90% at 100% 100%, rgb(0 0 0 / .72), transparent 60%), linear-gradient(90deg, rgb(0 0 0 / .93), rgb(0 0 0 / .9) 42%, rgb(0 0 0 / .5) 62%, transparent 88%); }
 .sekmeler { position: absolute; left: 72px; top: 54px; display: flex; gap: 8px; }
 .sekme { padding: 0 24px; border-radius: 28px; font-weight: 600; line-height: 56px; color: var(--soluk); }
 .sekme.secili { font-weight: 650; color: #fff; }
@@ -90,6 +90,12 @@ body.oynuyor { background: transparent; }
 .yok .logo { background: rgb(255 255 255 / .08); }
 .yok-notu { flex: none; font-size: 26px; }
 .liste-bos { position: absolute; left: 500px; top: 186px; width: 720px; color: var(--soluk); text-wrap: balance; }
+.program { position: absolute; left: 1346px; right: 96px; bottom: 56px; }
+.program-adi { display: -webkit-box; overflow: hidden; padding-bottom: 6px; -webkit-box-orient: vertical; -webkit-line-clamp: 4; font-size: 64px; font-weight: 700; font-stretch: 112%; line-height: 1.08; letter-spacing: -.026em; overflow-wrap: anywhere; }
+.program-saati { margin-top: 18px; font-variant-numeric: tabular-nums; }
+.ilerleme { overflow: hidden; height: 6px; margin: 18px 0; border-radius: 3px; background: rgb(255 255 255 / .24); }
+.ilerleme-dolu { height: 100%; border-radius: 3px; background: #fff; transform-origin: left; }
+.program-sonra { color: var(--soluk); }
 .ipuclari { position: absolute; left: 96px; bottom: 56px; display: flex; gap: 36px; font-size: 26px; line-height: 32px; color: var(--soluk); }
 .ipucu { display: flex; align-items: center; gap: 14px; }
 .tus { width: 26px; height: 10px; border-radius: 5px; }
@@ -108,6 +114,7 @@ body.oynuyor { background: transparent; }
 .aciliyor-alt { position: absolute; left: 96px; right: 96px; bottom: 74px; display: flex; align-items: flex-end; gap: 40px; }
 .aciliyor-no { font-size: 148px; font-weight: 700; font-stretch: 125%; line-height: .8; letter-spacing: -.035em; }
 .aciliyor-ad { flex: 1; min-width: 0; font-size: 40px; font-weight: 650; line-height: 1.1; }
+.aciliyor-program { margin-top: 10px; font-size: 30px; font-weight: 500; color: var(--soluk); }
 .aciliyor-durum { color: var(--soluk); }
 .hata { position: absolute; left: 96px; right: 300px; bottom: 96px; }
 .hata-metni { font-size: 64px; font-weight: 700; font-stretch: 125%; line-height: 1.12; letter-spacing: -.026em; text-wrap: balance; }
@@ -115,8 +122,12 @@ body.oynuyor { background: transparent; }
 .sessiz { position: absolute; left: 96px; bottom: 96px; padding: 20px 32px; border-radius: 24px; background: rgb(0 0 0 / .8); }
 
 .denetimler { position: absolute; inset: 0; }
-.denetimler .kimlik { position: absolute; left: 96px; bottom: 322px; display: flex; align-items: center; gap: 24px; }
-.denetimler .baslik { position: absolute; left: 96px; right: 96px; bottom: 196px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.denetim-ustu { position: absolute; left: 96px; right: 96px; bottom: 160px; display: grid; gap: 20px; }
+.denetimler .kimlik { display: flex; align-items: center; gap: 24px; }
+.denetimler .baslik { min-width: 0; padding-bottom: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.yayin-programi { display: flex; align-items: center; gap: 28px; }
+.yayin-programi .ilerleme { flex: none; width: 360px; margin: 0; }
+.kalan { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--soluk); }
 .denetimler .dugmeler { position: absolute; left: 92px; bottom: 56px; }
 .denetimler .dugme { gap: 16px; height: 72px; padding: 0 34px; border-radius: 36px; background: rgb(255 255 255 / .16); }
 .denetimler .dugme.odak { background: #fff; }

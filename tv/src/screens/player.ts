@@ -1,6 +1,7 @@
-import type { Channel } from "../../../src/core/types.ts";
+import type { Channel, Programme } from "../../../src/core/types.ts";
 import type { BroadcastState } from "../broadcast.ts";
 import { reconnectingText, SILENT_TEXT, STALLED_TEXT } from "../messages.ts";
+import { nowAndNext, remaining } from "../guide.ts";
 import { type Action, make, type Screen } from "../navigation.ts";
 import type { Light, Pictures } from "../pictures.ts";
 import type { Zap } from "../zap.ts";
@@ -15,6 +16,7 @@ interface Deps {
   isFavorite(channel: Channel): boolean;
   /** Favoriyi değiştirir, yeni durumu döndürür. */
   onFavorite(channel: Channel): boolean;
+  programmes(channel: Channel): Promise<Programme[]>;
   hasPrevious(): boolean;
   onPrevious(): void;
   shape(): Shape;
@@ -46,9 +48,10 @@ export function playerScreen(deps: Deps): PlayerScreen {
 
   const logo = make("aciliyor-logo");
   const number = make("aciliyor-no");
-  const name = make("aciliyor-ad");
+  const name = make("");
+  const about = make("aciliyor-program");
   const progress = make("aciliyor-durum", "Açılıyor");
-  const foot = make("aciliyor-alt", "", number, name, progress);
+  const foot = make("aciliyor-alt", "", number, make("aciliyor-ad", "", name, about), progress);
   const reason = make("hata-metni");
   const code = make("hata-kodu");
   const buttons = [make("dugme buyuk", "Yeniden dene"), make("dugme buyuk", "Listeye dön")];
@@ -63,6 +66,14 @@ export function playerScreen(deps: Deps): PlayerScreen {
   const draw = () => buttons.forEach((button, i) => button.classList.toggle("odak", i === choice));
 
   const shows = (channel: Channel) => current.kind !== "idle" && current.kind !== "playing" && current.channel === channel;
+
+  /** Açılırken ne oynadığı da yazar. */
+  async function explain(channel: Channel): Promise<void> {
+    about.textContent = "";
+    const list = await deps.programmes(channel);
+    const { current: running } = nowAndNext(list, Date.now());
+    if (running && shows(channel)) about.textContent = `${running.title} · ${remaining(list, Date.now())}`;
+  }
 
   async function show(channel: Channel): Promise<void> {
     logo.textContent = "";
@@ -82,7 +93,7 @@ export function playerScreen(deps: Deps): PlayerScreen {
   /** Seçilen kanalın adı, oynayanın ya da kesilenin önüne geçer. */
   function arrange(): void {
     const opening = current.kind === "opening" && !previewed;
-    logo.hidden = progress.hidden = !opening;
+    logo.hidden = progress.hidden = about.hidden = !opening;
     foot.hidden = !opening && !previewed;
     failed.hidden = current.kind !== "stopped" || previewed !== undefined;
     el.classList.toggle("golgeli", current.kind === "playing" && (previewed !== undefined || controls.isOpen));
@@ -114,6 +125,7 @@ export function playerScreen(deps: Deps): PlayerScreen {
       const covered = before.kind !== "idle" && before.kind !== "playing" ? before.channel : undefined;
       if (state.kind !== "idle" && state.kind !== "playing" && state.channel !== covered) void show(state.channel);
 
+      if (state.kind === "opening" && !(before.kind === "opening" && before.channel === state.channel)) void explain(state.channel);
       if (state.kind !== "playing" || (before.kind === "playing" && before.channel !== state.channel)) controls.close();
       arrange();
       const stalled = state.kind === "playing" && state.stalled;

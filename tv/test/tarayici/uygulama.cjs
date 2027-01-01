@@ -576,6 +576,77 @@ async function run() {
     await one.close();
   }
 
+  /** Program bilgisi: odaktaki kanal, açılma ekranı, denetimler. */
+  async function guide() {
+    const asked = [];
+    let hold;
+    const one = await linked("kullanici", (page) => page.route(/get_short_epg/, async (route) => {
+      const id = new URL(route.request().url()).searchParams.get("stream_id");
+      asked.push(id);
+      if (hold) await hold;
+      if (id === "3") return route.fulfill({ json: { epg_listings: [] } });
+      // 21:00'e yakın koşan deneme de aynı sonucu versin: süren program hep 14 dakika önce başlamıştır
+      const now = await page.evaluate(() => Date.now());
+      const row = (title, from, to) => ({ title: Buffer.from(title).toString("base64"), start_timestamp: String(Math.round(now / 1000) + from * 60), stop_timestamp: String(Math.round(now / 1000) + to * 60) });
+      await route.fulfill({ json: { epg_listings: [row(`Ana Haber ${id}`, -14, 46), row("Yerli Dizi: Çığ", 46, 106)] } }).catch(() => {});
+    }));
+    const { page, key, sees, focused, tv, playing, later, text, shot } = one;
+    const card = () => page.evaluate(() => document.querySelector(".program").innerText.trim());
+    await focused("TRT 1");
+    await sees("Ana Haber 1");
+    await sees("Yerli Dizi: Çığ");
+    const scale = () => page.evaluate(() => Number(/scaleX\((.*)\)/.exec(document.querySelector(".program .ilerleme-dolu").style.transform)[1]));
+    const first = await scale();
+    assert.ok(first > 0.2 && first < 0.27, `ilerleme ${first}`);
+    await page.waitForFunction(() => document.querySelector(".kanal canvas"));
+    await shot("22-program");
+    await later(15 * 60_000);
+    await page.waitForFunction((from) => Number(/scaleX\((.*)\)/.exec(document.querySelector(".program .ilerleme-dolu").style.transform)[1]) > from + 0.2, first);
+    assert.deepEqual(asked, ["1"]);
+
+    // Hızlı geçilen kanal için istek gitmez; bilgisi olmayanda alan boş kalır
+    await key("down");
+    await key("down");
+    await focused("Logosuz Kanal");
+    assert.equal(await card(), "");
+    await later(300);
+    for (let i = 0; i < 40 && asked.length < 2; i++) await page.waitForTimeout(25);
+    await page.waitForTimeout(100);
+    assert.deepEqual([asked, await card()], [["1", "3"], ""]);
+
+    // Geç gelen yanıt başka kanalın altında görünmez
+    let release;
+    hold = new Promise((resolve) => (release = resolve));
+    await key("up");
+    await later(300);
+    for (let i = 0; i < 40 && asked.length < 3; i++) await page.waitForTimeout(25);
+    await key("down");
+    hold = undefined;
+    release();
+    await page.waitForTimeout(200);
+    assert.deepEqual([asked, await card()], [["1", "3", "2"], ""]);
+    await key("up");
+    await sees("Ana Haber 2");
+
+    // Açılırken ve denetimlerde
+    await tv(() => { window.tv.delay = 900; });
+    await key("ok");
+    await sees("Ana Haber 2 · ");
+    await sees("dk kaldı, sonra Yerli Dizi: Çığ");
+    await shot("23-aciliyor-program");
+    await playing("/2.m3u8");
+    await page.waitForFunction(() => document.body.classList.contains("oynuyor"));
+    await key("ok");
+    await sees("Ana Haber 2");
+    await sees("dk kaldı, sonra Yerli Dizi: Çığ");
+    await sees("Deneme Kanalı");
+    await shot("24-denetim-program");
+    await key("back");
+    assert.equal((await text()).trim(), "");
+    assert.deepEqual(asked, ["1", "3", "2"]);
+    await one.close();
+  }
+
   /** CH ve sayılarla kanal değiştirme. */
   async function zapping() {
     const one = await linked("buyuk");
@@ -1079,7 +1150,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   for (const trial of chosen(wholeWay, lostAnswer)) await trial();
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, listening, otherAccount, otherWays, brokenNet, favourites, controls, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
+  const queue = chosen(measures, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
   await Promise.all([1, 2, 3].map(async () => {
     for (let trial = queue.shift(); trial; trial = queue.shift()) await trial();
   }));

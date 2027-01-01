@@ -1,12 +1,15 @@
-import type { Channel } from "../../../src/core/types.ts";
+import type { Channel, Programme } from "../../../src/core/types.ts";
+import { nowAndNext, remaining } from "../guide.ts";
 import { type Action, make } from "../navigation.ts";
 import type { Pictures } from "../pictures.ts";
 import type { Shape } from "../player.ts";
 import { drawLogo, tint } from "./logo.ts";
+import { hoursOf, progressBar } from "./programme.ts";
 
 interface Deps {
   pictures: Pictures;
   isFavorite(channel: Channel): boolean;
+  programmes(channel: Channel): Promise<Programme[]>;
   hasPrevious(): boolean;
   shape(): Shape;
   onShape(shape: Shape): void;
@@ -38,8 +41,9 @@ const SHAPES: { shape: Shape; label: string }[] = [
 const clock = new Intl.DateTimeFormat("tr-TR", { hour: "2-digit", minute: "2-digit" });
 
 /** Yayının üstündeki denetimler. Dokunulmazsa kendisi kapanır. */
-export function playerControls({ pictures, isFavorite, hasPrevious, shape, onShape, onList, onPrevious, onFavorite, onClosed }: Deps): Controls {
+export function playerControls({ pictures, isFavorite, programmes, hasPrevious, shape, onShape, onList, onPrevious, onFavorite, onClosed }: Deps): Controls {
   let channel: Channel | undefined;
+  let list: Programme[] = [];
   let closing: ReturnType<typeof setTimeout> | undefined;
   let chosen = 0;
   /** Görüntü seçenekleri açıksa odaktaki; `direct`: denetimlerden değil mavi tuşla açıldı. */
@@ -49,7 +53,12 @@ export function playerControls({ pictures, isFavorite, hasPrevious, shape, onSha
   const time = make("saat");
   const logo = make("logo");
   const number = make("no");
+  const name = make("ad");
   const title = make("baslik");
+  const hours = make("");
+  const bar = progressBar();
+  const left = make("kalan");
+  const about = make("yayin-programi", "", hours, bar.el, left);
   const star = make("yildiz");
   const value = make("deger");
   const buttons: { el: HTMLElement; shown(): boolean; run(): void }[] = [
@@ -59,8 +68,8 @@ export function playerControls({ pictures, isFavorite, hasPrevious, shape, onSha
     { el: make("dugme", "", make("", "Görüntü"), value), shown: () => true, run: () => choose(false) },
   ];
   const options = SHAPES.map(({ label }) => make("secenek", label));
-  const list = make("secenekler", "", ...options);
-  const el = make("denetimler", "", time, make("kimlik", "", logo, number), title, make("dugmeler", "", ...buttons.map((button) => button.el)), list);
+  const menu = make("secenekler", "", ...options);
+  const el = make("denetimler", "", time, make("denetim-ustu", "", make("kimlik", "", logo, number, name), title, about), make("dugmeler", "", ...buttons.map((button) => button.el)), menu);
   el.hidden = true;
 
   const offered = () => buttons.filter(({ shown }) => shown());
@@ -77,7 +86,15 @@ export function playerControls({ pictures, isFavorite, hasPrevious, shape, onSha
       button.el.hidden = !button.shown();
       button.el.classList.toggle("odak", option === undefined && button === shown[chosen]);
     }
-    list.hidden = option === undefined;
+    // Program biliniyorsa başlık odur; kanalın adı yanında kalır.
+    const { current } = nowAndNext(list, Date.now());
+    title.textContent = current?.title ?? channel.name;
+    name.textContent = current ? channel.name : "";
+    about.hidden = !current;
+    hours.textContent = current ? hoursOf(current) : "";
+    bar.show(current);
+    left.textContent = remaining(list, Date.now());
+    menu.hidden = option === undefined;
     options.forEach((one, i) => {
       one.classList.toggle("odak", i === option);
       one.classList.toggle("secili", SHAPES[i]!.shape === now);
@@ -113,7 +130,12 @@ export function playerControls({ pictures, isFavorite, hasPrevious, shape, onSha
       chosen = 0;
       option = undefined;
       number.textContent = String(next.no ?? "");
-      title.textContent = next.name;
+      list = [];
+      void programmes(next).then((found) => {
+        if (channel !== next) return;
+        list = found;
+        draw();
+      });
       logo.textContent = "";
       tint(logo, next);
       const box = make("");
