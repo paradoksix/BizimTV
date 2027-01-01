@@ -649,6 +649,54 @@ async function run() {
     await one.close();
   }
 
+  /** Logolar kırpılır, zeminleri kutuya geçer; olmayanın yerinde baş harfler durur. */
+  async function logos() {
+    const draw = (page, width, height, ground) => page.evaluate(async ([w, h, back]) => {
+      const canvas = new OffscreenCanvas(w, h);
+      const context = canvas.getContext("2d");
+      if (back) { context.fillStyle = back; context.fillRect(0, 0, w, h); }
+      context.fillStyle = "rgb(200 20 40)";
+      context.fillRect(w * 0.1, h * 0.45, w * 0.8, h * 0.1);
+      const bytes = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
+      return [...bytes];
+    }, [width, height, ground]);
+    const one = await newTv();
+    const { page, key, focused, tv, sees, shot } = one;
+    await page.route(/get_live_streams/, async (route) => {
+      const streams = await (await route.fetch()).json();
+      const icons = { 1: "kart", 2: "yok-boyle", 3: "", 4: "saydam" };
+      await route.fulfill({ json: streams.map((stream) => ({ ...stream, category_id: stream.stream_id < 5 ? "1" : stream.category_id, stream_icon: icons[stream.stream_id] ? `${PANEL}/logolar/${icons[stream.stream_id]}.png` : "" })) });
+    });
+    await one.open();
+    // Dikey beyaz kart ve saydam dikey resim: içlerindeki yatay şerit 8 kat geniş
+    const files = { kart: await draw(page, 400, 600, "white"), saydam: await draw(page, 400, 600) };
+    await page.route(/\/logolar\//, (route) => {
+      const body = files[/(\w+)\.png$/.exec(route.request().url())?.[1]];
+      return body ? route.fulfill({ contentType: "image/png", body: Buffer.from(body) }) : route.fulfill({ status: 404 });
+    });
+    await one.approve("kullanici");
+    await focused("1 TRT 1");
+    await page.waitForFunction(() => document.querySelectorAll(".kanal canvas").length === 2 && document.querySelectorAll(".kanal [data-harf]").length === 2);
+    const boxes = await page.evaluate(() => [...document.querySelectorAll(".kanal .logo")].map((box) => {
+      const canvas = box.querySelector("canvas");
+      return { harf: box.dataset.harf, zemin: getComputedStyle(box).backgroundColor, oran: canvas && canvas.width / canvas.height, en: canvas?.width };
+    }));
+    assert.deepEqual(boxes.map(({ harf }) => harf), [undefined, "DEN", "LOG", undefined]);
+    assert.equal(boxes[0].zemin, "rgb(255, 255, 255)");
+    assert.notEqual(boxes[3].zemin, "rgb(255, 255, 255)");
+    for (const box of [boxes[0], boxes[3]]) assert.ok(box.en === 92 && box.oran > 3.5, `kırpılmadı: ${JSON.stringify(box)}`);
+    await shot("27-logolar");
+    await tv(() => { window.tv.delay = 1_500; });
+    await key("ok");
+    await sees("Açılıyor");
+    await page.waitForSelector(".aciliyor-logo canvas");
+    const size = await page.evaluate(() => { const { width, height } = document.querySelector(".aciliyor-logo canvas"); return [width, height]; });
+    // 400 piksellik resmin kırpılan yeri büyütülmez
+    assert.ok(size[0] <= 400 && size[0] > 320 && size[1] <= 260, `${size}`);
+    await shot("28-aciliyor-kart", 300);
+    await one.close();
+  }
+
   /** Kanal arama. */
   async function searching() {
     const one = await linked("kullanici");
@@ -1287,7 +1335,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   for (const trial of chosen(wholeWay, lostAnswer)) await trial();
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
+  const queue = chosen(measures, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
   await Promise.all([1, 2, 3].map(async () => {
     for (let trial = queue.shift(); trial; trial = queue.shift()) await trial();
   }));

@@ -1,21 +1,40 @@
 import type { Channel } from "../../../src/core/types.ts";
-import { colorOf, type Light, type Pictures } from "../pictures.ts";
+import { colorOf, initials, type Light, type Pictures } from "../pictures.ts";
 
-/** Kanalın logosunu kutuya çizer. Logo yoksa ya da açılmazsa kutu boş kalır, `false` döner. */
-export async function drawLogo(box: HTMLElement, channel: Channel, pictures: Pictures, width: number, height: number): Promise<boolean> {
+/**
+ * Kanalın logosunu kutuya çizer. Açılamazsa baş harfleri kalır, `false` döner.
+ * `still`: kutu beklerken başka kanala verilmedi mi.
+ */
+export async function drawLogo(box: HTMLElement, channel: Channel, pictures: Pictures, width: number, height: number, still = () => true): Promise<boolean> {
   const picture = channel.logo ? await pictures.want(channel.logo, width, height) : undefined;
-  if (!picture) return false;
+  if (!still()) return false;
+  if (!picture) {
+    if (!channel.logo || pictures.isBroken(channel.logo, width, height)) letter(box, channel);
+    return false;
+  }
+  const { bitmap, back } = picture;
   const canvas = document.createElement("canvas");
-  canvas.width = picture.width;
-  canvas.height = picture.height;
-  canvas.getContext("2d")!.drawImage(picture, 0, 0);
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
+  delete box.dataset.harf;
+  if (back) box.style.backgroundColor = back;
+  box.classList.toggle("kartli", back !== undefined);
   box.replaceChildren(canvas);
   return true;
 }
 
-export const tint = (el: HTMLElement, channel: Channel): void => {
-  el.style.backgroundColor = colorOf(channel.name);
+const letter = (box: HTMLElement, channel: Channel): void => {
+  box.dataset.harf = initials(channel.name);
 };
+
+/** Boş logo kutusu: kanalın rengi ve logosu yoksa baş harfleri. */
+export function blankLogo(box: HTMLElement, channel: Channel): void {
+  box.replaceChildren();
+  delete box.dataset.harf;
+  box.style.backgroundColor = colorOf(channel.name);
+  if (!channel.logo) letter(box, channel);
+}
 
 /** Logolar ve ışık, kaydırma bu kadar durunca istenir. */
 const SETTLE_MS = 150;

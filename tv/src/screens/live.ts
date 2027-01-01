@@ -4,7 +4,7 @@ import { LongList } from "../long-list.ts";
 import { make, type Screen } from "../navigation.ts";
 import type { Light, Pictures } from "../pictures.ts";
 import type { Listed } from "../viewer.ts";
-import { logoRows, tint } from "./logo.ts";
+import { blankLogo, logoRows } from "./logo.ts";
 import { menu } from "./menu.ts";
 import { programmeCard } from "./programme.ts";
 
@@ -112,7 +112,7 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
     draw: ({ name, channel }) => {
       if (!channel) return make("kanal yok", "", make("no"), make("logo"), make("ad", name), make("yok-notu", "Listede yok"));
       const box = make("logo");
-      tint(box, channel);
+      blankLogo(box, channel);
       const row = make("kanal", "", make("no", String(channel.no ?? "")), box, make("ad", name), make("suruyor"), make("yildiz"));
       logos.add(row, box, channel);
       drawn.set(row, channel);

@@ -3,7 +3,7 @@ import { nowAndNext, remaining } from "../guide.ts";
 import { type Action, make } from "../navigation.ts";
 import type { Pictures } from "../pictures.ts";
 import type { Shape } from "../player.ts";
-import { drawLogo, tint } from "./logo.ts";
+import { blankLogo, drawLogo } from "./logo.ts";
 import { hoursOf, progressBar } from "./programme.ts";
 
 interface Deps {
@@ -136,10 +136,8 @@ export function playerControls({ pictures, isFavorite, programmes, hasPrevious, 
         list = found;
         draw();
       });
-      logo.textContent = "";
-      tint(logo, next);
-      const box = make("");
-      void drawLogo(box, next, pictures, LOGO.width, LOGO.height).then((drawn) => drawn && channel === next && logo.replaceChildren(box));
+      blankLogo(logo, next);
+      void drawLogo(logo, next, pictures, LOGO.width, LOGO.height, () => channel === next);
       el.hidden = false;
       if (shapes) choose(true);
       draw();

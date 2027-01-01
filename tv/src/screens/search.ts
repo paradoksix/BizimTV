@@ -3,7 +3,7 @@ import type { Channel } from "../../../src/core/types.ts";
 import { LongList } from "../long-list.ts";
 import { type Action, CANCEL_KEYS, DONE_KEYS, make, type Screen } from "../navigation.ts";
 import type { Light, Pictures } from "../pictures.ts";
-import { logoRows, tint } from "./logo.ts";
+import { blankLogo, logoRows } from "./logo.ts";
 import { menu } from "./menu.ts";
 
 /** Aranabilen kanal ve kategorisinin adı. */
@@ -65,7 +65,7 @@ export function searchScreen({ channels, pictures, light, playing, onOpen, onLiv
     rows: ROWS,
     draw: ({ channel, category }) => {
       const box = make("logo");
-      tint(box, channel);
+      blankLogo(box, channel);
       const row = make("kanal", "", make("no", String(channel.no ?? "")), box, make("ad", channel.name), make("kategori-adi", category));
       logos.add(row, box, channel);
       return row;

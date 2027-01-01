@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { BadPicture, colorOf, fetchPicture, Pictures, sizeOf } from "../src/pictures.ts";
+import { BadPicture, colorOf, contentBox, fetchPicture, initials, Pictures, sizeOf } from "../src/pictures.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -78,9 +78,58 @@ test("resmin boyu açılmadan başlığından okunur", () => {
   for (const other of ["<svg width='9999'/>", "", "GIF8"]) expect(sizeOf(new Uint8Array(ascii(other)))).toBeUndefined();
 });
 
+type Color = [number, number, number, number];
+const WHITE: Color = [255, 255, 255, 255];
+const RED: Color = [200, 20, 40, 255];
+const CLEAR: Color = [0, 0, 0, 0];
+/** `at` her noktanın rengini verir. */
+function paint(width: number, height: number, at: (x: number, y: number) => Color) {
+  const pixels = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) pixels.set(at(x, y), (y * width + x) * 4);
+  return contentBox(pixels, width, height);
+}
+const inside = (x: number, y: number) => x >= 20 && x < 70 && y >= 60 && y < 110;
+
+test("kırpma: dikey beyaz kartın ortasındaki şekil, %6 payla", () => {
+  expect(paint(100, 200, (x, y) => (inside(x, y) ? RED : WHITE))).toEqual({ x: 17, y: 57, width: 56, height: 56, back: "rgb(255 255 255)" });
+});
+
+test("kırpma: saydam kenarda zemin rengi yoktur", () => {
+  expect(paint(100, 200, (x, y) => (inside(x, y) ? RED : CLEAR))).toEqual({ x: 17, y: 57, width: 56, height: 56 });
+});
+
+test("kırpma: pay resmin dışına taşmaz", () => {
+  expect(paint(100, 100, (x, y) => (x >= 1 && x < 99 && y >= 1 && y < 99 ? RED : WHITE))).toEqual({ x: 0, y: 0, width: 100, height: 100, back: "rgb(255 255 255)" });
+});
+
+test("kırpma: fotoğrafın ve tek renk resmin tamamı kalır", () => {
+  const whole = { x: 0, y: 0, width: 100, height: 60 };
+  expect(paint(100, 60, (x, y) => [x * 2, y * 3, 90, 255])).toEqual(whole);
+  expect(paint(100, 60, () => RED)).toEqual(whole);
+  expect(paint(100, 60, () => CLEAR)).toEqual(whole);
+  // Yalnızca bazı köşeleri saydam
+  expect(paint(100, 60, (x, y) => (x < 5 && y < 5 ? CLEAR : inside(x, y) ? RED : WHITE))).toEqual(whole);
+});
+
+test("kırpma: zemindeki sıkıştırma izleri zemin sayılır", () => {
+  const noisy = (x: number, y: number): Color => { const off = (x * 7 + y * 13) % 13; return [255 - off, 255 - off, 255 - off, 255]; };
+  const box = paint(100, 200, (x, y) => (inside(x, y) ? RED : x + y === 0 ? WHITE : noisy(x, y)));
+  expect(box).toMatchObject({ x: 17, y: 57, width: 56, height: 56 });
+});
+
+test("baş harfler", () => {
+  const made = Object.fromEntries(["TRT 1", "HD KARADENİZ", "A HABER", "24 TV", "izmir tv", "TR: KANAL D", "FHD | Spor", "HD", "<b>", "***", ""].map((name) => [name, initials(name)]));
+  expect(made).toEqual({
+    "TRT 1": "TRT", "HD KARADENİZ": "KAR", "A HABER": "A H", "24 TV": "24", "izmir tv": "İZM", "TR: KANAL D": "KAN", "FHD | Spor": "SPO", HD: "HD", "<b>": "B", "***": "*", "": "",
+  });
+});
+
 test("dev resim açılmaz, büyük dosya sonuna kadar indirilmez", async () => {
   const opened = vi.fn(async () => ({ width: 10, height: 10, close: () => {} }));
   vi.stubGlobal("createImageBitmap", opened);
+  vi.stubGlobal("OffscreenCanvas", class {
+    getContext = () => ({ drawImage: () => {}, getImageData: (_x: number, _y: number, width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) }) });
+  });
   const serve = (body: BodyInit | null, init?: ResponseInit) => vi.stubGlobal("fetch", async () => new Response(body, init));
   const open = () => fetchPicture("http://panel.example/a.png", 92, 50);
 
@@ -116,6 +165,17 @@ test("en çok 80 resim tutulur; en uzun süredir kullanılmayan bırakılır", a
   expect(dropped).toEqual(["resim 1"]);
   void want("1");
   expect(asked.filter((url) => url === "1")).toHaveLength(2);
+});
+
+test("açılamayan resim bilinir; bekleyen ve vazgeçilen sayılmaz", async () => {
+  const { pictures, want, finish } = source();
+  const broken = (url: string) => pictures.isBroken(url, 92, 62);
+  for (const url of ["a", "b", "c", "d", "e"]) void want(url);
+  expect([broken("a"), broken("e"), broken("yok")]).toEqual([false, false, false]);
+  await finish("a", new BadPicture("http"));
+  await finish("b");
+  pictures.cancel();
+  expect([broken("a"), broken("b"), broken("e")]).toEqual([true, false, false]);
 });
 
 test("bekleyenler bırakılır, sürenler biter; sonra yeniden istenebilir", async () => {
