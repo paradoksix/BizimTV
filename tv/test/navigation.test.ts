@@ -62,6 +62,19 @@ test("Geri'yi kullanan ekran kapanmaz", () => {
   expect(visible()).toEqual(["b"]);
 });
 
+test("returnTo alttaki ekrana döner, üstündekileri kapatır", () => {
+  const [a, b, c] = [screen("a"), screen("b"), screen("c")];
+  navigator.open(a.made);
+  expect(navigator.returnTo(a.made)).toBe(false); // zaten üstte
+  navigator.open(b.made);
+  navigator.open(a.made);
+  navigator.open(c.made);
+  expect([navigator.returnTo(b.made), visible(), c.log.at(-1)]).toEqual([true, ["b"], "hidden"]);
+  press("back");
+  expect(visible()).toEqual(["a"]);
+  expect([navigator.returnTo(c.made), visible()]).toEqual([false, ["a"]]);
+});
+
 test("replace yığını boşaltır", () => {
   navigator.open(screen("a").made);
   navigator.open(screen("b").made);

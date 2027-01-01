@@ -17,6 +17,10 @@ const REPEATED: readonly Action[] = ["up", "down", "left", "right", "next", "pre
 /** Yazı alanındayken de uygulamanın işidir. Sayı orada yazının kendisidir. */
 export const inField = (action: Action): boolean => Object.values(ALWAYS).includes(action);
 
+/** TV klavyesinin Bitti ve Vazgeç tuşları. */
+export const DONE_KEYS: readonly number[] = [65376, 13];
+export const CANCEL_KEYS: readonly number[] = [65385, 10009];
+
 export interface Screen {
   readonly el: HTMLElement;
   /** Tuşu kullandıysa `true`. Kullanılmayan Geri bir önceki ekrana döner. */
@@ -67,9 +71,14 @@ export class Navigator {
     this.#enter();
   }
 
-  /** Üstteki ekranın altında duran. */
-  get beneath(): Screen | undefined {
-    return this.#stack.at(-2);
+  /** Altta duran ekrana döner; üstündekiler kapanır. Altta değilse `false`. */
+  returnTo(screen: Screen): boolean {
+    const place = this.#stack.lastIndexOf(screen, -2);
+    if (place < 0) return false;
+    this.#leave();
+    for (const { el } of this.#stack.splice(place + 1)) el.remove();
+    this.#enter();
+    return true;
   }
 
   back(): void {

@@ -12,6 +12,7 @@ import { liveScreen } from "./screens/live.ts";
 import { manualScreen } from "./screens/manual.ts";
 import { pairingScreen } from "./screens/pairing.ts";
 import { playerScreen } from "./screens/player.ts";
+import { searchScreen } from "./screens/search.ts";
 import { installTrial, listenTo } from "./trial.ts";
 import type { LiveList, SavedAccount } from "./types.ts";
 import { indexedStore, type Store, Vault } from "./vault.ts";
@@ -153,7 +154,7 @@ async function main(): Promise<void> {
       const { state } = broadcast;
       if (state.kind !== "idle") live.reveal(state.channel);
       if (state.kind === "playing") navigator.open(live);
-      else navigator.back();
+      else navigator.replace(live);
     },
     onRetry: () => broadcast.retry(),
     onLeave: () => navigator.back(),
@@ -172,8 +173,22 @@ async function main(): Promise<void> {
 
   // Hesap
 
-  /** Oynatıcıyı öne getirir; liste onun üstünde açıldıysa altından çıkar. */
-  const showPlayer = () => (navigator.beneath === full ? navigator.back() : navigator.open(full));
+  /** Oynatıcıyı öne getirir; liste onun üstünde açıldıysa ona dönülür. */
+  const showPlayer = () => void (navigator.returnTo(full) || navigator.open(full));
+
+  const finder = searchScreen({
+    channels: () => account?.library?.categories.flatMap(({ name, channels }) => channels.map((channel) => ({ channel, category: name }))) ?? [],
+    pictures,
+    light,
+    playing: () => broadcast.state.kind === "playing",
+    // CH bundan sonra kanalın kendi kategorisinde ilerler.
+    onOpen: (channel) => {
+      live.reveal(channel, true);
+      watch(channel);
+      showPlayer();
+    },
+    onLive: () => navigator.back(),
+  });
 
   const live = liveScreen({
     view: () => {
@@ -195,7 +210,11 @@ async function main(): Promise<void> {
     current: () => (broadcast.state.kind === "idle" || broadcast.state.kind === "stopped" ? undefined : broadcast.state.channel),
     isFavorite: (channel) => viewer.isFavorite(channel),
     programmes,
-    hints: has("ColorF2Yellow") ? [{ color: "sari", label: "Favori" }] : [],
+    hints: [...(has("ColorF2Yellow") ? [{ color: "sari", label: "Favori" } as const] : []), ...(has("ColorF3Blue") ? [{ color: "mavi", label: "Ara" } as const] : [])],
+    onSearch: () => {
+      finder.ask();
+      navigator.open(finder);
+    },
     onFavorite: (entry) => void (entry.channel ? viewer.toggle(entry.channel) : viewer.remove(entry)),
     onOpen: (channel) => {
       watch(channel);

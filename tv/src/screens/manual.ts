@@ -1,11 +1,7 @@
 import { ERROR_TEXT, SourceError } from "../../../src/core/errors.ts";
 import { parseSource } from "../../../src/core/source.ts";
 import type { Source } from "../../../src/core/types.ts";
-import { make, type Screen } from "../navigation.ts";
-
-/** TV klavyesinin tuşları. */
-const DONE = [65376, 13];
-const CANCEL = [65385, 10009];
+import { CANCEL_KEYS, DONE_KEYS, make, type Screen } from "../navigation.ts";
 
 interface Row {
   el: HTMLElement;
@@ -27,8 +23,8 @@ export function manualScreen({ onAccount }: { onAccount(source: Source): void })
     input.setAttribute("autocapitalize", "off");
     input.setAttribute("aria-label", label);
     input.addEventListener("keydown", (event) => {
-      const done = DONE.includes(event.keyCode);
-      if (!done && !CANCEL.includes(event.keyCode)) return;
+      const done = DONE_KEYS.includes(event.keyCode);
+      if (!done && !CANCEL_KEYS.includes(event.keyCode)) return;
       event.preventDefault();
       event.stopPropagation();
       input.blur();

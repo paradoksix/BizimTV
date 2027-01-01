@@ -331,6 +331,8 @@ async function run() {
     await focused("Canlı TV");
     await key("left");
     await focused("Canlı TV");
+    await key("right");
+    await focused("Ara");
     await key("down");
     await focused("Favoriler");
 
@@ -644,6 +646,141 @@ async function run() {
     await key("back");
     assert.equal((await text()).trim(), "");
     assert.deepEqual(asked, ["1", "3", "2"]);
+    await one.close();
+  }
+
+  /** Kanal arama. */
+  async function searching() {
+    const one = await linked("kullanici");
+    const { page, key, sees, focused, tv, playing, later, text, shot } = one;
+    const typing = () => page.evaluate(() => document.activeElement.tagName === "INPUT");
+    const write = (value) => page.evaluate((text) => { document.activeElement.value = text; document.activeElement.dispatchEvent(new Event("input")); }, value);
+    const names = () => page.evaluate(() => [...document.querySelectorAll(".sonuclar .ad")].map((el) => el.textContent));
+    await focused("TRT 1");
+    await sees("Ara");
+    await key("blue");
+    await focused("Kanal ara");
+    assert.ok(await typing());
+    // Yazdıkça gelir; klavyede Bitti ilk sonuca geçer
+    for (const query of ["simsek", "ŞİMŞEK", "şimşek spor"]) {
+      await write("");
+      await write(query);
+      await later(200);
+      await sees("ŞİMŞEK SPOR HD");
+      assert.deepEqual(await names(), ["ŞİMŞEK SPOR HD"]);
+    }
+    await write("spor");
+    await key("done");
+    await focused("8 Spor Yedek Spor");
+    assert.deepEqual([await typing(), await names()], [false, ["Spor Yedek", "ŞİMŞEK SPOR HD"]]);
+    await shot("25-arama");
+    // Sonuç yoksa yazı alanında kalır; yetişkin kategorisindeki kanal çıkmaz
+    await key("up");
+    await key("ok");
+    assert.ok(await typing());
+    await write("gece");
+    await key("done");
+    await sees("Bulunamadı. Gizli kategorilerde aranmadı.");
+    await focused("Kanal ara");
+    await key("down");
+    await focused("Kanal ara");
+    await shot("26-bulunamadi");
+    await key("ok");
+    await write("yedek");
+    await key("cancel");
+    await focused("Kanal ara");
+    await later(200);
+    await key("down");
+    await focused("8 Spor Yedek");
+    // Açılır; CH kanalın kendi kategorisinde ilerler; Geri sonuçlara, sonra listeye döner
+    await key("ok");
+    await playing("/8.m3u8");
+    await page.waitForFunction(() => document.body.classList.contains("oynuyor"));
+    await key("next");
+    await later(350);
+    await playing("/4.m3u8");
+    await key("back");
+    await focused("8 Spor Yedek");
+    assert.equal(await typing(), false);
+    await key("back");
+    await focused("Spor");
+    // Menüden; son yazılan durur
+    for (let i = 0; i < 9; i++) await key("up");
+    await focused("Canlı TV");
+    await key("right");
+    await focused("Ara");
+    await key("ok");
+    assert.equal(await page.evaluate(() => document.activeElement.value), "yedek");
+    await sees("Spor Yedek");
+    await key("cancel");
+    await key("up");
+    await focused("Ara");
+    await key("left");
+    await key("ok");
+    await focused("Ara"); // listenin üst satırında kalınan yer
+
+    // Favorilerdeki kanal da aramadan kendi kategorisiyle açılır
+    await key("down");
+    await focused("4 ŞİMŞEK SPOR HD");
+    await key("yellow");
+    await key("left");
+    for (let i = 0; i < 3; i++) await key("up");
+    await focused("Favoriler");
+    await key("blue");
+    await write("şimşek");
+    await key("done");
+    await focused("4 ŞİMŞEK SPOR HD");
+    await key("ok"); // zaten oynuyor
+    await page.waitForFunction(() => document.getElementById("app").innerText.trim() === "");
+    await key("next");
+    await sees("Spor Yedek");
+    await later(350);
+    await playing("/8.m3u8");
+    await page.waitForFunction(() => document.body.classList.contains("oynuyor"));
+
+    // Yayının üstünde açılan listeden arayınca yığın büyümez
+    for (let i = 0; i < 3; i++) {
+      await key("left");
+      await focused("8 Spor Yedek");
+      await key("blue");
+      await write("yedek");
+      await key("done");
+      await focused("8 Spor Yedek");
+      await key("ok");
+      await page.waitForFunction(() => document.getElementById("app").innerText.trim() === "");
+    }
+    await key("back");
+    await focused("8 Spor Yedek");
+    await key("back");
+    await focused("8 Spor Yedek");
+    await key("back");
+    await sees("ViTV’den çıkılsın mı?");
+    assert.equal(await tv(() => window.tv.state), "PLAYING");
+    assert.doesNotMatch(await text(), SECRET);
+    await one.close();
+  }
+
+  /** 20.000 kanalda arama. */
+  async function bigSearch() {
+    const one = await linked("buyuk");
+    const { page, key, focused } = one;
+    await focused("1 Uydurma Kanal 0");
+    await key("blue");
+    await focused("Kanal ara");
+    // Saat gerçekten akar; 200 ms yazma beklemesi süreye girer
+    for (const [query, first] of [["199", "199"], ["uydurma kanal 77", "Uydurma Kanal 77"]]) {
+      const started = Date.now();
+      await page.evaluate((text) => { document.activeElement.value = text; document.activeElement.dispatchEvent(new Event("input")); }, query);
+      await page.waitForFunction((name) => document.querySelector(".sonuclar .ad")?.textContent.includes(name), first, { polling: 20 });
+      const ms = Date.now() - started - 200;
+      assert.ok(ms < 300, `arama ${ms} ms sürdü`);
+    }
+    await key("done");
+    for (let i = 0; i < 40; i++) await key("previous");
+    await focused("Büyük Kategori");
+    const last = await page.evaluate(() => document.querySelector(".sonuclar .odak .ad").textContent);
+    assert.ok(last.includes("77"), last);
+    assert.ok((await page.locator(".sonuclar .kanal").count()) <= 12);
     await one.close();
   }
 
@@ -1150,7 +1287,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   for (const trial of chosen(wholeWay, lostAnswer)) await trial();
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
+  const queue = chosen(measures, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
   await Promise.all([1, 2, 3].map(async () => {
     for (let trial = queue.shift(); trial; trial = queue.shift()) await trial();
   }));
