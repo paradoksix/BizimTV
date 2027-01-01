@@ -21,6 +21,7 @@
     open: (address) => { need("NONE"); url = address; tv.opened.push(address); tv.state = "IDLE"; },
     setBufferingParam: (_, __, seconds) => { need("IDLE"); if (seconds < 4) throw new Error("en az 4"); tv.buffers.push(seconds); },
     setListener: (given) => (listener = given),
+    setDisplayMethod: (mode) => { need("IDLE", "READY", "PLAYING", "PAUSED"); tv.shape = mode; },
     setDisplayRect: () => need("IDLE", "READY", "PLAYING", "PAUSED"),
     prepareAsync: (done, failed) => {
       need("IDLE");

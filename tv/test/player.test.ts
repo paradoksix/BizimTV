@@ -22,7 +22,7 @@ const playing = (...urls: string[]) => {
 
 test("açılış sırası; süre ilerleyince oynuyor sayılır", () => {
   player.open(["a"]);
-  expect(av.log).toEqual(["open a", "PLAYER_BUFFER_FOR_PLAY 4", "PLAYER_BUFFER_FOR_RESUME 4", "setListener", "rect 0 0 1920 1080", "prepareAsync"]);
+  expect(av.log).toEqual(["open a", "PLAYER_BUFFER_FOR_PLAY 4", "PLAYER_BUFFER_FOR_RESUME 4", "setListener", "rect 0 0 1920 1080", "PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO", "prepareAsync"]);
   expect(states).toEqual([{ kind: "opening" }]);
   av.ready();
   expect(av.log.at(-1)).toBe("play");
@@ -36,7 +36,7 @@ test("açılış sırası; süre ilerleyince oynuyor sayılır", () => {
 test("yeni yayın, eskisi tam kapanınca açılır", () => {
   playing("a");
   player.open(["b"]);
-  expect(av.log.slice(av.log.indexOf("stop"))).toEqual(["stop", "close", "open b", "PLAYER_BUFFER_FOR_PLAY 4", "PLAYER_BUFFER_FOR_RESUME 4", "setListener", "rect 0 0 1920 1080", "prepareAsync"]);
+  expect(av.log.slice(av.log.indexOf("stop"))).toEqual(["stop", "close", "open b", "PLAYER_BUFFER_FOR_PLAY 4", "PLAYER_BUFFER_FOR_RESUME 4", "setListener", "rect 0 0 1920 1080", "PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO", "prepareAsync"]);
 });
 
 test("art arda açılışta yalnızca sonuncusu oynar", () => {
@@ -134,6 +134,12 @@ test("ses izi olmayan yayın söylenir", () => {
   av.tracks = ["VIDEO"];
   playing("a");
   expect(last()).toEqual({ kind: "playing", index: 0, silent: true });
+});
+
+test("görüntü oranı seçilemezse yayın yine açılır", () => {
+  av.fixedShape = true;
+  playing("a");
+  expect(last()).toEqual({ kind: "playing", index: 0, silent: false });
 });
 
 test("adresi olmayan kanal açılmaz", () => {

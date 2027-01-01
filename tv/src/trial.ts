@@ -87,6 +87,7 @@ export function listenTo(platform: Platform): Platform {
       onbufferingstart: () => void (heard.started && heard.waits++),
     } as AvListener),
     setDisplayRect: (...rect) => av.setDisplayRect(...rect),
+    setDisplayMethod: (mode) => av.setDisplayMethod(mode),
     prepareAsync: (done, failed) => av.prepareAsync(done, failed),
     play: () => av.play(),
     stop: () => av.stop(),

@@ -167,7 +167,7 @@ async function run() {
     await sees("Spor Yedek");
     await shot("4-aciliyor");
     await playing("/8.m3u8");
-    assert.equal(await tv(() => window.tv.saver.at(-1)), 0);
+    assert.deepEqual(await tv(() => [window.tv.saver.at(-1), window.tv.shape]), [0, "PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO"]);
     assert.equal(await tv(() => getComputedStyle(document.body).backgroundColor), "rgba(0, 0, 0, 0)");
     assert.equal((await one.text()).trim(), "");
 

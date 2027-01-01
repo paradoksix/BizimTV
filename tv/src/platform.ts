@@ -14,6 +14,7 @@ export interface AvPlay {
   setBufferingParam(option: "PLAYER_BUFFER_FOR_PLAY" | "PLAYER_BUFFER_FOR_RESUME", unit: "PLAYER_BUFFER_SIZE_IN_SECOND", amount: number): void;
   setListener(listener: AvListener): void;
   setDisplayRect(x: number, y: number, width: number, height: number): void;
+  setDisplayMethod(mode: "PLAYER_DISPLAY_MODE_LETTER_BOX" | "PLAYER_DISPLAY_MODE_FULL_SCREEN" | "PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO"): void;
   prepareAsync(done: () => void, failed: (error: unknown) => void): void;
   play(): void;
   stop(): void;

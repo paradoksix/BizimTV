@@ -107,6 +107,12 @@ export class Player {
         onerror: (code) => failed(code),
       });
       av.setDisplayRect(0, 0, 1920, 1080);
+      try {
+        // Eski çözünürlüklü kanalların noktaları kare değildir; bu seçilmezse insanlar ince görünür.
+        av.setDisplayMethod("PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO");
+      } catch {
+        // Oranı seçemeyen TV'de yayın yine açılsın.
+      }
       av.prepareAsync(
         () => {
           // Bu arada vazgeçildiyse TV şimdi kapatılabilir; yoksa bağlantı açık kalırdı.

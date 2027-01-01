@@ -33,6 +33,12 @@ export class FakeAvPlay implements AvPlay {
   setDisplayRect(...rect: number[]): void {
     this.log.push(`rect ${rect.join(" ")}`);
   }
+  /** Açıkken görüntü oranı seçilemez. */
+  fixedShape = false;
+  setDisplayMethod(mode: string): void {
+    if (this.fixedShape) throw Object.assign(new Error("yok"), { name: "NotSupportedError" });
+    this.log.push(mode);
+  }
   prepareAsync(done: () => void, failed: (error: unknown) => void): void {
     this.#need("IDLE");
     this.log.push("prepareAsync");
