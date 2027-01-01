@@ -21,3 +21,6 @@ duid*.txt
 .buildResult/
 Debug/
 Release/
+
+# TV denemesinin sunucu adresi ve kayıt anahtarı
+tv-deneme/app/yerel.js

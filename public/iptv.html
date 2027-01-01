@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e6b63">
+<title>ViTV: hesabı TV’ye gönder</title>
+<link rel="preload" href="/yazi/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/kurulum.css">
+<script type="module" src="/iptv.js"></script>
+</head>
+<body>
+<div class="duvar">
+  <header>
+    <h1>ViTV</h1>
+    <p>IPTV hesabınızı telefondan TV’ye gönderin</p>
+  </header>
+  <form id="kod-formu" hidden>
+    <label for="kod">TV’deki kod</label>
+    <input id="kod" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="search">
+    <button class="ana" id="kod-bul">TV’yi bul</button>
+    <p class="durum" id="kod-durumu" role="status"></p>
+  </form>
+</div>
+<main>
+  <p id="yukleniyor">Yükleniyor…</p>
+  <noscript><p>Bu sayfa için tarayıcınızda JavaScript açık olmalı.</p></noscript>
+
+  <section id="ayarsiz" hidden>
+    <h2>Gizli değerler henüz ayarlanmamış</h2>
+    <p>Cloudflare panelinde BizimTV’nin gizli değerlerinden biri eksik ya da geçersiz: <code>SETUP_PASSWORD</code> en az 8 karakter olmalı, <code>CONFIG_KEY</code> 32 baytlık bir base64 anahtarı olmalı. Düzeltip bu sayfayı yenileyin.</p>
+  </section>
+
+  <section id="giris" hidden>
+    <h2>Giriş</h2>
+    <form id="giris-formu">
+      <label for="parola">Kurulum parolası</label>
+      <input id="parola" type="password" autocomplete="current-password" required>
+      <button class="ana">Giriş yap</button>
+      <p class="durum" id="giris-durumu" role="status"></p>
+    </form>
+  </section>
+
+  <div id="ayarlar" hidden>
+    <section id="gonder" hidden>
+      <h2>Hesabı gönder</h2>
+      <form id="gonder-formu">
+        <p><b id="tv-adi"></b> adıyla bir TV bağlanmak istiyor. TV’nizde şu an bu kod görünüyor mu? Görünmüyorsa göndermeyin.</p>
+        <p class="tv-kodu" id="tv-kodu"></p>
+        <fieldset id="hesaplar">
+          <legend>Gönderilecek hesap</legend>
+          <div id="kayitli-hesaplar"></div>
+          <label><input type="radio" name="hesap" value="yeni"> Başka hesap yaz</label>
+          <label><input type="radio" name="hesap" value="yedek"> Yalnızca yedeği bağla</label>
+        </fieldset>
+        <div id="yeni-hesap" hidden>
+          <fieldset class="secenek dilimli">
+            <legend>Hesap türü</legend>
+            <label><input type="radio" name="tur" value="xtream" checked> Xtream hesabı</label>
+            <label><input type="radio" name="tur" value="m3u"> M3U bağlantısı</label>
+          </fieldset>
+          <div id="xtream-alanlari">
+            <label for="sunucu">Sunucu</label>
+            <input id="sunucu" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="http://sunucu:port">
+            <label for="kullanici">Kullanıcı adı</label>
+            <input id="kullanici" autocapitalize="none" autocomplete="off" spellcheck="false">
+            <label for="sifre">Şifre</label>
+            <input id="sifre" type="password" autocomplete="off">
+            <label class="kucuk tek-satir"><input id="goster" type="checkbox"> Yazdığımı göster</label>
+          </div>
+          <div id="m3u-alanlari" hidden>
+            <label for="liste">Liste adresi</label>
+            <input id="liste" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="http://…">
+          </div>
+          <p class="kucuk">Hesap burada sınanmaz, TV bağlanınca dener.</p>
+        </div>
+        <button class="ana" id="gonder-dugmesi">TV’ye gönder</button>
+      </form>
+      <p class="durum" id="gonder-durumu" role="status"></p>
+    </section>
+
+    <section id="tvler">
+      <h2>Bağlı TV’ler</h2>
+      <p id="tv-yok">Bağlı TV yok. ViTV’yi açın, ekrandaki kodu yukarıya yazın.</p>
+      <ul id="tv-listesi" hidden></ul>
+      <p class="durum" id="tv-durumu" role="status"></p>
+    </section>
+
+    <section id="yedek">
+      <h2>Yedek</h2>
+      <p id="son-yedek"></p>
+      <p>Favoriler, profiller ve kalınan yerler sunucunuzda yedeklenir; yeni sürüm kurulunca geri gelir. IPTV şifresi yedeğe girmez.</p>
+      <button type="button" class="tehlike" id="yedek-sil">Yedeği sil</button>
+      <p class="durum" id="yedek-durumu" role="status"></p>
+    </section>
+
+    <section>
+      <p><a href="/">Stremio eklentisinin ayarları ayrı sayfadadır</a></p>
+    </section>
+  </div>
+</main>
+
+<dialog id="onay" aria-labelledby="onay-basligi">
+  <form method="dialog">
+    <h2 id="onay-basligi"></h2>
+    <p id="onay-metni"></p>
+    <div class="yan-yana">
+      <button value="hayir">Vazgeç</button>
+      <button value="evet" class="tehlike" id="onay-evet"></button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>
