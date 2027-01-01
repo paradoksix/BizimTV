@@ -28,6 +28,8 @@ export interface Platform {
   /** Ağ geçidine bağlı mı. */
   online(): boolean;
   screenSaver(on: boolean): void;
+  /** İstenen tuşlardan TV'nin desteklediklerini tek tek kaydeder; kod → ad. */
+  keys(wanted: readonly string[]): ReadonlyMap<number, string>;
   exit(): void;
 }
 
@@ -41,6 +43,7 @@ interface Webapis {
   };
 }
 interface Tizen {
+  tvinputdevice: { getSupportedKeys(): { name: string; code: number }[]; registerKey(name: string): void };
   application: { getCurrentApplication(): { exit(): void } };
 }
 
@@ -63,6 +66,11 @@ export function samsung(): Platform {
       const { SCREEN_SAVER_ON, SCREEN_SAVER_OFF } = webapis.appcommon.AppCommonScreenSaverState;
       webapis.appcommon.setScreenSaver(on ? SCREEN_SAVER_ON : SCREEN_SAVER_OFF, () => {}, () => {});
     }, undefined),
+    keys: (wanted) => {
+      const supported = attempt(() => tizen.tvinputdevice.getSupportedKeys(), []).filter(({ name }) => wanted.includes(name));
+      // Toplu kayıt, desteklenmeyen tek bir adda bütünüyle hata verir.
+      return new Map(supported.filter(({ name }) => attempt(() => (tizen.tvinputdevice.registerKey(name), true), false)).map(({ name, code }) => [code, name]));
+    },
     exit: () => tizen.application.getCurrentApplication().exit(),
   };
 }

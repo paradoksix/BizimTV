@@ -3,6 +3,8 @@
 (() => {
   const tv = (window.tv = {
     opened: [], buffers: [], state: "NONE", saver: [], exited: 0, online: true,
+    /** Uygulamanın kaydettiği tuş kodları. Kumandada olmayanlar `window.olmayanTuslar`dadır. */
+    keys: {},
     /** Hazırlığın süresi. */
     delay: 30,
     /** Bu metni içeren adresler açılmaz. */
@@ -48,5 +50,12 @@
     network: { isConnectedToGateway: () => tv.online },
     appcommon: { AppCommonScreenSaverState: { SCREEN_SAVER_ON: 1, SCREEN_SAVER_OFF: 0 }, setScreenSaver: (state) => tv.saver.push(state) },
   };
-  window.tizen = { systeminfo: { getAvailableMemory: () => 5e8 }, application: { getCurrentApplication: () => ({ exit: () => tv.exited++ }) } };
+  const KEYS = { ChannelUp: 427, ChannelDown: 428, Guide: 458, ColorF0Red: 403, ColorF1Green: 404, ColorF2Yellow: 405, ColorF3Blue: 406, ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i, 48 + i])) };
+  window.tizen = {
+    tvinputdevice: {
+      getSupportedKeys: () => Object.entries(KEYS).filter(([name]) => !(window.olmayanTuslar ?? []).includes(name)).map(([name, code]) => ({ name, code })),
+      registerKey: (name) => { if (!(name in KEYS) || (window.olmayanTuslar ?? []).includes(name)) throw new Error(name); tv.keys[KEYS[name]] = true; },
+    },
+    systeminfo: { getAvailableMemory: () => 5e8 }, application: { getCurrentApplication: () => ({ exit: () => tv.exited++ }) },
+  };
 })();

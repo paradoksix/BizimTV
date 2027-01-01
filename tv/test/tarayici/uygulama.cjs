@@ -10,7 +10,9 @@ const { finish, serve } = require("../../../test/e2e/sunucu.cjs");
 
 const SITE = "http://localhost:8811";
 const PANEL = "http://localhost:8812";
-const KEYS = { up: 38, down: 40, left: 37, right: 39, ok: 13, back: 10009, done: 65376, cancel: 65385 };
+const KEYS = { up: 38, down: 40, left: 37, right: 39, ok: 13, back: 10009, done: 65376, cancel: 65385, next: 427, previous: 428, list: 458, yellow: 405, blue: 406 };
+/** Uygulama kaydetmezse TV'nin göndermediği tuşlar. */
+const NAMED = ["next", "previous", "list", "yellow", "blue"];
 const SECRET = /\bparola\b|kullanici|localhost|8811|8812/;
 
 /** Ana Ekran tuşu uygulamaya gizlenme olayı olarak gelir. */
@@ -59,7 +61,7 @@ async function run() {
     await page.clock.install();
     const later = (ms) => page.clock.fastForward(ms);
     const open = () => page.goto(`file://${join(folder, "index.html")}`);
-    const key = (name, repeat = false) => page.evaluate(([keyCode, held]) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { keyCode, repeat: held, bubbles: true, cancelable: true })), [KEYS[name], repeat]);
+    const key = (name, repeat = false) => page.evaluate(([keyCode, held, named]) => (!named || window.tv.keys[keyCode]) && (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { keyCode, repeat: held, bubbles: true, cancelable: true })), [KEYS[name] ?? 48 + Number(name), repeat, NAMED.includes(name) || !(name in KEYS)]);
     const text = () => page.evaluate(() => document.getElementById("app").innerText);
     /** Ekranda metin görünene kadar bekler; her ekranda tam bir odak olduğunu da denetler. */
     const sees = async (wanted, { secret = false } = {}) => {
@@ -87,10 +89,10 @@ async function run() {
       }
       await page.waitForFunction(() => window.tv.state === "PLAYING" && document.body.classList.contains("oynuyor"));
     };
-    const shot = async (name) => {
+    const shot = async (name, settle = 400) => {
       if (!process.env.E2E_SHOTS) return;
       mkdirSync(process.env.E2E_SHOTS, { recursive: true });
-      await page.waitForTimeout(400);
+      await page.waitForTimeout(settle);
       await page.screenshot({ path: join(process.env.E2E_SHOTS, `tv-${name}.png`) });
     };
     const code = async () => {
@@ -305,6 +307,98 @@ async function run() {
     await one.close();
   }
 
+  /** CH ve sayılarla kanal değiştirme. */
+  async function zapping() {
+    const one = await linked("buyuk");
+    const { page, key, sees, focused, tv, playing, later, text, shot } = one;
+    const opened = () => tv(() => window.tv.opened.map((url) => Number(/(\d+)\.m3u8$/.exec(url)[1])));
+    // Listede CH bir sayfa götürür: 200 kategorinin her biri 100 kanal
+    await focused("1 Uydurma Kanal 0");
+    await key("previous");
+    await focused("1601 Uydurma Kanal 1600");
+    await key("next");
+    await focused("1 Uydurma Kanal 0");
+    await key("5"); // listede sayı bir şey yapmaz
+    await focused("1 Uydurma Kanal 0");
+
+    await key("ok");
+    await playing("/1.m3u8");
+    // Basılı tutulan CH: arada hiçbir bağlantı açılmaz
+    const during = await tv(() => {
+      const press = (repeat) => document.body.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 427, repeat, bubbles: true, cancelable: true }));
+      return Array.from({ length: 10 }, (_, i) => {
+        press(i > 0);
+        return [document.getElementById("app").innerText.replace(/\s+/g, " ").trim(), window.tv.opened.length, window.tv.state];
+      });
+    });
+    await shot("14-ch", 0);
+    assert.deepEqual([during[0], during.at(-1)], [["201 Uydurma Kanal 200 ğüşıöç HD", 1, "PLAYING"], ["2001 Uydurma Kanal 2000 ğüşıöç HD", 1, "PLAYING"]]);
+    assert.ok(during.every(([, count]) => count === 1));
+    await playing("/2001.m3u8");
+    await page.waitForFunction(() => document.body.classList.contains("oynuyor"));
+    assert.deepEqual(await opened(), [1, 2001]);
+    await key("previous");
+    await key("next"); // oynayan kanala dönüldü: yeniden açılmaz
+    await later(350);
+    assert.deepEqual([await opened(), (await text()).trim()], [[1, 2001], ""]);
+
+    // Numara: kategoride olmayan kanal da açılır
+    await key("4");
+    await key("1");
+    await sees("Uydurma Kanal 40");
+    await later(1_500);
+    await playing("/41.m3u8");
+    // Kanal açık kategoride yoksa CH ilk kanala gider
+    await key("next");
+    await sees("Uydurma Kanal 0");
+    await key("back"); // bekleyen bırakılır, oynatıcıda kalınır
+    await later(1_000);
+    assert.deepEqual([await opened(), (await text()).trim()], [[1, 2001, 41], ""]);
+    for (const digit of "99999") await key(digit);
+    await later(1_500);
+    await sees("Bu numarada kanal yok");
+    await shot("15-numara-yok");
+    await later(2_000);
+    assert.deepEqual([await opened(), await tv(() => window.tv.state), (await text()).trim()], [[1, 2001, 41], "PLAYING", ""]);
+
+    // Bekleyen seçim, oynatıcıdan çıkınca da Ana Ekran'da da açılmaz
+    await key("next");
+    await key("back");
+    await key("back");
+    await focused("1 Uydurma Kanal 0");
+    await later(1_000);
+    await key("ok");
+    await playing("/1.m3u8");
+    const count = (await opened()).length;
+    await key("next");
+    await hide(tv, true);
+    await later(1_000);
+    assert.deepEqual([(await opened()).length, await tv(() => window.tv.state)], [count, "NONE"]);
+    await hide(tv, false);
+    await playing("/1.m3u8");
+
+    // Duran yayından da CH ile çıkılır
+    await tv(() => { window.tv.refuse = "/live/"; });
+    await key("next");
+    await sees("InvalidAccessError");
+    await tv(() => { window.tv.refuse = undefined; });
+    await key("next");
+    await sees("Uydurma Kanal 400");
+    assert.doesNotMatch(await text(), /InvalidAccessError/);
+    await later(350);
+    await playing("/401.m3u8");
+    await one.close();
+  }
+
+  /** Renkli ve CH tuşu olmayan kumanda: uygulama açılır, kalan tuşlar çalışır. */
+  async function plainRemote() {
+    const one = await linked("kullanici", (page) => page.addInitScript(() => { window.olmayanTuslar = ["ChannelUp", "ColorF2Yellow", "ColorF3Blue"]; }));
+    assert.deepEqual(await one.tv(() => Object.keys(window.tv.keys)), ["48", "49", "50", "51", "52", "53", "54", "55", "56", "57", "428", "458"]);
+    await one.key("down");
+    await one.focused("Deneme Kanalı");
+    await one.close();
+  }
+
   /** İnternet kesilir ve gelir; beklerken vazgeçilen yayın sonradan açılmaz. */
   async function brokenNet() {
     const one = await linked("kullanici");
@@ -430,6 +524,8 @@ async function run() {
     await key("ok");
     await write("parola");
     assert.equal(await page.evaluate(() => document.activeElement.type), "password");
+    // Kumandanın sayıları yazı alanına gider
+    assert.ok(await page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 53, bubbles: true, cancelable: true }))));
     await key("done");
     await shot("8-kumandayla");
     await key("down");
@@ -710,7 +806,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   for (const trial of chosen(wholeWay, lostAnswer)) await trial();
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, listening, otherAccount, otherWays, brokenNet, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
+  const queue = chosen(measures, listening, otherAccount, otherWays, brokenNet, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
   await Promise.all([1, 2, 3].map(async () => {
     for (let trial = queue.shift(); trial; trial = queue.shift()) await trial();
   }));

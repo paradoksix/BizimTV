@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { type Action, actionOf, Navigator, type Screen } from "../src/navigation.ts";
+import { type Action, actionOf, KEYS, Navigator, type Screen } from "../src/navigation.ts";
 import { fakeDocument, FakeElement } from "./fake-dom.ts";
 
 let root: FakeElement;
@@ -29,8 +29,19 @@ const visible = () => root.children.filter(({ hidden }) => !hidden).map(({ textC
 const press = (...actions: Action[]) => actions.forEach((action) => navigator.press(action, false));
 
 test("tuş kodları", () => {
-  expect([38, 40, 37, 39, 13, 10009].map(actionOf)).toEqual(["up", "down", "left", "right", "ok", "back"]);
-  expect([427, 65, 0].map(actionOf)).toEqual([undefined, undefined, undefined]);
+  const none = new Map<number, string>();
+  expect([38, 40, 37, 39, 13, 10009].map((code) => actionOf(code, none))).toEqual(["up", "down", "left", "right", "ok", "back"]);
+  expect([427, 65, 0, 49].map((code) => actionOf(code, none))).toEqual([undefined, undefined, undefined, undefined]);
+});
+
+test("TV'nin kaydettiği tuşlar; CH'ye basma Guide gönderir", () => {
+  const names = new Map(KEYS.map((name, i) => [1_000 + i, name]));
+  const actions = KEYS.map((_, i) => actionOf(1_000 + i, names));
+  expect(Object.fromEntries(KEYS.map((name, i) => [name, actions[i]]))).toEqual({
+    ChannelUp: "next", ChannelDown: "previous", Guide: "list", ColorF2Yellow: "yellow", ColorF3Blue: "blue",
+    ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [String(i), `digit${i}`])),
+  });
+  expect(actionOf(7, new Map([[7, "ColorF0Red"]]))).toBeUndefined();
 });
 
 test("üste açılan ekran ötekini gizler, Geri geri getirir", () => {
@@ -87,11 +98,11 @@ test("soru açıkken tuş ekrana gitmez, Geri yalnızca soruyu kapatır", () => 
   expect([visible(), ran]).toEqual([["a"], 1]);
 });
 
-test("basılı tutulan OK ve Geri bir kez sayılır, yön tuşları yinelenir", () => {
+test("basılı tutulan tuş bir kez sayılır; yalnızca yön tuşları ve CH yinelenir", () => {
   const a = screen("a");
   navigator.open(a.made);
-  for (const action of ["ok", "back", "down"] as const) navigator.press(action, true);
-  expect(a.log).toEqual(["shown", "down"]);
+  for (const action of ["ok", "back", "down", "list", "yellow", "blue", "digit1", "next", "previous"] as const) navigator.press(action, true);
+  expect(a.log).toEqual(["shown", "down", "next", "previous"]);
 });
 
 test("ekran kendiliğinden değişirse eski soru kapanır", () => {

@@ -1,9 +1,9 @@
 import { type ErrorCode, SourceError } from "../../src/core/errors.ts";
-import type { Fetch, Source } from "../../src/core/types.ts";
+import type { Channel, Fetch, Source } from "../../src/core/types.ts";
 import { Broadcast } from "./broadcast.ts";
 import { reconnectingText, STALLED_TEXT } from "./messages.ts";
 import { connect, Library, streams, tvFetch } from "./library.ts";
-import { actionOf, Navigator } from "./navigation.ts";
+import { actionOf, inField, KEYS, Navigator } from "./navigation.ts";
 import { acknowledge, newDeviceKey } from "./pairing.ts";
 import { fetchPicture, Light, Pictures } from "./pictures.ts";
 import { samsung } from "./platform.ts";
@@ -14,6 +14,7 @@ import { playerScreen } from "./screens/player.ts";
 import { installTrial, listenTo } from "./trial.ts";
 import type { LiveList, SavedAccount } from "./types.ts";
 import { indexedStore, type Store, Vault } from "./vault.ts";
+import { Zap } from "./zap.ts";
 
 const REFRESH_MS = 12 * 3_600_000;
 const LINK_MS = 30_000;
@@ -98,18 +99,38 @@ async function main(): Promise<void> {
     return state.kind === "stopped" ? state.text : undefined;
   }
 
+  /** Oynayan kanal yeniden açılmaz. */
+  function watch(channel: Channel): void {
+    const { state } = broadcast;
+    if (!(state.kind === "playing" && state.channel.id === channel.id)) broadcast.open(channel);
+  }
+
+  const zap = new Zap({
+    list: () => live.channels,
+    all: () => account?.library?.categories.flatMap(({ channels }) => channels) ?? [],
+    current: () => (broadcast.state.kind === "idle" ? undefined : broadcast.state.channel),
+    onPreview: (view) => full.preview(view),
+    onOpen: watch,
+  });
+
   const full = playerScreen({
     pictures,
     light,
+    zap,
     onRetry: () => broadcast.retry(),
     onLeave: () => navigator.back(),
     // Açılırken vazgeçildiyse yayın başlamasın; oynuyorsa listenin arkasında sürer.
     onHidden: () => {
+      zap.cancel();
       if (broadcast.state.kind !== "playing") broadcast.close();
     },
   });
 
-  document.addEventListener("visibilitychange", () => (document.hidden ? broadcast.sleep() : broadcast.wake()));
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) return broadcast.wake();
+    zap.cancel();
+    broadcast.sleep();
+  });
 
   // Hesap
 
@@ -129,8 +150,7 @@ async function main(): Promise<void> {
     light,
     playing: () => broadcast.state.kind === "playing",
     onOpen: (channel) => {
-      const { state } = broadcast;
-      if (!(state.kind === "playing" && state.channel.id === channel.id)) broadcast.open(channel);
+      watch(channel);
       navigator.open(full);
     },
     onRetry: () => {
@@ -250,9 +270,10 @@ async function main(): Promise<void> {
 
   if (TRIAL) installTrial({ channels: () => live.channels, reopen: () => broadcast.retry(), press: (action) => navigator.press(action, false), source: () => account?.saved.source });
 
+  const names = platform.keys(KEYS);
   document.addEventListener("keydown", (event) => {
-    const action = actionOf(event.keyCode);
-    if (!action) return;
+    const action = actionOf(event.keyCode, names);
+    if (!action || (event.target instanceof HTMLInputElement && !inField(action))) return;
     event.preventDefault();
     navigator.press(action, event.repeat);
   });

@@ -1,9 +1,21 @@
-export type Action = "up" | "down" | "left" | "right" | "ok" | "back";
+export type Action = "up" | "down" | "left" | "right" | "ok" | "back" | "next" | "previous" | "list" | "yellow" | "blue" | `digit${number}`;
 
-const KEYS: Partial<Record<number, Action>> = { 38: "up", 40: "down", 37: "left", 39: "right", 13: "ok", 10009: "back" };
+/** Kaydedilmeden gelen tuşlar. */
+const ALWAYS: Partial<Record<number, Action>> = { 38: "up", 40: "down", 37: "left", 39: "right", 13: "ok", 10009: "back" };
+/** Kaydedilmesi gereken tuşlar. CH'ye basma `Guide` gönderir (TV'de ölçüldü). */
+const NAMED: Record<string, Action> = {
+  ChannelUp: "next", ChannelDown: "previous", Guide: "list", ColorF2Yellow: "yellow", ColorF3Blue: "blue",
+  ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [String(i), `digit${i}` as const])),
+};
+export const KEYS: readonly string[] = Object.keys(NAMED);
 
-/** Desteklenmeyen tuş hiçbir şey yapmaz. */
-export const actionOf = (keyCode: number): Action | undefined => KEYS[keyCode];
+/** `names`: TV'nin kaydettiği tuşlar. Desteklenmeyen tuş hiçbir şey yapmaz. */
+export const actionOf = (keyCode: number, names: ReadonlyMap<number, string>): Action | undefined => ALWAYS[keyCode] ?? NAMED[names.get(keyCode) ?? ""];
+
+/** Basılı tutulunca yinelenenler. */
+const REPEATED: readonly Action[] = ["up", "down", "left", "right", "next", "previous"];
+/** Yazı alanındayken de uygulamanın işidir. Sayı orada yazının kendisidir. */
+export const inField = (action: Action): boolean => Object.values(ALWAYS).includes(action);
 
 export interface Screen {
   readonly el: HTMLElement;
@@ -103,7 +115,7 @@ export class Navigator {
 
   press(action: Action, held: boolean): void {
     // Basılı tutulan OK ve Geri'nin yinelenmesi ekranları art arda açıp kapatırdı.
-    if (held && (action === "ok" || action === "back")) return;
+    if (held && !REPEATED.includes(action)) return;
     if (this.#question) this.#question.press(action);
     else if (!this.#stack.at(-1)?.press(action, held) && action === "back") this.back();
   }

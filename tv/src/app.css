@@ -84,6 +84,9 @@ body.oynuyor { background: transparent; }
 .kategoriler .cubuk-ucu { background: rgb(255 255 255 / .4); }
 
 /* Oynatıcı */
+/* Yayının üstündeki yazı, parlak görüntüde de okunsun. */
+.golge { position: absolute; inset: auto 0 0; height: 520px; background: linear-gradient(transparent, rgb(0 0 0 / .86)); opacity: 0; transition: opacity .16s; }
+.golgeli .golge { opacity: 1; }
 .aciliyor-logo { position: absolute; inset: 0 200px 120px; display: grid; place-items: center; text-align: center; font-size: 104px; font-weight: 700; font-stretch: 125%; line-height: 1.06; letter-spacing: -.026em; overflow-wrap: anywhere; }
 .aciliyor-alt { position: absolute; left: 96px; right: 96px; bottom: 74px; display: flex; align-items: flex-end; gap: 40px; }
 .aciliyor-no { font-size: 148px; font-weight: 700; font-stretch: 125%; line-height: .8; letter-spacing: -.035em; }

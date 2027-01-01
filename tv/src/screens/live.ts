@@ -36,6 +36,8 @@ export interface LiveScreen extends Screen {
   readonly channels: readonly Channel[];
 }
 
+/** CH'nin götürdüğü satır. */
+const PAGE = 8;
 const LOGO = { width: 92, height: 50 };
 /** Logolar ve ışık, kaydırma bu kadar durunca istenir. */
 const SETTLE_MS = 150;
@@ -66,7 +68,7 @@ export function liveScreen({ view, pictures, light, playing, onOpen, onRetry, on
   });
   const channels = new LongList<Channel>(channelHost, {
     rowHeight: 98,
-    rows: 8,
+    rows: PAGE,
     draw: (channel) => {
       const box = make("logo");
       tint(box, channel);
@@ -142,6 +144,11 @@ export function liveScreen({ view, pictures, light, playing, onOpen, onRetry, on
     draw();
   }
 
+  function moved(): void {
+    if (column === "categories") choose(categories.item, 0);
+    else settle();
+  }
+
   function press(pressed: Parameters<Screen["press"]>[0]): boolean {
     if (pressed === "back") return false;
     if (column === "actions") {
@@ -152,10 +159,15 @@ export function liveScreen({ view, pictures, light, playing, onOpen, onRetry, on
       return true;
     }
     const list = column === "channels" ? channels : categories;
+    if (pressed === "next" || pressed === "previous") {
+      // CH yukarı, listede de yukarı gider.
+      if (list.move(pressed === "next" ? -PAGE : PAGE)) moved();
+      draw();
+      return true;
+    }
     if (pressed === "up" || pressed === "down") {
       if (list.move(pressed === "down" ? 1 : -1)) {
-        if (column === "categories") choose(categories.item, 0);
-        else settle();
+        moved();
       } else if (pressed === "up" && !bar.hidden) {
         column = "actions";
       }
