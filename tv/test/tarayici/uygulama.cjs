@@ -13,6 +13,12 @@ const PANEL = "http://localhost:8812";
 const KEYS = { up: 38, down: 40, left: 37, right: 39, ok: 13, back: 10009, done: 65376, cancel: 65385 };
 const SECRET = /\bparola\b|kullanici|localhost|8811|8812/;
 
+/** Ana Ekran tuşu uygulamaya gizlenme olayı olarak gelir. */
+const hide = (tv, hidden) => tv((value) => {
+  Object.defineProperty(document, "hidden", { value, configurable: true });
+  document.dispatchEvent(new Event("visibilitychange"));
+}, hidden);
+
 /** Kullanıcının telefonu: `/iptv` sayfasının istekleri. */
 async function phone() {
   const login = await fetch(`${SITE}/api/giris`, { method: "POST", headers: { "content-type": "application/json", origin: SITE }, body: JSON.stringify({ parola: "deneme-parola" }) });
@@ -185,11 +191,10 @@ async function run() {
     await playing("/8.m3u8");
 
     // Ana Ekran'a çıkınca yayın kapanır, dönünce açılır
-    const hide = (hidden) => tv((value) => { Object.defineProperty(document, "hidden", { value, configurable: true }); document.dispatchEvent(new Event("visibilitychange")); }, hidden);
-    await hide(true);
+    await hide(tv, true);
     assert.equal(await tv(() => window.tv.state), "NONE");
     await tv(() => { window.tv.online = false; }); // TV uyanınca ağ hemen gelmez
-    await hide(false);
+    await hide(tv, false);
     await sees("Açılıyor");
     await page.waitForTimeout(300);
     assert.equal(await tv(() => window.tv.state), "NONE");
@@ -242,6 +247,11 @@ async function run() {
     await key("ok");
     await sees("Bu yayın açılamadı. Bağlantı sorunu ya da TV’nin desteklemediği bir görüntü olabilir.");
     await sees("InvalidAccessError");
+    // Açılmayan kanalda Ana Ekran'a çıkıp dönünce neden ve odak yerinde durur
+    await hide(tv, true);
+    await hide(tv, false);
+    await sees("InvalidAccessError");
+    await focused("Yeniden dene");
     await key("right");
     await focused("Listeye dön");
     await key("ok");
@@ -250,6 +260,18 @@ async function run() {
     await key("ok");
     await playing("/1.m3u8");
     await sees("TV bu yayının sesini çalamıyor.");
+
+    // Listenin arkasında kopan yayın sessizce kaybolmaz
+    await key("back");
+    await focused("TRT 1");
+    await tv(() => window.tv.cut());
+    await sees("Yayın kesildi.");
+    await key("up");
+    await focused("Yeniden dene");
+    await key("ok");
+    await playing("/1.m3u8");
+    await key("back");
+    assert.doesNotMatch(await one.text(), /Yayın kesildi/);
     await one.close();
   }
 
@@ -384,12 +406,11 @@ async function run() {
   async function lateNetwork() {
     const one = await linked("kullanici");
     const { page, key, sees, focused, tv, playing, text } = one;
-    const hide = (hidden) => tv((value) => { Object.defineProperty(document, "hidden", { value, configurable: true }); document.dispatchEvent(new Event("visibilitychange")); }, hidden);
     await key("ok");
     await playing("/1.m3u8");
-    await hide(true);
+    await hide(tv, true);
     await tv(() => { window.tv.online = false; });
-    await hide(false);
+    await hide(tv, false);
     await sees("Açılıyor");
     await key("back");
     await focused("TRT 1");
@@ -400,12 +421,123 @@ async function run() {
     await page.route(`${PANEL}/**`, (route) => route.abort());
     await one.open();
     await sees("Sağlayıcı yanıt vermiyor. Son liste:");
+    await page.waitForTimeout(300); // logolar da istenmiş ve gelmemiş olsun
     await focused("TRT 1");
     await page.unrouteAll();
     await one.later(60_000);
     for (let i = 0; i < 40 && (await text()).includes("yanıt vermiyor"); i++) await page.waitForTimeout(50);
     assert.doesNotMatch(await text(), /yanıt vermiyor/);
     await focused("TRT 1");
+    await page.waitForSelector(".kanal canvas"); // ağsız açılışta gelmeyen logolar da gelir
+    await one.close();
+  }
+
+  /** Logolar yavaş gelirken gezinilir: hiçbir satır logosuz kalmaz. */
+  async function slowLogos() {
+    const one = await linked("buyuk", async (page) => {
+      // Her kanalın logosu ayrı adrestedir
+      await page.route(/get_live_streams/, async (route) => {
+        const streams = await (await route.fetch()).json();
+        await route.fulfill({ json: streams.map((stream) => ({ ...stream, stream_icon: `${stream.stream_icon}?n=${stream.stream_id}` })) });
+      });
+      await page.route(/\/logo\//, async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        await route.continue();
+      });
+    });
+    await one.page.waitForTimeout(300); // ilk dört logo iner, ötekiler sırada
+    await one.key("down");
+    await one.page.waitForFunction(() => [...document.querySelectorAll(".kanal")].every((row) => row.querySelector("canvas")));
+    await one.close();
+  }
+
+  /** Listesi olan hesaptan ötekine geçiş; eskisinin geç biten işleri yenisine karışmaz. */
+  async function otherAccount() {
+    const one = await newTv();
+    const { page, key, later, sees, focused, text, tv, playing } = one;
+    let deletes = 0;
+    await page.route(`${SITE}/tv/esles`, (route) => (route.request().method() === "DELETE" ? (deletes++, route.abort()) : route.continue()));
+    await one.open();
+    await one.approve("kullanici");
+    await focused("TRT 1");
+    await key("ok");
+    await playing("/1.m3u8");
+    await key("back");
+
+    // Sağlayıcı yanıt vermezken: düğmeler ve odak yerinde, yenilendiği yazar
+    let release;
+    const held = new Promise((resolve) => (release = resolve));
+    let mode = "kapali";
+    await page.route(/player_api\.php\?username=kullanici/, async (route) => {
+      if (mode === "kapali") return route.abort();
+      await held;
+      await route.continue().catch(() => {});
+    });
+    await later(12 * 3_600_000);
+    await sees("Sağlayıcı yanıt vermiyor");
+    await key("up");
+    await key("right");
+    await key("ok");
+    const code = await one.code();
+    // Yayın arkada sürerken yazı okunur; bekleyen "aldım" ekrandaki kodu silmez
+    assert.equal(await tv(() => getComputedStyle(document.querySelector(".eslestirme")).backgroundColor), "rgb(0, 0, 0)");
+    const before = deletes;
+    await later(30_000);
+    await page.waitForTimeout(200);
+    assert.deepEqual([deletes, await one.code()], [before, code]);
+    await key("back");
+
+    mode = "bekliyor";
+    await focused("Hesabı değiştir");
+    await key("left");
+    await key("ok");
+    await sees("Yenileniyor");
+    await focused("Yeniden dene");
+    await key("right");
+    await key("ok");
+    let slow = true;
+    await page.route(/player_api\.php\?username=html/, (route) => (slow ? undefined : route.continue()));
+    await one.approve("html");
+    await sees("Bağlanılıyor");
+    assert.equal(await tv(() => window.tv.state), "NONE");
+    release();
+    await page.waitForTimeout(400);
+    // Yeni hesap daha bağlanmadan kapanıp açılırsa eski kanallar gelmez
+    await one.open();
+    await sees("Bağlanılıyor");
+    assert.doesNotMatch(await text(), /Ulusal/);
+    slow = false;
+    await one.open();
+    await sees("<img src=x");
+    assert.doesNotMatch(await text(), /Ulusal/);
+    await one.close();
+  }
+
+  /** İlk bağlantı uzarken de odak ve çıkış yolu vardır. */
+  async function slowStart() {
+    const one = await newTv();
+    await one.page.route(/player_api/, () => {});
+    await one.open();
+    await one.approve("kullanici");
+    await one.sees("Bağlanılıyor");
+    await one.focused("Hesabı değiştir");
+    await one.key("ok");
+    await one.code();
+    await one.close();
+  }
+
+  /** TV'nin deposu okunamazsa ekran boş kalmaz. */
+  async function brokenStore() {
+    const one = await newTv();
+    // Depo açılır ama sonraki okumalar hata verir
+    await one.page.addInitScript(() => {
+      const get = IDBObjectStore.prototype.get;
+      let reads = 0;
+      IDBObjectStore.prototype.get = function (key) { if (reads++ > 0) throw new Error("depo"); return get.call(this, key); };
+    });
+    await one.open();
+    await one.approve("kullanici");
+    await one.focused("TRT 1");
     await one.close();
   }
 
@@ -415,9 +547,10 @@ async function run() {
     await one.open();
     await one.approve("buyuk-arsiv");
     await one.page.waitForSelector(".kanal");
-    const result = await one.page.evaluate(() => window.olc({ rows: 20, steps: 2, posters: 6 }));
+    const result = await one.page.evaluate(() => window.olc({ rows: 120, steps: 2, posters: 6 }));
     assert.deepEqual(Object.keys(result).sort(), ["acilisMs", "afisFetch", "afisImg", "afisSayisi", "bosBellekMb", "isikAcik", "isikKapali", "kaydirmaAcik", "kaydirmaKapali"]);
     for (const name of ["isikAcik", "isikKapali", "kaydirmaAcik", "kaydirmaKapali"]) assert.ok(result[name].kareSn > 0 && result[name].enUzunMs > 0, name);
+    for (const name of ["kaydirmaAcik", "kaydirmaKapali"]) assert.equal(result[name].satir, 120, `${name}: her basış bir satır götürmeli`);
     assert.equal(result.afisSayisi, 6);
     for (const name of ["afisFetch", "afisImg"]) assert.ok(result[name].ms >= 0 && result[name].acilmayan <= 6, name);
     assert.match(JSON.stringify(result), /^[{}"\w:,.[\]-]+$/);
@@ -459,7 +592,11 @@ async function run() {
   const chosen = (...all) => all.filter(({ name }) => only.length === 0 || only.includes(name));
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   for (const trial of chosen(wholeWay, lostAnswer)) await trial();
-  await Promise.all(chosen(troubles, otherWays, firstFailure, bigList, shrinking, lateNetwork, measures).map((trial) => trial()));
+  // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
+  const queue = chosen(measures, otherAccount, otherWays, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
+  await Promise.all([1, 2, 3].map(async () => {
+    for (let trial = queue.shift(); trial; trial = queue.shift()) await trial();
+  }));
   console.log(`${Math.round((Date.now() - started) / 1000)} sn`);
 }
 

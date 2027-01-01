@@ -11,6 +11,8 @@ export interface LiveView {
   /** Listenin okunduğu an. */
   at?: number;
   problem?: ErrorCode;
+  /** Listenin arkasında süren yayın kesildiyse nedeni. */
+  lost?: string;
   busy: boolean;
 }
 
@@ -28,6 +30,10 @@ interface Deps {
 export interface LiveScreen extends Screen {
   /** Liste ya da sorun değişti. Odak, kanalın kimliğiyle korunur. */
   update(): void;
+  /** Yalnızca üstteki durum satırı değişti. */
+  status(): void;
+  /** Açık kategorinin kanal sayısı. */
+  readonly length: number;
 }
 
 const LOGO = { width: 92, height: 50 };
@@ -42,7 +48,7 @@ export function liveScreen({ view, pictures, light, playing, onOpen, onRetry, on
   let category: Category | undefined;
   let settling: ReturnType<typeof setTimeout> | undefined;
   let ticking: ReturnType<typeof setInterval> | undefined;
-  /** Çizilmiş ama logosu istenmemiş satırlar. */
+  /** Çizilmiş ama logosu gelmemiş satırlar. Kaydırma isteği iptal edebilir; gelene kadar her duruşta yeniden istenir. */
   const bare = new Map<HTMLElement, { row: HTMLElement; channel: Channel }>();
 
   const time = make("saat");
@@ -76,8 +82,8 @@ export function liveScreen({ view, pictures, light, playing, onOpen, onRetry, on
     pictures.cancel();
     settling = setTimeout(() => {
       for (const [box, { row, channel }] of bare) {
-        if (row.isConnected) void drawLogo(box, channel, pictures, LOGO.width, LOGO.height);
-        bare.delete(box);
+        if (!row.isConnected) bare.delete(box);
+        else void drawLogo(box, channel, pictures, LOGO.width, LOGO.height).then((drawn) => drawn && bare.delete(box));
       }
       void glow();
     }, SETTLE_MS);
@@ -99,23 +105,26 @@ export function liveScreen({ view, pictures, light, playing, onOpen, onRetry, on
     settle();
   }
 
+  /** Odaktaki düğme. Gizlenen düğme odağı ötekine bırakır, görününce geri alır. */
+  const offered = () => (buttons[0]!.hidden ? 1 : action);
+
   function draw(): void {
     const listed = Boolean(category);
-    const { problem, at, categories: all, busy } = view();
+    const { problem, lost, at, categories: all, busy } = view();
     categoryHost.hidden = channelHost.hidden = !listed;
     el.classList.toggle("bos", !listed);
-    const text = problem
-      ? `${ERROR_TEXT[problem]}${at ? `. Son liste: ${moment.format(at)}` : ""}`
-      : busy || !all ? "Bağlanılıyor" : "Gösterilecek kanal yok";
-    status.textContent = text;
-    const waiting = !listed && !problem && (busy || !all);
-    bar.hidden = listed && !problem;
-    buttons.forEach((button) => (button.hidden = waiting));
+    if (lost) status.textContent = lost;
+    else if (busy) status.textContent = listed ? "Yenileniyor" : "Bağlanılıyor";
+    else if (problem) status.textContent = `${ERROR_TEXT[problem]}${at ? `. Son liste: ${moment.format(at)}` : ""}`;
+    else status.textContent = all ? "Gösterilecek kanal yok" : "Bağlanılıyor";
+    bar.hidden = listed && !problem && !lost;
+    // İlk bağlantı sürerken yinelenecek bir şey yoktur ama hesap değiştirilebilir.
+    buttons[0]!.hidden = !listed && busy;
     if (!listed) column = "actions";
     else if (column === "actions" && bar.hidden) column = "channels";
     categories.activate(listed && column === "categories");
     channels.activate(listed && column === "channels");
-    buttons.forEach((button, i) => button.classList.toggle("odak", column === "actions" && i === action));
+    buttons.forEach((button, i) => button.classList.toggle("odak", column === "actions" && i === offered()));
   }
 
   function update(): void {
@@ -136,10 +145,9 @@ export function liveScreen({ view, pictures, light, playing, onOpen, onRetry, on
   function press(pressed: Parameters<Screen["press"]>[0]): boolean {
     if (pressed === "back") return false;
     if (column === "actions") {
-      if (buttons[0]!.hidden) return true;
       if (pressed === "left" || pressed === "right") action = pressed === "right" ? 1 : 0;
       if (pressed === "down" && category) column = "channels";
-      if (pressed === "ok") (action === 0 ? onRetry : onChangeAccount)();
+      if (pressed === "ok") (offered() === 0 ? onRetry : onChangeAccount)();
       draw();
       return true;
     }
@@ -165,6 +173,10 @@ export function liveScreen({ view, pictures, light, playing, onOpen, onRetry, on
   return {
     el,
     update,
+    status: draw,
+    get length() {
+      return category?.channels.length ?? 0;
+    },
     press,
     shown: () => {
       tick();

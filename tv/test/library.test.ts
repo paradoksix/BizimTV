@@ -1,8 +1,8 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { parseSource } from "../../src/core/source.ts";
 import type { Account, Fetch, M3uSource, XtreamSource } from "../../src/core/types.ts";
 import { viaPanel, xtream } from "../../test/core/helpers.ts";
-import { connect, Library, streams } from "../src/library.ts";
+import { connect, Library, streams, tvFetch } from "../src/library.ts";
 import type { LiveList } from "../src/types.ts";
 
 const DAY = 86_400_000;
@@ -94,6 +94,16 @@ test("var olan hesapta yenileme M3U okumaz: kanal kimlikleri değişirdi", async
 
 test("boş liste hatadır", async () => {
   await expect(connect(xtream("bos"), viaPanel, DAY)).rejects.toMatchObject({ code: "empty" });
+});
+
+test("sağlayıcının yanıtı önbelleğe yazılmaz: adresinde ve gövdesinde şifre vardır", async () => {
+  const sent: unknown[] = [];
+  vi.stubGlobal("fetch", async (_: string, init: unknown) => (sent.push(init), new Response("")));
+  const { signal } = new AbortController();
+  await tvFetch("http://panel.example", { signal, headers: { a: "b" } });
+  await tvFetch("http://panel.example");
+  vi.unstubAllGlobals();
+  expect(sent).toEqual([{ cache: "no-store", signal }, { cache: "no-store" }]);
 });
 
 const account = (...formats: Account["formats"]): Account => ({ status: "active", formats });

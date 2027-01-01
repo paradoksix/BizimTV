@@ -29,6 +29,9 @@ body.oynuyor { background: transparent; }
 /* Soru açıkken arkadaki odak görünmez. */
 [inert] .odak, [inert] .odak .no { background: none !important; color: inherit !important; }
 
+/* Hesap değiştirilirken arkada yayın sürebilir; yazı onun üstünde okunmaz. */
+.eslestirme, .kumandayla { background: #000; }
+
 /* Eşleştirme */
 .eslestirme-sol { position: absolute; left: 96px; top: 130px; width: 1010px; }
 .neden { margin-top: 30px; color: var(--soluk); }

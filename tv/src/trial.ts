@@ -12,8 +12,13 @@ import { fetchPicture, Pictures } from "./pictures.ts";
 
 interface Deps {
   press(action: Action): void;
+  /** Açık kategorinin kanal sayısı. */
+  length(): number;
   source(): Source | undefined;
 }
+
+/** Kısa listede kayma olmaz; ölçüm gerçekte olduğundan iyi görünürdü. */
+const MIN_ROWS = 50;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const round = (value: number) => Math.round(value * 10) / 10;
@@ -54,7 +59,7 @@ async function load(urls: string[], one: (url: string) => Promise<unknown>): Pro
   return { ms: Math.round(performance.now() - started), acilmayan: failed };
 }
 
-export function installTrial({ press, source }: Deps): void {
+export function installTrial({ press, length, source }: Deps): void {
   let listedAt = 0;
   const watch = new MutationObserver(() => {
     if (!document.querySelector(".kanal")) return;
@@ -66,13 +71,22 @@ export function installTrial({ press, source }: Deps): void {
   const lights = document.getElementById("isiklar")!;
   async function measure({ rows = 400, steps = 20, posters = 80 } = {}) {
     const before = freeMemory();
-    /** Kumanda basılı tutulmuş gibi saniyede 20 satır. */
-    const scroll = () => frames(async () => {
-      for (let i = 0; i < rows; i++) {
-        press(i < rows / 2 ? "down" : "up");
-        await wait(50);
-      }
-    });
+    const focused = () => document.querySelector(".kanal.odak .no")?.textContent;
+    /** Kumanda basılı tutulmuş gibi saniyede 20 satır; listenin ucunda geri döner. `satir`: gerçekten gidilen satır. */
+    const scroll = async () => {
+      let satir = 0;
+      let way: Action = "down";
+      const result = await frames(async () => {
+        for (let i = 0; i < rows; i++) {
+          const from = focused();
+          press(way);
+          if (focused() === from) press((way = way === "down" ? "up" : "down"));
+          if (focused() !== from) satir++;
+          await wait(50);
+        }
+      });
+      return { ...result, satir };
+    };
     /** Her adımda durulur, ışık yeni kanala geçer. */
     const walk = () => frames(async () => {
       for (let i = 0; i < steps; i++) {
@@ -105,9 +119,13 @@ export function installTrial({ press, source }: Deps): void {
   let running = false;
   async function run(): Promise<void> {
     if (running) return;
+    document.body.append(panel);
+    if (length() < MIN_ROWS) {
+      panel.textContent = `Önce en az ${MIN_ROWS} kanallık bir kategoriye geçin.`;
+      return;
+    }
     running = true;
     panel.textContent = "Ölçülüyor, yaklaşık iki dakika. Kumandaya dokunmayın.";
-    document.body.append(panel);
     const result = await measure().catch((error: unknown) => ({ hata: (error as Error).name }));
     panel.textContent = Object.entries(result).map(([name, value]) => `${name}: ${JSON.stringify(value).replaceAll('"', "")}`).join("\n");
     running = false;

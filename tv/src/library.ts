@@ -5,9 +5,12 @@ import type { Account, Category, Channel, Fetch, Format, Source } from "../../sr
 import { fetchAccount, fetchLive, liveUrl } from "../../src/core/xtream.ts";
 import type { LiveList } from "./types.ts";
 
-/** Sağlayıcıya giden istek. Başlık gönderilmez: tarayıcı kendi kimliğini yazar, ön istek de gerekmez. */
+/**
+ * Sağlayıcıya giden istek. Başlık gönderilmez: tarayıcı kendi kimliğini yazar, ön istek de gerekmez.
+ * Yanıt önbelleğe de yazılmaz; adresinde ve gövdesinde şifre vardır, kasanın dışında düz metin kalırdı.
+ */
 export const tvFetch: Fetch = Object.assign(
-  (url: string, init?: RequestInit) => fetch(url, init?.signal ? { signal: init.signal } : {}),
+  (url: string, init?: RequestInit) => fetch(url, { cache: "no-store", ...(init?.signal ? { signal: init.signal } : {}) }),
   { maxBytes: 64 * 1024 * 1024 },
 );
 

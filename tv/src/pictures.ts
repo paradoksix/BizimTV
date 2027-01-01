@@ -3,12 +3,18 @@ import { fold, hash53 } from "../../src/core/text.ts";
 const AT_ONCE = 4;
 const KEPT = 80;
 const TIMEOUT_MS = 10_000;
-/** Logo diye verilen dev görsel TV'nin belleğini doldurmasın. */
+/** Ağ yüzünden gelmeyen resim bu kadar sonra yeniden istenebilir. */
+const RETRY_MS = 30_000;
+/** Logo diye verilen dev görsel TV'nin belleğini doldurmasın. Açılmış resim nokta başına 4 bayt tutar. */
 const MAX_BYTES = 4 * 1024 * 1024;
+const MAX_PIXELS = 2048 * 2048;
 
-type Entry<P> = { result: Promise<P | undefined>; picture?: P };
+type Entry<P> = { result: Promise<P | undefined>; picture?: P; failedAt?: number };
 
-/** Logo ve afişler: az sayıda indirme, sınırlı bellek. Açılmayan resim bir daha denenmez. */
+/** Resmin kendisi kullanılamaz; yeniden istemek bir şeyi değiştirmez. */
+export class BadPicture extends Error {}
+
+/** Logo ve afişler: az sayıda indirme, sınırlı bellek. Bozuk resim bir daha denenmez. */
 export class Pictures<P = ImageBitmap> {
   readonly #load: (url: string, width: number, height: number) => Promise<P>;
   readonly #drop: (picture: P) => void;
@@ -26,8 +32,8 @@ export class Pictures<P = ImageBitmap> {
   want(url: string, width: number, height: number): Promise<P | undefined> {
     const key = `${width}x${height} ${url}`;
     const known = this.#known.get(key);
-    if (known) {
-      this.#known.delete(key);
+    this.#known.delete(key);
+    if (known && !(known.failedAt !== undefined && Date.now() - known.failedAt >= RETRY_MS)) {
       this.#known.set(key, known);
       return known.result;
     }
@@ -37,7 +43,10 @@ export class Pictures<P = ImageBitmap> {
     this.#waiting.push({
       key,
       start: async () => {
-        const picture = await this.#load(url, width, height).catch(() => undefined);
+        const picture = await this.#load(url, width, height).catch((error: unknown) => {
+          if (!(error instanceof BadPicture)) entry.failedAt = Date.now();
+          return undefined;
+        });
         if (picture !== undefined) entry.picture = picture;
         resolve(picture);
         this.#trim();
@@ -83,12 +92,70 @@ function defer<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   return { promise, resolve };
 }
 
+/** Sınırı aşan dosya sonuna kadar indirilmez. */
+async function readAll(reply: Response): Promise<Uint8Array<ArrayBuffer>> {
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  const reader = reply.body?.getReader();
+  for (let part = await reader?.read(); part && !part.done; part = await reader!.read()) {
+    length += part.value.byteLength;
+    if (length > MAX_BYTES) {
+      await reader!.cancel().catch(() => {});
+      throw new BadPicture();
+    }
+    chunks.push(part.value);
+  }
+  const all = new Uint8Array(length);
+  let at = 0;
+  for (const chunk of chunks) {
+    all.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return all;
+}
+
+/** PNG, GIF, WebP ya da JPEG başlığındaki boy. Başka biçim tanınmaz. */
+export function sizeOf(bytes: Uint8Array<ArrayBuffer>): { width: number; height: number } | undefined {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const text = (at: number, length: number) => String.fromCharCode(...bytes.subarray(at, at + length));
+  const three = (at: number) => view.getUint16(at, true) | (view.getUint8(at + 2) << 16);
+  try {
+    if (text(1, 3) === "PNG" && text(12, 4) === "IHDR") return { width: view.getUint32(16), height: view.getUint32(20) };
+    if (text(0, 4) === "GIF8") return { width: view.getUint16(6, true), height: view.getUint16(8, true) };
+    if (text(0, 4) === "RIFF" && text(8, 4) === "WEBP") {
+      const kind = text(12, 4);
+      if (kind === "VP8X") return { width: three(24) + 1, height: three(27) + 1 };
+      if (kind === "VP8 ") return { width: view.getUint16(26, true) & 0x3fff, height: view.getUint16(28, true) & 0x3fff };
+      if (kind !== "VP8L") return undefined;
+      const packed = view.getUint32(21, true);
+      return { width: (packed & 0x3fff) + 1, height: ((packed >>> 14) & 0x3fff) + 1 };
+    }
+    if (view.getUint16(0) !== 0xffd8) return undefined;
+    for (let at = 2; ; ) {
+      const marker = view.getUint8(at + 1);
+      if (view.getUint8(at) !== 0xff) return undefined;
+      // Bölümler arasında doldurma baytı olabilir.
+      if (marker === 0xff) at++;
+      else if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return { width: view.getUint16(at + 7), height: view.getUint16(at + 5) };
+      else at += 2 + view.getUint16(at + 2);
+    }
+  } catch {
+    // Başlık yarım kalmış.
+    return undefined;
+  }
+}
+
 /** Resmi gösterileceği boyda çözer; küçük resmi büyütmez. */
 export async function fetchPicture(url: string, width: number, height: number): Promise<ImageBitmap> {
   const reply = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-  const blob = await reply.blob();
-  if (!reply.ok || blob.size > MAX_BYTES) throw new Error("resim");
-  const full = await createImageBitmap(blob);
+  if (!reply.ok) throw reply.status >= 500 ? new Error() : new BadPicture();
+  const bytes = await readAll(reply);
+  // Küçük dosya çok büyük bir resme açılabilir; boyu açmadan önce bilinmelidir.
+  const size = sizeOf(bytes);
+  if (!size || size.width * size.height > MAX_PIXELS) throw new BadPicture();
+  const full = await createImageBitmap(new Blob([bytes])).catch(() => {
+    throw new BadPicture();
+  });
   const scale = Math.min(1, width / full.width, height / full.height);
   if (scale === 1) return full;
   try {

@@ -1,5 +1,6 @@
 import { type ErrorCode, SourceError } from "../../src/core/errors.ts";
 import type { Channel, Fetch, Source } from "../../src/core/types.ts";
+import { playerText } from "./messages.ts";
 import { connect, Library, streams, tvFetch } from "./library.ts";
 import { actionOf, Navigator } from "./navigation.ts";
 import { acknowledge, newDeviceKey } from "./pairing.ts";
@@ -30,10 +31,23 @@ function memoryStore(): Store {
   return { get: async (key) => all.get(key), put: async (key, value) => void all.set(key, value), delete: async (key) => void all.delete(key) };
 }
 
+/** Kasa ve içindekiler. Depo açılmaz ya da okunmazsa ekran boş kalmasın diye boş bir kasayla sürülür. */
+async function openVault() {
+  const open = async (store: Store) => {
+    const vault = await Vault.open(store);
+    return { vault, known: { device: await vault.read("cihaz"), saved: await vault.read("hesap"), list: await vault.read("liste") } };
+  };
+  try {
+    return await open(indexedStore());
+  } catch {
+    return open(memoryStore());
+  }
+}
+
 async function main(): Promise<void> {
   const platform = samsung();
   const root = document.getElementById("app")!;
-  const vault = await Vault.open(indexedStore()).catch(() => Vault.open(memoryStore()));
+  const { vault, known } = await openVault();
   const pictures = new Pictures<ImageBitmap>(fetchPicture, (picture) => picture.close());
   const light = new Light(document.getElementById("isiklar")!);
 
@@ -45,6 +59,10 @@ async function main(): Promise<void> {
   /** Uyanışta ağ beklenirken açılacak yayın; vazgeçilince boşalır. */
   let waking: Channel | undefined;
   let retrying: ReturnType<typeof setTimeout> | undefined;
+  /** Yayın listenin arkasındayken kesildiyse nedeni. */
+  let lost: string | undefined;
+  /** Ekranda kod var. O sırada "aldım" denirse sunucu o kodu bırakılmış sayar. */
+  let pairingOpen = false;
 
   const navigator = new Navigator(root, () => {
     player.close();
@@ -60,16 +78,23 @@ async function main(): Promise<void> {
     document.body.classList.toggle("oynuyor", playing);
     if (playing !== wasPlaying) platform.screenSaver(!playing);
     full.state(next);
+    const behind = !full.el.isConnected || full.el.hidden;
+    const before = lost;
+    if (next.kind === "failed" && behind) lost = playerText(next.code, single());
+    else if (next.kind !== "idle") lost = undefined;
+    if (lost !== before) live.status();
     if (!playing || !account || !current) return;
     const { saved, library } = account;
     const format = streams(saved.source, library!.account!, current, saved.format)[next.index]?.format;
     if (format && format !== saved.format) void keep(account, { format });
   });
 
+  const single = () => account?.library?.account?.maxConnections === 1;
+
   const full = playerScreen({
     pictures,
     light,
-    single: () => account?.library?.account?.maxConnections === 1,
+    single,
     onRetry: () => current && play(current),
     onLeave: () => navigator.back(),
     // Açılırken vazgeçildiyse yayın başlamasın; oynuyorsa listenin arkasında sürer.
@@ -92,7 +117,8 @@ async function main(): Promise<void> {
     if (document.hidden) {
       resume = state.kind === "playing" || state.kind === "opening" || waking !== undefined;
       waking = undefined;
-      player.close();
+      // Kesilen yayında açık bir şey yoktur; nedeni ekranda kalır.
+      if (state.kind !== "failed") player.close();
       return;
     }
     if (!resume || !current) return;
@@ -112,6 +138,7 @@ async function main(): Promise<void> {
       ...(account?.library ? { categories: account.library.categories } : {}),
       ...(account?.library?.at ? { at: account.library.at } : {}),
       ...((account?.library?.problem ?? account?.problem) ? { problem: (account.library?.problem ?? account.problem)! } : {}),
+      ...(lost ? { lost } : {}),
       busy: account?.busy ?? false,
     }),
     pictures,
@@ -122,7 +149,14 @@ async function main(): Promise<void> {
       if (!same) play(channel);
       navigator.open(full);
     },
-    onRetry: () => account && void refresh(account),
+    onRetry: () => {
+      if (lost && current) {
+        play(current);
+        navigator.open(full);
+      } else if (account) {
+        void refresh(account);
+      }
+    },
     onChangeAccount: () => navigator.open(pairing()),
   });
 
@@ -153,6 +187,7 @@ async function main(): Promise<void> {
     clearTimeout(retrying);
     try {
       if (mine.library) {
+        live.status();
         await mine.library.refresh();
         return;
       }
@@ -177,7 +212,7 @@ async function main(): Promise<void> {
   /** "Aldım" der; sunucuya ulaşılana kadar dener. Denmezse TV yedeğe bağlanmaz ve sayfa bunu sorun sayar. */
   async function link(mine: NonNullable<typeof account>): Promise<void> {
     while (account === mine && mine.saved.linked === undefined) {
-      const linked = await acknowledge(SERVER, deviceKey, serverFetch);
+      const linked = pairingOpen ? undefined : await acknowledge(SERVER, deviceKey, serverFetch);
       if (linked !== undefined) return keep(mine, { linked });
       await wait(LINK_MS);
     }
@@ -185,7 +220,7 @@ async function main(): Promise<void> {
 
   function start(saved: SavedAccount, list?: LiveList): void {
     player.close();
-    current = undefined;
+    current = lost = undefined;
     const mine: NonNullable<typeof account> = (account = { saved, busy: false });
     if (list) mine.library = library(mine, list);
     live.update();
@@ -196,9 +231,17 @@ async function main(): Promise<void> {
 
   /** Yeni hesap. Önce kasaya yazılır: uygulama o anda kapansa da hesap kaybolmaz. */
   async function accept(saved: SavedAccount): Promise<void> {
-    // Eski hesabın listesi önce gider: arada kapanırsa yeni hesapla eski kanallar görünmesin.
-    await vault.remove("liste").catch(() => {});
-    await vault.write("hesap", saved);
+    // Eski hesabın süren işleri bundan sonra kasaya yazamaz.
+    const previous = account;
+    account = undefined;
+    try {
+      // Eski liste önce gider: arada kapanırsa yeni hesapla eski kanallar görünmesin.
+      await vault.remove("liste").catch(() => {});
+      await vault.write("hesap", saved);
+    } catch (error) {
+      account = previous;
+      throw error;
+    }
     start(saved);
   }
 
@@ -207,7 +250,11 @@ async function main(): Promise<void> {
     deviceKey,
     model: platform.model(),
     fetch: serverFetch,
-    onShown: () => light.off(),
+    onShown: () => {
+      pairingOpen = true;
+      light.off();
+    },
+    onHidden: () => (pairingOpen = false),
     ...(reason ? { reason } : {}),
     onAccount: (source) => accept({ source }),
     onManual: () => navigator.open(manualScreen({
@@ -218,7 +265,7 @@ async function main(): Promise<void> {
 
   // Açılış
 
-  if (TRIAL) installTrial({ press: (action) => navigator.press(action, false), source: () => account?.saved.source });
+  if (TRIAL) installTrial({ length: () => live.length, press: (action) => navigator.press(action, false), source: () => account?.saved.source });
 
   document.addEventListener("keydown", (event) => {
     const action = actionOf(event.keyCode);
@@ -227,10 +274,9 @@ async function main(): Promise<void> {
     navigator.press(action, event.repeat);
   });
 
-  const deviceKey = (await vault.read("cihaz")) ?? newDeviceKey();
+  const deviceKey = known.device ?? newDeviceKey();
   await vault.write("cihaz", deviceKey).catch(() => {});
-  const saved = await vault.read("hesap");
-  if (saved) start(saved, await vault.read("liste"));
+  if (known.saved) start(known.saved, known.list);
   else navigator.replace(pairing(vault.lost ? "Kayıtlı bilgiler açılamadı, hesabı yeniden gönderin." : undefined));
   setInterval(() => account && void refresh(account), REFRESH_MS);
 }

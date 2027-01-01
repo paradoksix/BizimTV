@@ -11,6 +11,7 @@ interface Deps {
   /** Ekranın neden açıldığı; kayıt açılamadıysa yazılır. */
   reason?: string;
   onShown(): void;
+  onHidden(): void;
   onAccount(source: Source): Promise<void>;
   onManual(): void;
 }
@@ -33,7 +34,7 @@ function drawing(modules: boolean[][]): SVGElement {
   return svg;
 }
 
-export function pairingScreen({ server, deviceKey, model, fetch, reason, onShown, onAccount, onManual }: Deps): Screen {
+export function pairingScreen({ server, deviceKey, model, fetch, reason, onShown, onHidden, onAccount, onManual }: Deps): Screen {
   const code = make("kod");
   const note = make("kod-notu");
   const square = make("kare");
@@ -76,6 +77,9 @@ export function pairingScreen({ server, deviceKey, model, fetch, reason, onShown
       onShown();
       pairing.start();
     },
-    hidden: () => pairing.stop(),
+    hidden: () => {
+      pairing.stop();
+      onHidden();
+    },
   };
 }
