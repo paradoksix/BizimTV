@@ -1,0 +1,67 @@
+/** Samsung'un TV'ye özel arayüzlerine dokunan tek dosya. Ötekiler buradaki dar arayüzü görür ve TV'siz sınanır. */
+
+export type AvState = "NONE" | "IDLE" | "READY" | "PLAYING" | "PAUSED";
+
+export interface AvListener {
+  oncurrentplaytime(ms: number): void;
+  onstreamcompleted(): void;
+  onerror(code: string): void;
+}
+
+export interface AvPlay {
+  getState(): AvState;
+  open(url: string): void;
+  setBufferingParam(option: "PLAYER_BUFFER_FOR_PLAY" | "PLAYER_BUFFER_FOR_RESUME", unit: "PLAYER_BUFFER_SIZE_IN_SECOND", amount: number): void;
+  setListener(listener: AvListener): void;
+  setDisplayRect(x: number, y: number, width: number, height: number): void;
+  prepareAsync(done: () => void, failed: (error: unknown) => void): void;
+  play(): void;
+  stop(): void;
+  close(): void;
+  getTotalTrackInfo(): { index: number; type: "VIDEO" | "AUDIO" | "TEXT"; extra_info: string }[];
+}
+
+export interface Platform {
+  av: AvPlay;
+  model(): string;
+  /** Ağ geçidine bağlı mı. */
+  online(): boolean;
+  screenSaver(on: boolean): void;
+  exit(): void;
+}
+
+interface Webapis {
+  avplay: AvPlay;
+  productinfo: { getModel(): string };
+  network: { isConnectedToGateway(): boolean };
+  appcommon: {
+    AppCommonScreenSaverState: { SCREEN_SAVER_ON: number; SCREEN_SAVER_OFF: number };
+    setScreenSaver(state: number, done: () => void, failed: () => void): void;
+  };
+}
+interface Tizen {
+  application: { getCurrentApplication(): { exit(): void } };
+}
+
+/** Ek bir özellik okunamazsa uygulama durmaz. */
+function attempt<T>(work: () => T, fallback: T): T {
+  try {
+    return work();
+  } catch {
+    return fallback;
+  }
+}
+
+export function samsung(): Platform {
+  const { webapis, tizen } = globalThis as unknown as { webapis: Webapis; tizen: Tizen };
+  return {
+    av: webapis.avplay,
+    model: () => attempt(() => webapis.productinfo.getModel(), "") || "Samsung TV",
+    online: () => attempt(() => webapis.network.isConnectedToGateway(), true),
+    screenSaver: (on) => attempt(() => {
+      const { SCREEN_SAVER_ON, SCREEN_SAVER_OFF } = webapis.appcommon.AppCommonScreenSaverState;
+      webapis.appcommon.setScreenSaver(on ? SCREEN_SAVER_ON : SCREEN_SAVER_OFF, () => {}, () => {});
+    }, undefined),
+    exit: () => tizen.application.getCurrentApplication().exit(),
+  };
+}
