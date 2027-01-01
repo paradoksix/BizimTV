@@ -311,7 +311,9 @@ test("durum: bağlı TV'ler, bekleyen, son yedek", async () => {
   await ask("PUT", "/tv/yedek/ortak", { surum: 0, veri: {} });
   const sent = await (await post("/api/tv/gonder", { kod: await newCode(KEY_B), yalnizYedek: true }, session)).json<{ id: string }>();
   const { tvler, bekleyen, yedek } = await status(session);
-  expect(tvler).toEqual([{ id, ad: "QE55", baglandi: expect.any(Number), gorulme: yedek, yedek }]);
+  // "Görüldü" yazmadan hemen önce okunur; aynı milisaniyeye düşmeyebilir.
+  expect(tvler).toEqual([{ id, ad: "QE55", baglandi: expect.any(Number), gorulme: expect.any(Number), yedek }]);
+  expect(yedek - tvler[0].gorulme).toBeGreaterThanOrEqual(0);
   expect(bekleyen).toEqual([sent.id]);
   await post("/api/tv/yedek-sil", {}, session);
   expect(await answer(await ask("GET", "/tv/yedek/ortak"))).toEqual([200, { surum: 0, veri: null }]);
