@@ -71,6 +71,10 @@ export class FakeAvPlay implements AvPlay {
     if (this.state === "IDLE") this.state = "READY";
     done();
   }
+  /** Açılış tamponu doluyor: bağlantı kuruldu ve veri geliyor. */
+  fill(percent: number): void {
+    this.listener!.onbufferingprogress(percent);
+  }
   refuse(name: string): void {
     const { failed } = this.#preparing!;
     this.#preparing = undefined;

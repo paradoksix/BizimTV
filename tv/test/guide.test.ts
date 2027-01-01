@@ -120,3 +120,14 @@ test("süren ve sonraki; kalan süre", () => {
   expect(remaining(list.slice(0, 1), START)).toBe("46 dk kaldı");
   expect(remaining([{ title: "A", start: START, end: START + 125 * MINUTE }], START)).toBe("2 sa 5 dk kaldı");
 });
+
+test("bozuk saatli ve çok uzun programlar atılır, ad kısaltılır, yalnızca ilkler tutulur", async () => {
+  listing = [["Sonsuz", -5, 1e300], ["Uzak", 60 * 24 * 400, 60 * 24 * 400 + 30], ["U".repeat(5_000), -14, 46], ...Array.from({ length: 50 }, (_, i): [string, number, number] => [`P${i}`, 46 + i, 47 + i])];
+  const list = await guide.of(source, ch(1));
+  expect([list.length, list[0]!.title.length, list[1]!.title]).toEqual([4, 300, "P0"]);
+});
+
+test("aşırı büyük yanıt okunmaz", async () => {
+  listing = Array.from({ length: 20_000 }, (_, i) => [`Program ${i}`, i, i + 1]);
+  expect(await guide.of(source, ch(1))).toEqual([]);
+});

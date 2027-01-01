@@ -19,8 +19,6 @@ export interface Menu {
   press(action: Action): boolean;
   /** Odak menüde mi. Yeni gelen odak önce durum düğmesine, yoksa açık ekranın adına düşer. */
   activate(on: boolean): void;
-  /** Odaktaki düğme kalktı ve yerine geçecek düğme yok. */
-  readonly stranded: boolean;
   /** Saati yeniler. */
   tick(): void;
 }
@@ -39,9 +37,8 @@ export function menu(items: MenuItem[]): Menu {
   let chosen = 0;
 
   const offered = (i: number) => items[i]!.shown?.() ?? true;
-  const firstAction = () => items.findIndex(({ action }, i) => action && offered(i));
   const home = () => {
-    const first = firstAction();
+    const first = items.findIndex(({ action }, i) => action && offered(i));
     return first >= 0 ? first : items.findIndex(({ current }) => current);
   };
   const index = () => (offered(chosen) ? chosen : home());
@@ -71,9 +68,6 @@ export function menu(items: MenuItem[]): Menu {
       if (next && !on) chosen = home();
       on = next;
       draw();
-    },
-    get stranded() {
-      return !offered(chosen) && firstAction() < 0;
     },
     tick: () => (time.textContent = clock.format()),
   };

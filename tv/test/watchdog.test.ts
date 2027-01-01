@@ -113,6 +113,20 @@ test("10 dakikada 15 açılıştan sonra durur; en eskisi 10 dakikayı aşınca 
   expect(dog.failed(false).kind).toBe("retry");
 });
 
+test("veri gelip oynamadan kesilen açılış da kısa sayılır", () => {
+  plays(3_600);
+  expect(dog.failed(false)).toEqual(retry(0));
+  const cutWhileFilling = () => {
+    dog.opening();
+    return dog.failed(false, true);
+  };
+  expect(cutWhileFilling()).toEqual(retry(2));
+  expect(cutWhileFilling()).toEqual(taken);
+  // Hiç oynamamış kanalda kural değişmez
+  dog.reset();
+  expect([cutWhileFilling(), cutWhileFilling()]).toEqual([retry(2), closed]);
+});
+
 test("hiç oynamamış yayın bir kez daha denenir, sonra durur", () => {
   expect(refused()).toEqual(retry(2));
   expect(refused()).toEqual(closed);

@@ -179,8 +179,8 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
     empty.textContent = group?.empty ?? "";
     if (!listed) column = "menu";
     top.activate(column === "menu");
-    // Son kanalı ya da düğmesi kalkan sütunda odak kalmaz.
-    if (listed && (column === "channels" || (column === "menu" && top.stranded))) enter();
+    // Son kanalı da kalkan sütunda odak kalmaz. Düğmesi kalkan üst satırda kalır: o anda basılan OK kanal açmasın.
+    if (listed && column === "channels") enter();
     top.activate(column === "menu");
     groupList.activate(listed && column === "groups");
     channelList.activate(listed && column === "channels");

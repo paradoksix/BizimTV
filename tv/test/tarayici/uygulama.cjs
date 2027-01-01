@@ -308,6 +308,18 @@ async function run() {
     await page.waitForFunction(() => !document.getElementById("app").innerText.includes("Yeniden bağlanıyor"));
     assert.equal(await tv(() => window.tv.state), "PLAYING");
     await focused("Deneme Kanalı");
+    // Üst satırdayken dönerse odak orada kalır; o anda basılan OK kanal açmaz
+    await one.later(61_000);
+    await tv(() => { window.tv.delay = 1_500; window.tv.cut(); });
+    await key("up");
+    await key("up");
+    await focused("Yeniden dene");
+    await page.waitForFunction(() => !document.getElementById("app").innerText.includes("Yeniden bağlanıyor"));
+    await focused("Canlı TV");
+    await key("down");
+    await key("down");
+    await focused("Deneme Kanalı");
+    await tv(() => { window.tv.delay = 20; });
     // Geri gelmezse nedeni listede yazar
     await one.cutAndBack();
     await tv(() => window.tv.cut());
@@ -397,7 +409,34 @@ async function run() {
       await key("back");
       await page.waitForFunction(() => document.getElementById("app").innerText.trim() === "");
     }
+    // Liste yayının üstünde açılıp kapandıktan sonra da işaretler güncel kalır
+    await key("next");
+    await later(350);
+    await playing("/3.m3u8");
+    await page.waitForFunction(() => document.body.classList.contains("oynuyor"));
+    await key("yellow");
+    await key("yellow");
     await key("left");
+    await focused("3 Logosuz Kanal");
+    assert.deepEqual([await running(), (await starred()).sort()], [["Logosuz Kanal"], ["Logosuz Kanal", "TRT 1"]]);
+    // İzlerken çıkarılınca kanalın kendi kategorisine geçilmişti
+    await key("up");
+    await focused("2 Deneme Kanalı");
+    await key("up");
+    await key("ok");
+    await playing("/1.m3u8");
+    await page.waitForFunction(() => document.body.classList.contains("oynuyor"));
+    await key("back");
+    await focused("1 TRT 1");
+    assert.deepEqual(await running(), ["TRT 1"]);
+    await key("yellow");
+    assert.deepEqual(await starred(), ["Logosuz Kanal"]);
+    await key("yellow");
+    assert.deepEqual((await starred()).sort(), ["Logosuz Kanal", "TRT 1"]);
+    await key("ok");
+    await page.waitForFunction(() => document.getElementById("app").innerText.trim() === "");
+    await key("left");
+    await key("down");
     await key("down");
     await key("ok"); // listeden başka kanal: oynatıcı tek kalır
     await playing("/3.m3u8");
@@ -409,7 +448,7 @@ async function run() {
 
     // Son izlenenler yalnızca 15 saniye oynayanlar
     await key("left");
-    await key("down");
+    await key("up");
     await focused("Son izlenenler");
     await key("right");
     await focused("1 TRT 1");
@@ -418,12 +457,34 @@ async function run() {
     await key("left");
     await key("up");
     await key("right");
-    await focused("1 TRT 1");
+    await focused("3 Logosuz Kanal"); // TRT 1 sonradan yeniden eklendi
     await key("yellow");
-    await focused("3 Logosuz Kanal");
+    await focused("1 TRT 1");
     await key("yellow");
     await focused("Favoriler");
     await sees("Bir kanalda sarı tuşa basın");
+
+    // İzlerken tek favori çıkarılırsa CH kanalın kendi kategorisinde sürer
+    await key("down");
+    await key("down");
+    await key("right");
+    await key("yellow");
+    await key("left");
+    await key("up");
+    await key("up");
+    await key("right");
+    await focused("1 TRT 1");
+    await key("ok");
+    await playing("/1.m3u8");
+    await key("yellow");
+    await key("next");
+    await later(350);
+    await playing("/2.m3u8");
+    await key("back");
+    await key("left");
+    await key("up");
+    await key("up");
+    await focused("Favoriler");
 
     // Oynayan kanal açık listede yoksa kendi kategorisi açılır
     await key("down");
@@ -556,9 +617,17 @@ async function run() {
     await later(1_500);
     await playing("/2.m3u8");
     await page.waitForFunction(() => document.body.classList.contains("oynuyor"));
+    // Basılı kalan Sağ tek kez sayılır; basılı kalan Sol listeyi açar ve orada durur
+    const opened = await tv(() => window.tv.opened.length);
     await key("right");
+    for (let i = 0; i < 6; i++) await key("right", true);
     await playing("/1.m3u8");
     await page.waitForFunction(() => document.body.classList.contains("oynuyor"));
+    assert.equal(await tv(() => window.tv.opened.length), opened + 1);
+    await key("left");
+    for (let i = 0; i < 3; i++) await key("left", true);
+    await focused("1 TRT 1");
+    await key("back");
     await key("ok");
     await key("right");
     await focused("Önceki kanal");
@@ -752,6 +821,12 @@ async function run() {
     await shot("26-bulunamadi");
     await key("ok");
     await write("yedek");
+    await later(200);
+    await sees("Spor Yedek");
+    // Klavyenin kendi yön tuşları odağı alandan ayırmaz
+    await key("down");
+    await focused("Kanal ara");
+    assert.ok(await typing());
     await key("cancel");
     await focused("Kanal ara");
     await later(200);
@@ -969,6 +1044,17 @@ async function run() {
     await tv(() => { window.tv.refuse = undefined; });
     await later(15_000);
     await playing("/1.m3u8");
+
+    // Sunucu hata verse de internet vardır: beklenmez, aralıklarla denenir
+    await later(61_000);
+    await page.route(`${SITE}/tv/yokla`, (route) => route.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" } }));
+    await tv(() => { window.tv.refuse = "/live/"; window.tv.cut(); });
+    await page.waitForTimeout(300);
+    assert.doesNotMatch(await one.text(), /İnternet/);
+    await tv(() => { window.tv.refuse = undefined; });
+    await later(2_000);
+    await playing("/1.m3u8");
+    await page.unrouteAll();
 
     // Beklerken Geri
     await tv(() => { window.tv.online = false; window.tv.cut(); });

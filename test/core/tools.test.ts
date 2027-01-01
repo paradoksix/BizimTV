@@ -93,6 +93,13 @@ test.each([
   ["cihaz anahtarı", "authorization: Bea" + `rer ${"a1_-".repeat(10)}xyz`],
   ["ViTV sunucusu", `{ "sunu` + `cu": "https://${host}" }`],
   ["DUID, iki nokta olmadan", "TV DU" + "ID ABCD2345EFGH6"],
+  ["DUID, tabloda", "| DU" + "ID | `ABCD2345EFGH6` |"],
+  ["DUID, küçük harf", "du" + "id ABCD2345EFGH6"],
+  ["ViTV sunucusu, komut", `node tv/derle.mjs --sunu` + `cu https://${host}`],
+  ["ViTV sunucusu, tek tırnak", "sunu" + `cu: 'https://${host}'`],
+  ["şifre, boşluklu", "pass" + 'word = "gercekparola1"'],
+  ["adresin başında şifre", `http://veli:123` + `@${host}/a.m3u`],
+  ["adresin yolunda şifre", `http://${host}/playlist/veli` + "/123/m3u_plus"],
 ])("tarama yakalar: %s", (_, text) => {
   expect(scan(text)).toHaveLength(1);
 });
@@ -117,6 +124,8 @@ test.each([
   '{ "sunucu": "https://sunucu.example" }',
   '{ "sunucu": "http://localhost:8811" }',
   "DUID YAZILMAMALIDIR",
+  "node tv/derle.mjs [--deneme] [--sunucu <adres>]",
+  "http://kullanici:parola@liste.example/playlist/kullanici/parola/m3u",
   "DUID yazılmaz; yerine DEVICE_DUID kullanılır",
 ])("tarama uydurmayı geçer: %s", (text) => {
   expect(scan(text)).toEqual([]);

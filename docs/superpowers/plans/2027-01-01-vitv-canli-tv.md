@@ -1,8 +1,8 @@
 # ViTV uygulaması, 2. dilim (canlı TV) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
-**Durum:** onaylandı (2027-01-01), kodu daha yazılmadı. Kullanıcı görevlerin `superpowers:executing-plans` ile tek oturumda yapılmasını, sonunda bağımsız denetim yaptırılmasını istedi.
+**Durum:** onaylandı; 1–10. görevlerin kodu yazıldı ve sınandı (2027-01-01), TV'de denenmedi (11. görev, 2–4. adımlar). Kullanıcı görevlerin `superpowers:executing-plans` ile tek oturumda yapılmasını, sonunda bağımsız denetim yaptırılmasını istedi.
 
 **Goal:** ViTV'de günlük canlı TV izlenebilsin: kopan yayın kendiliğinden dönsün; kanallar CH ile, favorilerden, son izlenenlerden ve aramayla bulunsun; ne oynadığı görünsün.
 
@@ -83,14 +83,14 @@ export class Watchdog {
 }
 ```
 
-- [ ] **Testler** (sahte saat; tasarımdaki tablonun her satırı):
+- [x] **Testler** (sahte saat; tasarımdaki tablonun her satırı):
   - Oynayan yayın kopunca sırayla 0, 2, 5, 10, 20 saniye; altıncıda `closed`.
   - Açılıp 30 saniye dolmadan kesilen yayın iki kez geri açılır, üçüncüde `taken`. 30 saniyeyi geçip kesilen yayın bu sayıma girmez.
   - 60 saniye kesintisiz oynayınca iki sayaç da sıfırlanır; 59 saniyede sıfırlanmaz.
   - `failed(true)` → `wait`; ardından `failed(false)` sayaçları kaldığı yerden sürdürür.
   - 10 dakikada 15 açılıştan sonra `closed`; en eskisi 10 dakikayı aşınca yeniden izin verir.
   - Hiç oynamamış yayın: ilk `failed` → 2 saniye, ikincisi `closed` (Karar 1). `reset()` her şeyi baştan başlatır.
-- [ ] Commit `Decide when a lost stream is reopened`
+- [x] Commit `Decide when a lost stream is reopened`
 
 ### Task 2: Yayın
 
@@ -130,7 +130,7 @@ export class Broadcast {
 }
 ```
 
-- [ ] **Testler, `broadcast.test.ts`** (`FakeAvPlay`, sahte saat):
+- [x] **Testler, `broadcast.test.ts`** (`FakeAvPlay`, sahte saat):
   - Kopunca hemen aynı biçimle, 6 saniye tamponla açar; açılmazsa bekçinin aralıklarıyla sürer. Süre 8 saniye ilerlemezse kopmuş sayılır; 1,5 saniyede `stalled`, ilerleyince kalkar.
   - Canlı yayında "bitti" olayı kopmadır.
   - İkinci kopuştan başlayarak önce `online()`, sonra `probe()` sorulur. Ağ geçidi yoksa ya da `probe` `false` ise `offline: true`; geçit her saniye, sunucu 15 saniyede bir yoklanır; gelince açılır ve bu süre deneme sayılmaz. İlk kopuşta yoklama beklenmez.
@@ -139,10 +139,10 @@ export class Broadcast {
   - `sleep()` sonrası `wake()`: oynuyor, açılıyor ya da yeniden bağlanıyorsa baştan açar; `stopped` ise neden durur. Ağ yoksa `reconnecting, offline`.
   - `previous`: A, B açılınca A; B yeniden açılınca değişmez. Oynamadan vazgeçilen kanal `previous` olmaz.
   - `onWatched` bir açılışta bir kez, 15 saniye oynayınca.
-- [ ] **Ekran:** `reconnecting` → ortada "Yeniden bağlanıyor", internet yoksa "İnternet bağlantısı yok, gelince açılacak"; `stalled` → "Yükleniyor". Kopan yayında son görüntü değil kanalın ışığı görünür. Yayın listenin arkasındaysa aynı metin listenin durum satırında yazar, düğmesi "Yeniden dene"dir; oynatıcı öne geçmez (Review Focus 3). Ekran koruyucu `opening`, `playing` ve kısa süren `reconnecting` sırasında kapalıdır; internet beklenirken ve durunca açılır, sabit yazı ekranda iz bırakmasın.
-- [ ] **Tarayıcı testi:** `cut()` sonrası yayın kendisi döner ve liste arkasındayken odak değişmez; art arda üç erken kopmada durur, neden ve "Yeniden dene" görünür; internet kesilip gelince döner; beklerken Geri ve Ana Ekran. 1. dilimin yayın testleri yeni davranışa göre güncellenir.
-- [ ] **Taşıma:** `app.ts`'teki `player`, `play`, `current`, `waking`, `resume`, `lost` ve `visibilitychange` işi `Broadcast`'e geçer. `/tv/yokla` isteği `cache: "no-store"` ve 5 saniye süreyle `app.ts`'tedir.
-- [ ] Commit `Bring a lost stream back by itself`
+- [x] **Ekran:** `reconnecting` → ortada "Yeniden bağlanıyor", internet yoksa "İnternet bağlantısı yok, gelince açılacak"; `stalled` → "Yükleniyor". Kopan yayında son görüntü değil kanalın ışığı görünür. Yayın listenin arkasındaysa aynı metin listenin durum satırında yazar, düğmesi "Yeniden dene"dir; oynatıcı öne geçmez (Review Focus 3). Ekran koruyucu `opening`, `playing` ve kısa süren `reconnecting` sırasında kapalıdır; internet beklenirken ve durunca açılır, sabit yazı ekranda iz bırakmasın.
+- [x] **Tarayıcı testi:** `cut()` sonrası yayın kendisi döner ve liste arkasındayken odak değişmez; art arda üç erken kopmada durur, neden ve "Yeniden dene" görünür; internet kesilip gelince döner; beklerken Geri ve Ana Ekran. 1. dilimin yayın testleri yeni davranışa göre güncellenir.
+- [x] **Taşıma:** `app.ts`'teki `player`, `play`, `current`, `waking`, `resume`, `lost` ve `visibilitychange` işi `Broadcast`'e geçer. `/tv/yokla` isteği `cache: "no-store"` ve 5 saniye süreyle `app.ts`'tedir.
+- [x] Commit `Bring a lost stream back by itself`
 
 ### Task 3: CH ve sayı tuşları
 
@@ -169,10 +169,10 @@ export class Zap {
 }
 ```
 
-- [ ] **Testler:** `keys`: desteklenmeyen ad istenmez, biri hata verirse ötekiler yine kaydedilir, `getSupportedKeys` hata verirse boş döner. `ChannelUp` → `next`, `Guide` → `list`; CH'ye basmanın `Guide` gönderdiği TV'de ölçüldü (D6).
-- [ ] **Testler, `Zap`:** art arda 10 `step` → her basışta `onPreview`, son basıştan 350 ms sonra bir kez `onOpen` ve yalnızca son kanal (Review Focus 4); uçta başa döner; oynayan kanal listede yoksa ilk basış ilk kanalı seçer; liste boşsa hiçbir şey olmaz. Sayılar: `4`, `1` → 1,5 saniye sonra 41; olmayan numara → `onPreview({ no, name: "Bu numarada kanal yok" })`, 2 saniye sonra kalkar, yayın değişmez; en çok 5 hane. `cancel()` bekleyeni bırakır. Geri `cancel` çağırır.
-- [ ] **Davranış:** yalnızca oynatıcıda çalışır; `next` ve `previous` o an açık kategoride ilerler (favorilerdeyse favorilerde). Önizleme açılma ekranının alt satırıdır: 148 px numara ve ad. CH listede bir sayfa (8 satır) kaydırır.
-- [ ] Commit `Change channels with the remote`
+- [x] **Testler:** `keys`: desteklenmeyen ad istenmez, biri hata verirse ötekiler yine kaydedilir, `getSupportedKeys` hata verirse boş döner. `ChannelUp` → `next`, `Guide` → `list`; CH'ye basmanın `Guide` gönderdiği TV'de ölçüldü (D6).
+- [x] **Testler, `Zap`:** art arda 10 `step` → her basışta `onPreview`, son basıştan 350 ms sonra bir kez `onOpen` ve yalnızca son kanal (Review Focus 4); uçta başa döner; oynayan kanal listede yoksa ilk basış ilk kanalı seçer; liste boşsa hiçbir şey olmaz. Sayılar: `4`, `1` → 1,5 saniye sonra 41; olmayan numara → `onPreview({ no, name: "Bu numarada kanal yok" })`, 2 saniye sonra kalkar, yayın değişmez; en çok 5 hane. `cancel()` bekleyeni bırakır. Geri `cancel` çağırır.
+- [x] **Davranış:** yalnızca oynatıcıda çalışır; `next` ve `previous` o an açık kategoride ilerler (favorilerdeyse favorilerde). Önizleme açılma ekranının alt satırıdır: 148 px numara ve ad. CH listede bir sayfa (8 satır) kaydırır.
+- [x] Commit `Change channels with the remote`
 
 ### Task 4: Favoriler ve son izlenenler
 
@@ -201,9 +201,9 @@ export class Viewer {
 }
 ```
 
-- [ ] **Testler, öğe kimliği** (tasarımdaki sıra, Review Focus 5): aynı hesap ve numara, ad da aynı → o kanal; numara başka kanala verilmiş, aynı ad ve kategoride tek kanal var → o; aynı adda iki kanal → numara; ad değişmiş, numara aynı → numaralı kanal; hiçbiri → `channel` yok, kayıt durur; hesap değişmiş → numaraya bakılmaz, yalnızca ad ve kategori. Gizli kategorideki favori listede hiç çıkmaz ama kaydı kalır.
-- [ ] **Testler, kayıt:** ikinci `toggle` kaydı `gone: true` yapar, 90 gün sonra düşer; geri eklenince `gone` kalkar. En çok 1.000 favori, 50 son izlenen; taşınca en eskisi düşer. `save` verisinde şifre, kullanıcı adı ve sunucu adresi yoktur.
-- [ ] Commit `Remember favourites and recent channels`
+- [x] **Testler, öğe kimliği** (tasarımdaki sıra, Review Focus 5): aynı hesap ve numara, ad da aynı → o kanal; numara başka kanala verilmiş, aynı ad ve kategoride tek kanal var → o; aynı adda iki kanal → numara; ad değişmiş, numara aynı → numaralı kanal; hiçbiri → `channel` yok, kayıt durur; hesap değişmiş → numaraya bakılmaz, yalnızca ad ve kategori. Gizli kategorideki favori listede hiç çıkmaz ama kaydı kalır.
+- [x] **Testler, kayıt:** ikinci `toggle` kaydı `gone: true` yapar, 90 gün sonra düşer; geri eklenince `gone` kalkar. En çok 1.000 favori, 50 son izlenen; taşınca en eskisi düşer. `save` verisinde şifre, kullanıcı adı ve sunucu adresi yoktur.
+- [x] Commit `Remember favourites and recent channels`
 
 ### Task 5: Canlı TV ekranı
 
@@ -218,7 +218,7 @@ export function menu(items: { label: string; current?: boolean; run(): void }[])
 export interface LiveScreen extends Screen { update(): void; status(): void; reveal(channel: Channel): void; readonly channels: readonly Channel[] }
 ```
 
-- [ ] **Davranış ve tarayıcı testi:**
+- [x] **Davranış ve tarayıcı testi:**
   - Kategori sütununun başında "Favoriler" ve "Son izlenenler" durur. Uygulama açılınca favori varsa Favoriler, yoksa ilk sağlayıcı kategorisi seçilidir.
   - Favori yoksa sağda "Bir kanalda sarı tuşa basın ya da denetimlerden Favori'yi seçin" yazar, kanal sütununa geçilmez. Listede olmayan favori soluktur ve "Listede yok" yazar; OK bir şey açmaz.
   - Sarı tuş odaktaki kanalı ekler ya da çıkarır; satırda küçük bir yıldız görünür. Favoriler açıkken çıkarılan kanalın yerine komşusu odaklanır, son favori çıkarılınca odak kategoriye döner.
@@ -227,7 +227,7 @@ export interface LiveScreen extends Screen { update(): void; status(): void; rev
   - Altta çalışan renkli tuşların adı yazar: sarı "Favori", mavi "Ara" (Karar 6); yalnızca TV bu tuşları destekliyorsa.
   - `reveal(channel)`: kanalın kategorisini açar, odağı ona getirir. Liste Sol ya da CH ile açıldıysa Geri oynatıcıya döner (Karar 2).
   - Liste yenilenince "Favoriler"deki odak da kimliğiyle korunur; her adımda tek odak.
-- [ ] Commit `Show favourites and recent channels in the list`
+- [x] Commit `Show favourites and recent channels in the list`
 
 ### Task 6: Oynatıcı denetimleri
 
@@ -242,13 +242,13 @@ shape(shape: Shape): void;                    // oynarken hemen, sonraki yayınl
 // vault.ts: Entries'e `ayarlar: { shape?: Shape }` eklenir
 ```
 
-- [ ] **Davranış ve tarayıcı testi** (tasarımdaki "Oynatırken tuşlar" tablosu, canlı sütunu):
+- [x] **Davranış ve tarayıcı testi** (tasarımdaki "Oynatırken tuşlar" tablosu, canlı sütunu):
   - OK, Yukarı ve Aşağı denetimleri açar; 5 saniye dokunulmazsa kapanır, tuş süreyi yeniler. Geri önce denetimleri kapatır, sonra listeye döner.
   - Denetimler: "Kanallar", "Önceki kanal", "Favori" (dolu ya da boş yıldız), "Görüntü" ve o anki değeri. Üstünde logo, numara ve ad; program varsa adı, saatleri, ilerlemesi ve sonraki (Görev 7). Sağ üstte saat. Ölçüler taslaktan: kenar 96, alt 56, başlık 104 px, düğme 72 px.
   - Denetimler kapalıyken Sol ya da CH'ye basma listeyi oynayan kanalda açar, Sağ önceki kanala döner; önceki yoksa bir şey olmaz. Denetimler açıkken Sol ve Sağ düğmeler arasında gezer.
   - Sarı favoriyi değiştirir ve kısa bir onay yazar: "Favorilere eklendi" ya da "Favorilerden çıkarıldı". Mavi ve "Görüntü" seçenek listesini açar: "Otomatik", "Sığdır", "Doldur"; seçim hemen uygulanır ve kasaya yazılır.
   - Denetimler yalnızca yayın oynarken açılır; `stopped` ekranının düğmeleri değişmez.
-- [ ] Commit `Add the player controls`
+- [x] Commit `Add the player controls`
 
 ### Task 7: Program bilgisi
 
@@ -264,9 +264,9 @@ export class Guide {
 }
 ```
 
-- [ ] **Testler:** aynı kanal süren program bitene kadar yeniden istenmez, bitince istenir; boş yanıt 10 dakika hatırlanır; en çok 200 kanal tutulur, aynı anda en çok 2 istek; hata boş liste verir ve 1 dakika sonra yeniden denenir; M3U'da istek gitmez.
-- [ ] **Ekran:** listede odak 300 ms durunca sağ altta program adı (64 px), saatleri, ilerleme çizgisi ve sonraki program; bilgi yoksa alan boş kalır, "bilgi yok" yazılmaz. Geç gelen yanıt başka kanalın altında görünmez. Oynatıcı denetimlerinde ve açılma ekranında aynı bilgi ("46 dk kaldı, sonra …"). İlerleme dakikada bir yenilenir.
-- [ ] Commit `Show what is on`
+- [x] **Testler:** aynı kanal süren program bitene kadar yeniden istenmez, bitince istenir; boş yanıt 10 dakika hatırlanır; en çok 200 kanal tutulur, aynı anda en çok 2 istek; hata boş liste verir ve 1 dakika sonra yeniden denenir; M3U'da istek gitmez.
+- [x] **Ekran:** listede odak 300 ms durunca sağ altta program adı (64 px), saatleri, ilerleme çizgisi ve sonraki program; bilgi yoksa alan boş kalır, "bilgi yok" yazılmaz. Geç gelen yanıt başka kanalın altında görünmez. Oynatıcı denetimlerinde ve açılma ekranında aynı bilgi ("46 dk kaldı, sonra …"). İlerleme dakikada bir yenilenir.
+- [x] Commit `Show what is on`
 
 ### Task 8: Arama
 
@@ -281,9 +281,9 @@ export function search<T>(items: T[], nameOf: (item: T) => string, query: string
 export function searchScreen(deps: { channels(): { channel: Channel; category: string }[]; onOpen(channel: Channel): void; /* menü, resimler */ }): Screen;
 ```
 
-- [ ] **Testler:** taşıma öncesi ve sonrası `test/core/stremio.test.ts` değişmeden geçer. `simsek`, `ŞİMŞEK` ve `şimşek spor` aynı kanalı bulur; adı sorguyla başlayan önce gelir.
-- [ ] **Davranış ve tarayıcı testi:** "Ara" ya da mavi tuş ekranı açar, yazı alanı ve TV klavyesi hemen açılır. Yazdıkça (200 ms duraklayınca) sonuç gelir; en çok 200 kanal: numara, logo, ad ve kategorisi. Klavyede Bitti ilk sonuca, sonuç yoksa yazı alanına odaklanır. Sonuç yoksa "Bulunamadı. Gizli kategorilerde aranmadı." OK kanalı açar; CH kanalın kendi kategorisinde ilerler. Geri listeye döner; yeniden açılınca son yazılan durur. Yetişkin kategorisindeki kanal çıkmaz. 20.000 kanalda sonuç 300 ms içinde gelir (Chromium 120'de ölçülür).
-- [ ] Commit `Search the channels`
+- [x] **Testler:** taşıma öncesi ve sonrası `test/core/stremio.test.ts` değişmeden geçer. `simsek`, `ŞİMŞEK` ve `şimşek spor` aynı kanalı bulur; adı sorguyla başlayan önce gelir.
+- [x] **Davranış ve tarayıcı testi:** "Ara" ya da mavi tuş ekranı açar, yazı alanı ve TV klavyesi hemen açılır. Yazdıkça (200 ms duraklayınca) sonuç gelir; en çok 200 kanal: numara, logo, ad ve kategorisi. Klavyede Bitti ilk sonuca, sonuç yoksa yazı alanına odaklanır. Sonuç yoksa "Bulunamadı. Gizli kategorilerde aranmadı." OK kanalı açar; CH kanalın kendi kategorisinde ilerler. Geri listeye döner; yeniden açılınca son yazılan durur. Yetişkin kategorisindeki kanal çıkmaz. 20.000 kanalda sonuç 300 ms içinde gelir (Chromium 120'de ölçülür).
+- [x] Commit `Search the channels`
 
 ### Task 9: Logolar
 
@@ -298,19 +298,19 @@ export function contentBox(pixels: Uint8ClampedArray, width: number, height: num
 export const initials: (name: string) => string;
 ```
 
-- [ ] **Testler, `contentBox`:** ortasında küçük şekil olan beyaz dikey kart → şeklin kutusu, kenarında %6 pay, `back` beyaz; saydam kenar → `back` yok; köşeleri farklı fotoğraf → tamamı; tek renk resim → tamamı; zemin renginden az sapan sıkıştırma izleri (kanal başına 12) zemin sayılır.
-- [ ] **Testler, `initials`:** `TRT 1` → `TRT`, `HD KARADENİZ` → `KAR`, `A HABER` → `A H`, `24 TV` → `24`, `<b>` → harf kalmazsa ilk karakter; büyük harfe çevirme Türkçedir (`izmir tv` → `İZM`).
-- [ ] **Davranış:** kutu `back` varsa onun rengini alır. Logosu olmayan ya da açılamayan kanalın kutusunda baş harfler görünür. Kırpılan logo da büyütülmez; açılma ekranında en çok 460×260.
-- [ ] Commit `Make the channel logos readable`
+- [x] **Testler, `contentBox`:** ortasında küçük şekil olan beyaz dikey kart → şeklin kutusu, kenarında %6 pay, `back` beyaz; saydam kenar → `back` yok; köşeleri farklı fotoğraf → tamamı; tek renk resim → tamamı; zemin renginden az sapan sıkıştırma izleri (kanal başına 12) zemin sayılır.
+- [x] **Testler, `initials`:** `TRT 1` → `TRT`, `HD KARADENİZ` → `KAR`, `A HABER` → `A H`, `24 TV` → `24`, `<b>` → harf kalmazsa ilk karakter; büyük harfe çevirme Türkçedir (`izmir tv` → `İZM`).
+- [x] **Davranış:** kutu `back` varsa onun rengini alır. Logosu olmayan ya da açılamayan kanalın kutusunda baş harfler görünür. Kırpılan logo da büyütülmez; açılma ekranında en çok 460×260.
+- [x] Commit `Make the channel logos readable`
 
 ### Task 10: 1. dilimden kalanlar
 
 **Files:** Modify `tv/uygulama/index.html`, `tv/derle.mjs`, `tools/tara.mjs`, `src/core/m3u.ts`, ilgili testler.
 
-- [ ] `index.html`'e denetimde denenen içerik güvenlik ilkesi (yol haritasında yazılı); `--deneme` derlemesi `img-src http: https:` ekler. Tarayıcı testi bütün akışın ihlalsiz çalıştığını ve satır içi betiğin engellendiğini denetler.
-- [ ] `src/core/m3u.ts`: 8.192 karakterden uzun `#EXTINF` satırı ilk 8.192 karakteriyle okunur; 1 MB'lık tek satır 1 saniyede biter. Kısa satırların sonucu aynıdır.
-- [ ] `tara.mjs`: tırnaklı `--password`, tek tırnaklı `password='…'`, `Bearer <43 karakter>`, `"sunucu": "https://…"` (`.example` ve `localhost` dışında), iki nokta üst üste olmadan `DUID …`. `derle.mjs`: `localhost` yalnızca `http` ve `https` ile.
-- [ ] Commit `Close the gaps left from the first slice`
+- [x] `index.html`'e denetimde denenen içerik güvenlik ilkesi (yol haritasında yazılı); `--deneme` derlemesi `img-src http: https:` ekler. Tarayıcı testi bütün akışın ihlalsiz çalıştığını ve satır içi betiğin engellendiğini denetler.
+- [x] `src/core/m3u.ts`: 8.192 karakterden uzun `#EXTINF` satırı ilk 8.192 karakteriyle okunur; 1 MB'lık tek satır 1 saniyede biter. Kısa satırların sonucu aynıdır.
+- [x] `tara.mjs`: tırnaklı `--password`, tek tırnaklı `password='…'`, `Bearer <43 karakter>`, `"sunucu": "https://…"` (`.example` ve `localhost` dışında), iki nokta üst üste olmadan `DUID …`. `derle.mjs`: `localhost` yalnızca `http` ve `https` ile.
+- [x] Commit `Close the gaps left from the first slice`
 
 ### Task 11: Denetim ve TV'de deneme
 

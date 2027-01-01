@@ -37,6 +37,7 @@ export class Player {
   /** Denenen ya da sıradaki adres. */
   #index = 0;
   #bufferSec = BUFFER_SEC;
+  #reached = false;
   /** Eski çözünürlüklü kanalların noktaları kare değildir; otomatik seçilmezse insanlar ince görünür. */
   #shape: Shape = "auto";
   /** Şu anki yayın; her açılışta yenilenir. */
@@ -66,6 +67,11 @@ export class Player {
     this.#wanted = undefined;
     this.#settle(0);
     this.#onState({ kind: "idle" });
+  }
+
+  /** Son açılan yayından veri geldi; oynamadan kesilmiş olsa da bağlantı kurulmuştu. */
+  get reached(): boolean {
+    return this.#reached;
   }
 
   /** Oynayan yayına hemen, sonrakilere açılırken uygulanır. */
@@ -112,6 +118,7 @@ export class Player {
     const session = (this.#session = {});
     const mine = () => this.#session === session;
     let started = false;
+    this.#reached = false;
     const failed = (error: unknown) => {
       if (!mine()) return;
       if (!started && index + 1 < urls.length) this.#settle(index + 1);
@@ -134,6 +141,9 @@ export class Player {
         },
         onstreamcompleted: () => failed("ENDED"),
         onerror: (code) => failed(code),
+        onbufferingprogress: (percent) => {
+          if (mine() && percent > 0) this.#reached = true;
+        },
       });
       av.setDisplayRect(0, 0, 1920, 1080);
       this.#fit();

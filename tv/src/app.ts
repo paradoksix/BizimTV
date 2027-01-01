@@ -27,8 +27,8 @@ const PROBE_TIMEOUT_MS = 5_000;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const serverFetch: Fetch = (url, init) => fetch(url, init);
-/** Sağlayıcı yanıt vermeyince internetin olup olmadığı buradan anlaşılır. */
-const probe = () => fetch(`${SERVER}/tv/yokla`, { cache: "no-store", signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) }).then(({ ok }) => ok, () => false);
+/** Hata da olsa yanıt internetin olduğunu gösterir. Sağlayıcı yanıt vermeyince internetin olup olmadığı buradan anlaşılır. */
+const probe = () => fetch(`${SERVER}/tv/yokla`, { cache: "no-store", signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) }).then(() => true, () => false);
 
 /** Depo açılamazsa uygulama yine çalışır; kayıt uygulama kapanınca gider. */
 function memoryStore(): Store {
@@ -136,7 +136,12 @@ async function main(): Promise<void> {
     light,
     zap,
     isFavorite: (channel) => viewer.isFavorite(channel),
-    onFavorite: (channel) => viewer.toggle(channel),
+    onFavorite: (channel) => {
+      const on = viewer.toggle(channel);
+      // Açık listeden çıkan kanalda CH'nin ilerleyeceği yer kalmaz; kendi kategorisine geçilir.
+      if (!on && !live.channels.some(({ id }) => id === channel.id)) live.reveal(channel, true);
+      return on;
+    },
     programmes,
     hasPrevious: () => broadcast.previous !== undefined,
     onPrevious: () => {

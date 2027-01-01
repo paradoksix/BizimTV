@@ -6,6 +6,7 @@ export interface AvListener {
   oncurrentplaytime(ms: number): void;
   onstreamcompleted(): void;
   onerror(code: string): void;
+  onbufferingprogress(percent: number): void;
 }
 
 export interface AvPlay {

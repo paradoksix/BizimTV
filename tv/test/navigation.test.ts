@@ -118,6 +118,33 @@ test("basılı tutulan tuş bir kez sayılır; yalnızca yön tuşları ve CH yi
   expect(a.log).toEqual(["shown", "down", "next", "previous"]);
 });
 
+test("altta da duran ekran kapanınca sayfadan çıkarılmaz", () => {
+  const [a, b] = [screen("a"), screen("b")];
+  navigator.open(a.made);
+  navigator.open(b.made);
+  navigator.open(a.made);
+  press("back");
+  expect([visible(), root.children.includes(a.el), a.el.hidden]).toEqual([["b"], true, true]);
+  navigator.open(a.made);
+  navigator.returnTo(b.made);
+  expect([visible(), root.children.includes(a.el)]).toEqual([["b"], true]);
+  press("back");
+  expect([visible(), root.children.length]).toEqual([["a"], 1]);
+});
+
+test("ekranı değiştiren tuş basılı kalınca yenisine geçmez", () => {
+  const b = screen("b");
+  const a = screen("a");
+  const made: Screen = { ...a.made, press: () => (navigator.open(b.made), true) };
+  navigator.open(made);
+  navigator.press("left", false);
+  navigator.press("left", true);
+  expect(b.log).toEqual(["shown"]);
+  navigator.press("left", false);
+  navigator.press("left", true);
+  expect(b.log).toEqual(["shown", "left", "left"]);
+});
+
 test("ekran kendiliğinden değişirse eski soru kapanır", () => {
   navigator.open(screen("a").made);
   press("back");

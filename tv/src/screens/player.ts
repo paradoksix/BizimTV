@@ -145,8 +145,9 @@ export function playerScreen(deps: Deps): PlayerScreen {
       choice = 0;
       draw();
     },
-    press: (action) => {
-      const used = press(action);
+    press: (action, held) => {
+      // Basılı tutulan Sağ iki kanal arasında gidip gelir, her yinelenişte bağlantı açardı.
+      const used = (held && (action === "left" || action === "right") && !controls.isOpen) || press(action);
       arrange();
       return used;
     },

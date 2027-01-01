@@ -6,9 +6,9 @@ const GONE_MS = 90 * 86_400_000;
 const MAX_FAVORITES = 1_000;
 const MAX_RECENT = 50;
 
-/** Hesabın özeti. Şifre girmez: şifre değişince kayıtlar aynı hesabındır. */
+/** Hesabın özeti. Şifre girmez; M3U adresinin yolunda da şifre olabildiği için yalnızca sunucunun adı alınır. */
 export const accountTag = (source: Source): string =>
-  hash53(source.kind === "m3u" ? source.url.split(/[?#]/, 1)[0]! : `${source.base}\n${source.username}`);
+  hash53(source.kind === "m3u" ? new URL(source.url).host : `${source.base}\n${source.username}`);
 
 /** Ekranda görünecek kayıt. Kanal yoksa "Listede yok". */
 export interface Listed {

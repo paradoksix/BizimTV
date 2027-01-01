@@ -147,6 +147,34 @@ test("art arda erken kesilen yayın iki kez açılır, sonra başka cihaz denir"
   expect([av.opened.length, last()]).toEqual([3, { kind: "stopped", channel: A, code: CUT, text: "Hesap başka bir cihazda açılmış olabilir." }]);
 });
 
+test("öteki cihaz tampon dolarken keserse de en çok iki kez açılır", async () => {
+  const kicked = async () => {
+    av.fill(40);
+    av.listener!.onerror(CUT);
+    await quiet(0);
+  };
+  net.single = true;
+  await plays(A, 40);
+  await cut();
+  await kicked();
+  await quiet(2);
+  await kicked();
+  expect([av.opened.length, last()]).toEqual([3, { kind: "stopped", channel: A, code: CUT, text: "Hesap başka bir cihazda açılmış olabilir." }]);
+  // Veri gelmeden geri çevrilen açılış ya da çok bağlantılı hesap: bütün aralıklar denenir
+  for (const [single, percent] of [[true, 0], [false, 40]] as const) {
+    net.single = single;
+    await plays(A, 40);
+    await cut();
+    for (const seconds of [2, 5, 10, 20]) {
+      av.fill(percent);
+      await refused();
+      await quiet(seconds);
+    }
+    await refused();
+    expect(last()).toMatchObject({ kind: "stopped", text: expect.stringMatching(/^Kanal açılmıyor\./) });
+  }
+});
+
 test("açılmıyor iletisi tek bağlantılı hesapta öteki cihazı da anar; kod son hatanınkidir", async () => {
   net.single = true;
   await plays(A, 40);

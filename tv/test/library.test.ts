@@ -129,3 +129,16 @@ test("M3U kanalının yalnızca kendi adresi denenir", () => {
   const url = "http://liste.example/1.ts";
   expect(streams({ kind: "m3u", url: "http://liste.example" }, account(), { ...channel, url }, "m3u8")).toEqual([{ url }]);
 });
+
+test("sağlayıcının çok uzun adları kısaltılır, aşırı büyük liste alınmaz", async () => {
+  const long = "A".repeat(2_000_000);
+  const serve = (streams: object[]): Fetch => async (url, init) => {
+    const action = new URL(url).searchParams.get("action");
+    if (action === "get_live_categories") return Response.json([{ category_id: "1", category_name: long }]);
+    return action === "get_live_streams" ? Response.json(streams) : viaPanel(url, init);
+  };
+  const { categories } = (await connect(xtream(), serve([{ stream_id: 1, name: long, category_id: "1", stream_icon: `http://logo.example/${long}` }]), DAY)).list;
+  expect([categories[0]!.name.length, categories[0]!.channels[0]!.name.length, categories[0]!.channels[0]!.logo]).toEqual([200, 200, undefined]);
+  const many = Array.from({ length: 100_001 }, (_, i) => ({ stream_id: i, name: "A", category_id: "1" }));
+  await expect(connect(xtream(), serve(many), DAY)).rejects.toMatchObject({ code: "too_large" });
+});

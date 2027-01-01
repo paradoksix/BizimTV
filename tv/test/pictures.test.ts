@@ -68,7 +68,18 @@ const png = (width: number, height: number) => new Uint8Array([137, 80, 78, 71, 
 
 test("resmin boyu açılmadan başlığından okunur", () => {
   expect(sizeOf(png(8000, 6000))).toEqual({ width: 8000, height: 6000 });
-  expect(sizeOf(new Uint8Array([...ascii("GIF89a"), ...le(300, 2), ...le(200, 2), 0, 0, 0]))).toEqual({ width: 300, height: 200 });
+  // GIF'te ilk kare ekrandan büyük olabilir; tarayıcı resmi kareye göre açar.
+  const gif = (width: number, height: number) => new Uint8Array([
+    ...ascii("GIF89a"), ...le(300, 2), ...le(200, 2), 0x80, 0, 0, ...Array<number>(6).fill(9), 0x21, 0xf9, 4, 0, 0, 0, 0, 0, 0x2c, ...le(10, 2), ...le(20, 2), ...le(width, 2), ...le(height, 2), 0,
+  ]);
+  expect(sizeOf(gif(50, 60))).toEqual({ width: 300, height: 200 });
+  expect(sizeOf(gif(10_000, 9_000))).toEqual({ width: 10_010, height: 9_020 });
+  expect(sizeOf(new Uint8Array([...ascii("GIF89a"), ...le(300, 2), ...le(200, 2), 0, 0, 0]))).toBeUndefined();
+  // Boyu olmayan işaret, sahte bir başlığa atlatmak için kullanılabilir.
+  for (const marker of [0x00, 0x01, 0xd0, 0xd8, 0xd9]) {
+    const fake = [0xff, 0xd8, 0xff, marker, 0xff, 0xe0, ...be(20, 2), 0xff, 0xc0, ...be(17, 2), 8, ...be(16, 2), ...be(16, 2), 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    expect(sizeOf(new Uint8Array(fake))).toBeUndefined();
+  }
   const jpeg = [0xff, 0xd8, 0xff, 0xe0, ...be(4, 2), 0, 0, 0xff, 0xc4, ...be(3, 2), 0, 0xff, 0xff, 0xc2, ...be(17, 2), 8, ...be(900, 2), ...be(600, 2), 3];
   expect(sizeOf(new Uint8Array(jpeg))).toEqual({ width: 600, height: 900 });
   const webp = (kind: string, ...body: number[]) => new Uint8Array([...ascii("RIFF"), 0, 0, 0, 0, ...ascii("WEBP"), ...ascii(kind), 0, 0, 0, 0, ...body, 0, 0]);

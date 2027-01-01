@@ -106,6 +106,8 @@ export function searchScreen({ channels, pictures, light, playing, onOpen, onLiv
     }, TYPING_MS);
   });
   input.addEventListener("keydown", (event) => {
+    // TV klavyesinin kendi yön tuşları da gelebilir; yazarken odak alandan ayrılmaz.
+    if (event.keyCode >= 37 && event.keyCode <= 40) return event.stopPropagation();
     const done = DONE_KEYS.includes(event.keyCode);
     if (!done && !CANCEL_KEYS.includes(event.keyCode)) return;
     event.preventDefault();

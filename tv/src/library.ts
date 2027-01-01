@@ -14,6 +14,23 @@ export const tvFetch: Fetch = Object.assign(
   { maxBytes: 64 * 1024 * 1024 },
 );
 
+const MAX_CHANNELS = 100_000;
+const MAX_NAME = 200;
+const MAX_ADDRESS = 2_048;
+
+/** Liste saklanır ve her açılışta çizilir; sağlayıcının aşırı uzun adı ya da listesi uygulamayı her seferinde dondururdu. */
+function bounded(categories: Category[]): Category[] {
+  if (categories.reduce((sum, { channels }) => sum + channels.length, 0) > MAX_CHANNELS) throw new SourceError("too_large");
+  for (const category of categories) {
+    category.name = category.name.slice(0, MAX_NAME);
+    for (const channel of category.channels) {
+      channel.name = channel.name.slice(0, MAX_NAME);
+      if (channel.logo && channel.logo.length > MAX_ADDRESS) delete channel.logo;
+    }
+  }
+  return categories;
+}
+
 async function read(source: Source, f: Fetch, now: number): Promise<LiveList> {
   let account: Account = { status: "unknown", formats: [] };
   let categories: Category[];
@@ -26,7 +43,7 @@ async function read(source: Source, f: Fetch, now: number): Promise<LiveList> {
     categories = await fetchLive(source, f, true);
   }
   if (categories.length === 0) throw new SourceError("empty");
-  return { at: now, account, categories };
+  return { at: now, account, categories: bounded(categories) };
 }
 
 /**

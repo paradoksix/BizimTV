@@ -135,6 +135,20 @@ async function readAll(reply: Response): Promise<Uint8Array<ArrayBuffer>> {
   return all;
 }
 
+/** Tarayıcı, ilk karesi ekranından büyük olan GIF'i kareye göre açar. Kare bulunamazsa boy bilinmez. */
+function gifSize(view: DataView): { width: number; height: number } | undefined {
+  const flags = view.getUint8(10);
+  let at = 13 + (flags & 0x80 ? 3 << ((flags & 7) + 1) : 0);
+  while (view.getUint8(at) === 0x21) {
+    at += 2;
+    for (let length = view.getUint8(at); length > 0; length = view.getUint8(at)) at += length + 1;
+    at++;
+  }
+  if (view.getUint8(at) !== 0x2c) return undefined;
+  const [left, top, width, height] = [1, 3, 5, 7].map((i) => view.getUint16(at + i, true)) as [number, number, number, number];
+  return { width: Math.max(view.getUint16(6, true), left + width), height: Math.max(view.getUint16(8, true), top + height) };
+}
+
 /** PNG, GIF, WebP ya da JPEG başlığındaki boy. Başka biçim tanınmaz. */
 export function sizeOf(bytes: Uint8Array<ArrayBuffer>): { width: number; height: number } | undefined {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -142,7 +156,7 @@ export function sizeOf(bytes: Uint8Array<ArrayBuffer>): { width: number; height:
   const three = (at: number) => view.getUint16(at, true) | (view.getUint8(at + 2) << 16);
   try {
     if (text(1, 3) === "PNG" && text(12, 4) === "IHDR") return { width: view.getUint32(16), height: view.getUint32(20) };
-    if (text(0, 4) === "GIF8") return { width: view.getUint16(6, true), height: view.getUint16(8, true) };
+    if (text(0, 4) === "GIF8") return gifSize(view);
     if (text(0, 4) === "RIFF" && text(8, 4) === "WEBP") {
       const kind = text(12, 4);
       if (kind === "VP8X") return { width: three(24) + 1, height: three(27) + 1 };
@@ -157,6 +171,8 @@ export function sizeOf(bytes: Uint8Array<ArrayBuffer>): { width: number; height:
       if (view.getUint8(at) !== 0xff) return undefined;
       // Bölümler arasında doldurma baytı olabilir.
       if (marker === 0xff) at++;
+      // Boyu olmayan işaret başlıktan önce gelmez; boyu var sanılırsa sahte bir başlığa atlanırdı.
+      else if (marker <= 0x01 || (marker >= 0xd0 && marker <= 0xd9)) return undefined;
       else if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return { width: view.getUint16(at + 7), height: view.getUint16(at + 5) };
       else at += 2 + view.getUint16(at + 2);
     }

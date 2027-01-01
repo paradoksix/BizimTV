@@ -50,16 +50,18 @@ export class Watchdog {
     this.#playingSince = this.#now();
   }
 
-  /** Yayın açılmadı, koptu ya da dondu. */
-  failed(offline: boolean): Verdict {
+  /** Yayın açılmadı, koptu ya da dondu. `reached`: oynamadan kesildi ama veri gelmişti, yani bağlantı kurulmuştu. */
+  failed(offline: boolean, reached = false): Verdict {
     const now = this.#now();
     const lasted = this.#playingSince === undefined ? undefined : now - this.#playingSince;
     this.#playingSince = undefined;
     if (lasted !== undefined && lasted >= STEADY_MS) this.#retries = this.#short = 0;
     if (offline) return { kind: "wait" };
 
-    if (lasted !== undefined) {
-      if (lasted >= SHORT_MS) this.#short = Math.max(this.#short, 1);
+    // Öteki cihaz yayını daha tampon dolarken de kesebilir.
+    const played = lasted ?? (reached && this.#played ? 0 : undefined);
+    if (played !== undefined) {
+      if (played >= SHORT_MS) this.#short = Math.max(this.#short, 1);
       else if (this.#short >= MAX_TAKEN) return { kind: "stop", reason: "taken" };
       else this.#short++;
     }

@@ -98,15 +98,28 @@ test("numaralı istenince kanal listedeki sırasını taşır", () => {
   expect(parseM3u(text).flatMap((c) => c.channels).some((channel) => "no" in channel)).toBe(false);
 });
 
-test("çok uzun satır listeyi kilitlemez; ilk 8.192 karakteri okunur", () => {
-  // Eşittir bulunmayan uzun metinde öznitelik araması her harften yeniden başlar.
-  const long = `#EXTINF:-1 group-title="Spor" ${"a".repeat(1_000_000)}`;
+/** Her biri eskiden satırın boyunun karesi kadar sürüyordu ya da sürebilirdi. */
+test.each([
+  ["eşittirsiz tek satır", `#EXTINF:-1 group-title="Spor" ${"a".repeat(1_000_000)}`],
+  ["virgülsüz öznitelikler", `#EXTINF:-1${" a=b".repeat(250_000)}`],
+  ["kapanmayan tırnaklar", `#EXTINF:-1${' a="'.repeat(250_000)}`],
+  ["boşluklar", `#EXTINF:-1${" ".repeat(1_000_000)}x`],
+  ["çok sayıda uzun satır", Array.from({ length: 300 }, () => `#EXTINF:-1 ${"a".repeat(8_000)}\nhttp://p.example/1`).join("\n")],
+])("uzun satır listeyi kilitlemez: %s", (_, text) => {
   const started = performance.now();
-  const categories = parseM3u(list(long, "http://p.example/1", "#EXTINF:-1,Kısa", "http://p.example/2"));
+  parseM3u(list(text, "http://p.example/1"));
   expect(performance.now() - started).toBeLessThan(1_000);
-  expect(categories.map(({ name, channels }) => [name, channels.length])).toEqual([["Spor", 1], ["Diğer", 1]]);
-  expect(categories[0]!.channels[0]!.name.length).toBeLessThanOrEqual(8_192);
-  // Sınırın altındaki satır aynen okunur
-  const short = `#EXTINF:-1 group-title="Spor" x="${"y".repeat(8_000)}",Ad`;
-  expect(parseM3u(list(short, "http://p.example/1"))[0]).toMatchObject({ name: "Spor", channels: [{ name: "Ad" }] });
+});
+
+test("çok uzun satırda da ad sondan, kategori logodan sonra okunur", () => {
+  const logo = `data:image/png;base64,${"iVBO".repeat(5_000)}`;
+  const text = list(`#EXTINF:-1 tvg-logo="${logo}" group-title="Spor",Kanal Bir`, "http://p.example/1");
+  expect(parseM3u(text)).toMatchObject([{ name: "Spor", channels: [{ name: "Kanal Bir" }] }]);
+});
+
+test("öznitelikler bozuk satırda da eskisi gibi okunur", () => {
+  const names = (line: string) => parseM3u(list(line, "http://p.example/1")).map(({ name, channels }) => [name, channels[0]!.name]);
+  expect(names('#EXTINF:-1 x="a"group-title="Spor",A')).toEqual([["Spor", "A"]]);
+  expect(names('#EXTINF:-1 tvg-name=Kanal,group-title=Spor,')).toEqual([["Diğer", "group-title=Spor,"]]);
+  expect(names('#EXTINF:-1 "x" group-title="Haber" bozuk" ,B')).toEqual([["Haber", "B"]]);
 });

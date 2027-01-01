@@ -167,5 +167,7 @@ test("kayıtta şifre, kullanıcı adı ve sunucu yoktur; özet hesaba göre de�
   expect(accountTag({ ...source, password: "yeni" })).toBe(tags[0]);
   const m3u = (url: string) => accountTag({ kind: "m3u", url });
   expect(m3u("http://liste.example/a?token=1")).toBe(m3u("http://liste.example/a?token=2"));
-  expect(m3u("http://liste.example/a")).not.toBe(m3u("http://liste.example/b"));
+  // M3U adresinin yolunda ve başında da şifre bulunabilir; yalnızca sunucunun adı girer
+  expect(m3u("http://kullanici:parola@liste.example/playlist/kullanici/parola/m3u")).toBe(m3u("http://liste.example/a"));
+  expect(m3u("http://liste.example/a")).not.toBe(m3u("http://baska.example/a"));
 });

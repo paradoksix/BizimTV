@@ -50,6 +50,8 @@ export class Navigator {
   readonly #root: HTMLElement;
   readonly #onExit: () => void;
   #stack: Screen[] = [];
+  /** Tuş ekranı değiştirdi; basılı kaldıkça yenisine geçmez. */
+  #swallow = false;
   #question: { el: HTMLElement; press(action: Action): void } | undefined;
 
   constructor(root: HTMLElement, onExit: () => void) {
@@ -71,12 +73,17 @@ export class Navigator {
     this.#enter();
   }
 
+  /** Bu sıradan sonrakileri kapatır. Aynı ekran altta da duruyorsa sayfada kalır, yalnızca gizlidir. */
+  #cut(from: number): void {
+    for (const { el } of this.#stack.splice(from)) if (!this.#stack.some((screen) => screen.el === el)) el.remove();
+  }
+
   /** Altta duran ekrana döner; üstündekiler kapanır. Altta değilse `false`. */
   returnTo(screen: Screen): boolean {
     const place = this.#stack.lastIndexOf(screen, -2);
     if (place < 0) return false;
     this.#leave();
-    for (const { el } of this.#stack.splice(place + 1)) el.remove();
+    this.#cut(place + 1);
     this.#enter();
     return true;
   }
@@ -87,7 +94,7 @@ export class Navigator {
       return;
     }
     this.#leave();
-    this.#stack.pop()!.el.remove();
+    this.#cut(this.#stack.length - 1);
     this.#enter();
   }
 
@@ -129,9 +136,12 @@ export class Navigator {
 
   press(action: Action, held: boolean): void {
     // Basılı tutulan OK ve Geri'nin yinelenmesi ekranları art arda açıp kapatırdı.
-    if (held && !REPEATED.includes(action)) return;
+    if (held && (this.#swallow || !REPEATED.includes(action))) return;
+    const before = this.#stack.at(-1);
+    if (!held) this.#swallow = false;
     if (this.#question) this.#question.press(action);
     else if (!this.#stack.at(-1)?.press(action, held) && action === "back") this.back();
+    if (this.#stack.at(-1) !== before) this.#swallow = true;
   }
 
   #leave(): void {
