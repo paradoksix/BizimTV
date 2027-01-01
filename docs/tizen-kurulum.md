@@ -41,7 +41,8 @@ Kurulum 2026-12-26'da Desktop Commander üzerinden yapıldı ve çalışıyor. Y
 |---|---|
 | `tizen-sdk` | SDK 10.0 ve TV uzantısı |
 | `tizen-agent-skills` | Samsung'un araçları, `v1.12.0` |
-| `BizimTV` | Deponun kopyası; yalnızca `git pull` ile güncellenir. Deneme uygulaması buradan paketlendi ve `ViTV` profiliyle imzalandı |
+| `BizimTV` | Deponun kopyası; yalnızca `git pull` ile güncellenir. ViTV buradan derlenir, paketlenir ve `ViTV` profiliyle imzalanır. `node_modules` ve git'in görmediği `tv/yerel.json` (sunucu adresi) hazırdır |
+| `ViTV-proje/ViTVPlayer` | Gerçek projenin araçla açılmış ilk hâli; güncel hâli depoda `tv/uygulama/` içindedir, buradan paketlenmez |
 | `ViTV-deneme/ViTVPlayer` | Boş deneme uygulaması; gerçek proje değil, kimliği kullanılmaz |
 | `tizen-sdk-data/keystore/samsung/ViTV` | Sertifikalar; `author.p12` ve `distributor.p12` depo dışında yedeklenir |
 
