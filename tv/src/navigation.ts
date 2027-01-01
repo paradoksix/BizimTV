@@ -67,15 +67,11 @@ export class Navigator {
 
   /** Onay ister. İlk odak "Vazgeç"tedir; Geri de vazgeçer. */
   ask({ title, text, action, run }: Question): void {
-    this.#question?.el.remove();
+    this.#dismiss();
     const buttons = [make("dugme", "Vazgeç"), make("dugme", action)];
     let chosen = 0;
     const draw = () => buttons.forEach((button, i) => button.classList.toggle("odak", i === chosen));
     const el = make("soru", "", make("soru-kutusu", "", make("soru-basligi", title), ...(text ? [make("soru-metni", text)] : []), make("dugmeler", "", ...buttons)));
-    const close = () => {
-      el.remove();
-      this.#question = undefined;
-    };
     this.#question = {
       el,
       press: (pressed) => {
@@ -83,13 +79,26 @@ export class Navigator {
           chosen = pressed === "right" ? 1 : 0;
           draw();
         } else if (pressed === "back" || pressed === "ok") {
-          close();
+          this.#dismiss();
           if (pressed === "ok" && chosen === 1) run();
         }
       },
     };
     draw();
     this.#root.append(el);
+    this.#behind(true);
+  }
+
+  #dismiss(): void {
+    this.#question?.el.remove();
+    this.#question = undefined;
+    this.#behind(false);
+  }
+
+  /** Soru açıkken arkadaki ekranın odağı görünmez; ekranda tek odak kalır. */
+  #behind(on: boolean): void {
+    const el = this.#stack.at(-1)?.el;
+    if (el) el.inert = on;
   }
 
   press(action: Action, held: boolean): void {
@@ -100,8 +109,7 @@ export class Navigator {
   }
 
   #leave(): void {
-    this.#question?.el.remove();
-    this.#question = undefined;
+    this.#dismiss();
     const top = this.#stack.at(-1);
     if (!top) return;
     top.el.hidden = true;

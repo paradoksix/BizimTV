@@ -1,0 +1,48 @@
+// TV'nin yerine geçen taklit; sayfa açılmadan yüklenir. AVPlay'in gerçek davranışını kanıtlamaz.
+// Denemeler onu window.tv üzerinden yönetir ve izler.
+(() => {
+  const tv = (window.tv = {
+    opened: [], state: "NONE", saver: [], exited: 0, online: true,
+    /** Hazırlığın süresi. */
+    delay: 30,
+    /** Bu metni içeren adresler açılmaz. */
+    refuse: undefined,
+    tracks: ["VIDEO", "AUDIO"],
+    /** Oynayan yayını koparır. */
+    cut: () => listener.onerror("PLAYER_ERROR_CONNECTION_FAILED"),
+  });
+  let listener, timer, url, ticket = 0;
+  const need = (...states) => { if (!states.includes(tv.state)) throw Object.assign(new Error(tv.state), { name: "InvalidStateError" }); };
+  const avplay = {
+    getState: () => tv.state,
+    open: (address) => { need("NONE"); url = address; tv.opened.push(address); tv.state = "IDLE"; },
+    setBufferingParam: (_, __, seconds) => { need("IDLE"); if (seconds < 4) throw new Error("en az 4"); },
+    setListener: (given) => (listener = given),
+    setDisplayRect: () => need("IDLE", "READY", "PLAYING", "PAUSED"),
+    prepareAsync: (done, failed) => {
+      need("IDLE");
+      const mine = ++ticket;
+      setTimeout(() => {
+        if (tv.refuse && url.includes(tv.refuse)) return failed({ name: "InvalidAccessError", message: url });
+        if (mine === ticket && tv.state === "IDLE") tv.state = "READY";
+        done();
+      }, tv.delay);
+    },
+    play: () => {
+      need("READY", "PAUSED");
+      tv.state = "PLAYING";
+      let time = 0;
+      timer = setInterval(() => listener.oncurrentplaytime((time += 100)), 100);
+    },
+    stop: () => { clearInterval(timer); if (tv.state !== "NONE") tv.state = "IDLE"; },
+    close: () => { clearInterval(timer); tv.state = "NONE"; },
+    getTotalTrackInfo: () => tv.tracks.map((type, index) => ({ index, type, extra_info: "{}" })),
+  };
+  window.webapis = {
+    avplay,
+    productinfo: { getModel: () => "QE55U8000F" },
+    network: { isConnectedToGateway: () => tv.online },
+    appcommon: { AppCommonScreenSaverState: { SCREEN_SAVER_ON: 1, SCREEN_SAVER_OFF: 0 }, setScreenSaver: (state) => tv.saver.push(state) },
+  };
+  window.tizen = { application: { getCurrentApplication: () => ({ exit: () => tv.exited++ }) } };
+})();

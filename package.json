@@ -14,7 +14,7 @@
     "e2e": "node test/e2e/kurulum.cjs && node test/e2e/iptv.cjs",
     "kopma": "node test/e2e/kopma.mjs",
     "tv:derle": "node tv/derle.mjs",
-    "tv:e2e": "node tv/test/tarayici/cekirdek.cjs"
+    "tv:e2e": "node tv/test/tarayici/cekirdek.cjs && node tv/test/tarayici/uygulama.cjs"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.2",

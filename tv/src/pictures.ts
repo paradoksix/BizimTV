@@ -127,6 +127,11 @@ export class Light {
     });
   }
 
+  /** Zemin siyaha döner; renk yalnızca içerikten gelir. */
+  off(): void {
+    for (const layer of this.#layers) layer.classList.remove("onde");
+  }
+
   show(picture: ImageBitmap | undefined, name: string): void {
     this.#front = 1 - this.#front;
     const layer = this.#layers[this.#front]!;
@@ -136,8 +141,8 @@ export class Light {
     if (picture) {
       // Önce birkaç noktaya indirilir, sonra yumuşatarak geri açılır.
       context.imageSmoothingQuality = "high";
-      context.drawImage(picture, 0, 0, 8, 5);
-      context.drawImage(layer, 0, 0, 8, 5, 0, 0, LIGHT_WIDTH, LIGHT_HEIGHT);
+      context.drawImage(picture, 0, 0, 5, 3);
+      context.drawImage(layer, 0, 0, 5, 3, 0, 0, LIGHT_WIDTH, LIGHT_HEIGHT);
     }
     this.#layers.forEach((one, i) => one.classList.toggle("onde", i === this.#front));
   }

@@ -4,6 +4,7 @@ export class FakeElement {
   parent: FakeElement | undefined;
   className = "";
   hidden = false;
+  inert = false;
   #text = "";
 
   get textContent(): string {
@@ -38,7 +39,7 @@ export class FakeElement {
   }
   /** Görünen, odaktaki öğelerin metni. */
   focused(): string[] {
-    if (this.hidden) return [];
+    if (this.hidden || this.inert) return [];
     return [...(this.classList.contains("odak") ? [this.textContent] : []), ...this.children.flatMap((child) => child.focused())];
   }
 }
