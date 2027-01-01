@@ -28,6 +28,7 @@ test("liste gelir; yetişkin kategorisi yok, numara sağlayıcının sırası", 
   expect([one.categories, one.at]).toEqual([[], undefined]);
   await one.refresh();
   expect(one.categories.map(({ name }) => name)).toEqual(["Ulusal Kanallar", "Spor", "Haber", "Çocuk & Aile"]);
+  expect(one.hidden.map(({ name }) => name)).toEqual(["Yetişkin"]);
   expect(one.categories[1]!.channels.map(({ name, no }) => [name, no])).toEqual([["ŞİMŞEK SPOR HD", 4], ["Spor Yedek", 8]]);
   expect([kept.length, changes(), one.problem]).toEqual([1, 1, undefined]);
   expect(one.at).toBeGreaterThan(Date.now() - 5_000);

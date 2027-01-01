@@ -62,6 +62,7 @@ export class Library {
   readonly #options: Options;
   #list: LiveList | undefined;
   #shown: Category[] = [];
+  #hidden: Category[] = [];
   #problem: ErrorCode | undefined;
   #refreshing: Promise<void> | undefined;
 
@@ -73,6 +74,11 @@ export class Library {
   /** Yetişkin kategorileri burada yoktur. */
   get categories(): Category[] {
     return this.#shown;
+  }
+
+  /** Yetişkin kategorileri. */
+  get hidden(): Category[] {
+    return this.#hidden;
   }
 
   get account(): Account | undefined {
@@ -110,6 +116,7 @@ export class Library {
   #take(list: LiveList | undefined): void {
     this.#list = list;
     this.#shown = list?.categories.filter(({ adult }) => !adult) ?? [];
+    this.#hidden = list?.categories.filter(({ adult }) => adult) ?? [];
   }
 }
 

@@ -1,4 +1,4 @@
-import type { LiveList, SavedAccount } from "./types.ts";
+import type { LiveList, SavedAccount, ViewerData } from "./types.ts";
 
 /** Anahtarla değer saklayan depo. Gerçeği IndexedDB'dir; `localStorage` anahtarı saklayamaz. */
 export interface Store {
@@ -12,6 +12,7 @@ export interface Entries {
   liste: LiveList;
   /** Cihaz anahtarı. */
   cihaz: string;
+  izleyen: ViewerData;
 }
 
 type Sealed = { iv: Uint8Array<ArrayBuffer>; data: ArrayBuffer };

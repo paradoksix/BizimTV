@@ -7,6 +7,25 @@ export interface LiveList {
   categories: Category[];
 }
 
+/** Bir kanalın kaydı. Numara tek başına yetmez: sağlayıcı değişince başka kanalı gösterir. */
+export interface Mark {
+  /** Hesabın özeti. */
+  account: string;
+  id: string;
+  name: string;
+  /** Kategorinin kimliği. */
+  category: string;
+  /** Son değiştiği an. */
+  at: number;
+  /** Silindi izi; yoksa öteki kopyadan geri gelirdi. */
+  gone?: true;
+}
+
+export interface ViewerData {
+  favorites: Mark[];
+  recent: Mark[];
+}
+
 export interface SavedAccount {
   source: Source;
   /** TV sunucuya bağlı mı. Yoksa hesap alınmış ama sunucuya "aldım" daha denmemiştir. */
