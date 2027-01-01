@@ -10,6 +10,7 @@ import { liveScreen } from "./screens/live.ts";
 import { manualScreen } from "./screens/manual.ts";
 import { pairingScreen } from "./screens/pairing.ts";
 import { playerScreen } from "./screens/player.ts";
+import { installTrial } from "./trial.ts";
 import type { LiveList, SavedAccount } from "./types.ts";
 import { indexedStore, type Store, Vault } from "./vault.ts";
 
@@ -216,6 +217,8 @@ async function main(): Promise<void> {
   });
 
   // Açılış
+
+  if (TRIAL) installTrial({ press: (action) => navigator.press(action, false), source: () => account?.saved.source });
 
   document.addEventListener("keydown", (event) => {
     const action = actionOf(event.keyCode);

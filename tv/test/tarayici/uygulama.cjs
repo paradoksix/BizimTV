@@ -31,12 +31,14 @@ async function run() {
   const { build } = await import("../../derle.mjs");
   const out = mkdtempSync(join(tmpdir(), "vitv-"));
   build({ server: SITE, out });
+  const measured = mkdtempSync(join(tmpdir(), "vitv-olcum-"));
+  build({ server: SITE, out: measured, trial: true });
   await serve({ site: SITE, panel: PANEL });
   const mobile = await phone();
 
   const launch = { executablePath: process.env.TIZEN9 ?? "/usr/local/bin/tizen9-chromium", viewport: { width: 1920, height: 1080 }, args: ["--no-sandbox", "--disable-web-security", "--allow-file-access-from-files"] };
   /** Boş bir TV: kaydı olmayan yeni uygulama. */
-  async function newTv() {
+  async function newTv(folder = out) {
     const context = await chromium.launchPersistentContext("", launch);
     const page = context.pages()[0];
     page.setDefaultTimeout(8_000);
@@ -50,7 +52,7 @@ async function run() {
     // Uygulama sonucu 3 saniyede bir sorar; beklemek yerine saat ilerletilir.
     await page.clock.install();
     const later = (ms) => page.clock.fastForward(ms);
-    const open = () => page.goto(`file://${join(out, "index.html")}`);
+    const open = () => page.goto(`file://${join(folder, "index.html")}`);
     const key = (name, repeat = false) => page.evaluate(([keyCode, held]) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { keyCode, repeat: held, bubbles: true, cancelable: true })), [KEYS[name], repeat]);
     const text = () => page.evaluate(() => document.getElementById("app").innerText);
     /** Ekranda metin görünene kadar bekler; her ekranda tam bir odak olduğunu da denetler. */
@@ -407,6 +409,25 @@ async function run() {
     await one.close();
   }
 
+  /** Ölçüm derlemesi yalnızca sayı verir. */
+  async function measures() {
+    const one = await newTv(measured);
+    await one.open();
+    await one.approve("buyuk-arsiv");
+    await one.page.waitForSelector(".kanal");
+    const result = await one.page.evaluate(() => window.olc({ rows: 20, steps: 2, posters: 6 }));
+    assert.deepEqual(Object.keys(result).sort(), ["acilisMs", "afisFetch", "afisImg", "afisSayisi", "bosBellekMb", "isikAcik", "isikKapali", "kaydirmaAcik", "kaydirmaKapali"]);
+    for (const name of ["isikAcik", "isikKapali", "kaydirmaAcik", "kaydirmaKapali"]) assert.ok(result[name].kareSn > 0 && result[name].enUzunMs > 0, name);
+    assert.equal(result.afisSayisi, 6);
+    for (const name of ["afisFetch", "afisImg"]) assert.ok(result[name].ms >= 0 && result[name].acilmayan <= 6, name);
+    assert.match(JSON.stringify(result), /^[{}"\w:,.[\]-]+$/);
+    assert.doesNotMatch(JSON.stringify(result), SECRET);
+    // Kumandayla başlar, sonucu ekranda durur
+    for (let i = 0; i < 6; i++) await one.key("right");
+    await one.page.getByText("Ölçülüyor").waitFor();
+    await one.close();
+  }
+
   async function shrinking() {
     const one = await newTv();
     const { page, later, key, focused } = one;
@@ -438,7 +459,7 @@ async function run() {
   const chosen = (...all) => all.filter(({ name }) => only.length === 0 || only.includes(name));
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   for (const trial of chosen(wholeWay, lostAnswer)) await trial();
-  await Promise.all(chosen(troubles, otherWays, firstFailure, bigList, shrinking, lateNetwork).map((trial) => trial()));
+  await Promise.all(chosen(troubles, otherWays, firstFailure, bigList, shrinking, lateNetwork, measures).map((trial) => trial()));
   console.log(`${Math.round((Date.now() - started) / 1000)} sn`);
 }
 

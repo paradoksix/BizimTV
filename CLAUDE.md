@@ -3,7 +3,7 @@
 Bu depoda iki ürün var, sunucuları ve `src/core` ortak:
 
 - **BizimTV:** Stremio eklentisi, yayında.
-- **ViTV:** ayrı Samsung TV (Tizen) uygulaması, geliştirilecek. ViTV işine başlarken önce `docs/vitv-yol-haritasi.md` dosyasını oku; sıra, kurallar ve kalınan yer orada. Kapsam ve kararlar: `docs/tizen-uygulamasi-ozellikler.md`. TV'ye kurma: `tvde-dene` becerisi.
+- **ViTV:** ayrı Samsung TV (Tizen) uygulaması, `tv/` içinde geliştiriliyor. ViTV işine başlarken önce `docs/vitv-yol-haritasi.md` dosyasını oku; sıra, kurallar ve kalınan yer orada. Kapsam ve kararlar: `docs/tizen-uygulamasi-ozellikler.md`. TV'ye kurma: `tvde-dene` becerisi.
 
 ## BizimTV (eklenti)
 
@@ -36,4 +36,6 @@ Stremio için IPTV eklentisi. Xtream ya da M3U kaynağındaki canlı kanalları 
 - `npm run check`: tür denetimi, bütün testler ve sızıntı taraması. İş bitti demeden önce çalıştır.
 - `npm run e2e`: kurulum sayfası ve `/iptv` gerçek tarayıcıda. `public/`, `src/worker/` ya da `mock/` değişince çalıştır.
 - `npm run kopma`: kesilen canlı yayın gerçek oynatıcıyla (`mpv`, `ffmpeg` gerekir). `src/core/playback.ts` ya da yayın kapısı değişince çalıştır.
-- `npx vitest run --project core`: yalnızca çekirdek testleri.
+- `npm run tv:e2e`: ViTV, Chromium 120'de ve taklit TV ile, yalnızca kumanda tuşlarıyla. `tv/` ya da `src/core` değişince çalıştır.
+- `npm run tv:derle`: ViTV'yi `tv/uygulama/` içine derler; `tv/yerel.json` ister (`-- --deneme` ölçümleri ekler).
+- `npx vitest run --project core`: yalnızca çekirdek testleri (`tv`: ViTV'nin mantığı).

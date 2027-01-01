@@ -44,5 +44,5 @@
     network: { isConnectedToGateway: () => tv.online },
     appcommon: { AppCommonScreenSaverState: { SCREEN_SAVER_ON: 1, SCREEN_SAVER_OFF: 0 }, setScreenSaver: (state) => tv.saver.push(state) },
   };
-  window.tizen = { application: { getCurrentApplication: () => ({ exit: () => tv.exited++ }) } };
+  window.tizen = { systeminfo: { getAvailableMemory: () => 5e8 }, application: { getCurrentApplication: () => ({ exit: () => tv.exited++ }) } };
 })();

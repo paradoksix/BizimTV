@@ -30,6 +30,16 @@ test("adres verilmezse yerel.json gerekir", () => {
   expect(() => build({ out: fresh(), local: join(fresh(), "yok.json") })).toThrow("tv/yerel.json yok");
 });
 
+test("ölçüm kodu yalnızca deneme derlemesindedir", () => {
+  const code = (trial: boolean) => {
+    const out = fresh();
+    build({ server: "https://sunucu.example", out, trial });
+    return readFileSync(join(out, "app.js"), "utf8");
+  };
+  expect(code(true)).toContain("olc");
+  expect(code(false)).not.toMatch(/\bolc\b|afisSayisi/);
+});
+
 test("config.xml: en düşük sürüm ve yalnızca gereken izinler", () => {
   expect(config).toContain('required_version="9.0"');
   expect(config).toContain("<name>ViTV</name>");
