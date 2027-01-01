@@ -735,50 +735,60 @@ async function run() {
     await one.close();
   }
 
-  /** Logolar kırpılır, zeminleri kutuya geçer; olmayanın yerinde baş harfler durur. */
+  /** Logoların zemini silinir, kalan logo kutuyu doldurur; logosu olmayanın yerinde baş harfler durur. */
   async function logos() {
-    const draw = (page, width, height, ground) => page.evaluate(async ([w, h, back]) => {
-      const canvas = new OffscreenCanvas(w, h);
+    /** Sağlayıcının dikey kartları: geçişli, düz ya da saydam zemin üstünde kartın enine yakın bir logo. */
+    const draw = (page, ground) => page.evaluate(async (colours) => {
+      const canvas = new OffscreenCanvas(400, 600);
       const context = canvas.getContext("2d");
-      if (back) { context.fillStyle = back; context.fillRect(0, 0, w, h); }
-      context.fillStyle = "rgb(200 20 40)";
-      context.fillRect(w * 0.1, h * 0.45, w * 0.8, h * 0.1);
-      const bytes = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
-      return [...bytes];
-    }, [width, height, ground]);
+      if (colours) {
+        const shade = context.createLinearGradient(0, 0, 400, 600);
+        colours.forEach((colour, i) => shade.addColorStop(i / (colours.length - 1), colour));
+        context.fillStyle = shade;
+        context.fillRect(0, 0, 400, 600);
+      }
+      context.fillStyle = "rgb(214 20 40)";
+      context.font = "900 120px sans-serif";
+      context.textAlign = "center";
+      context.fillText("NOW", 200, 330);
+      return [...new Uint8Array(await (await canvas.convertToBlob({ type: colours ? "image/jpeg" : "image/png", quality: 0.8 })).arrayBuffer())];
+    }, ground);
     const one = await newTv();
     const { page, key, focused, tv, sees, shot } = one;
+    const icons = { 1: "gecisli", 2: "yok-boyle", 3: "", 4: "saydam", 5: "gri", 6: "beyaz" };
     await page.route(/get_live_streams/, async (route) => {
       const streams = await (await route.fetch()).json();
-      const icons = { 1: "kart", 2: "yok-boyle", 3: "", 4: "saydam" };
-      await route.fulfill({ json: streams.map((stream) => ({ ...stream, category_id: stream.stream_id < 5 ? "1" : stream.category_id, stream_icon: icons[stream.stream_id] ? `${PANEL}/logolar/${icons[stream.stream_id]}.png` : "" })) });
+      await route.fulfill({ json: streams.map((stream) => ({ ...stream, category_id: stream.stream_id < 7 ? "1" : stream.category_id, stream_icon: icons[stream.stream_id] ? `${PANEL}/logolar/${icons[stream.stream_id]}.png` : "" })) });
     });
     await one.open();
-    // Dikey beyaz kart ve saydam dikey resim: içlerindeki yatay şerit 8 kat geniş
-    const files = { kart: await draw(page, 400, 600, "white"), saydam: await draw(page, 400, 600) };
+    const files = {
+      gecisli: await draw(page, ["rgb(150 130 235)", "rgb(215 190 250)"]), gri: await draw(page, ["rgb(70 74 84)", "rgb(150 154 166)", "rgb(90 94 104)"]),
+      beyaz: await draw(page, ["white", "white"]), saydam: await draw(page),
+    };
     await page.route(/\/logolar\//, (route) => {
-      const body = files[/(\w+)\.png$/.exec(route.request().url())?.[1]];
+      const body = files[/([\w-]+)\.png$/.exec(route.request().url())?.[1]];
       return body ? route.fulfill({ contentType: "image/png", body: Buffer.from(body) }) : route.fulfill({ status: 404 });
     });
     await one.approve("kullanici");
     await focused("1 TRT 1");
-    await page.waitForFunction(() => document.querySelectorAll(".kanal canvas").length === 2 && document.querySelectorAll(".kanal [data-harf]").length === 2);
+    await page.waitForFunction(() => document.querySelectorAll(".kanal canvas").length === 4 && document.querySelectorAll(".kanal [data-harf]").length === 2);
+    await shot("27-logolar");
     const boxes = await page.evaluate(() => [...document.querySelectorAll(".kanal .logo")].map((box) => {
       const canvas = box.querySelector("canvas");
-      return { harf: box.dataset.harf, zemin: getComputedStyle(box).backgroundColor, oran: canvas && canvas.width / canvas.height, en: canvas?.width };
+      const corner = canvas?.getContext("2d").getImageData(0, 0, 1, 1).data[3];
+      return { harf: box.dataset.harf, zemin: getComputedStyle(box).backgroundColor, en: canvas?.width, kose: corner };
     }));
-    assert.deepEqual(boxes.map(({ harf }) => harf), [undefined, "DEN", "LOG", undefined]);
-    assert.equal(boxes[0].zemin, "rgb(255, 255, 255)");
-    assert.notEqual(boxes[3].zemin, "rgb(255, 255, 255)");
-    for (const box of [boxes[0], boxes[3]]) assert.ok(box.en === 92 && box.oran > 3.5, `kırpılmadı: ${JSON.stringify(box)}`);
-    await shot("27-logolar");
+    assert.deepEqual(boxes.map(({ harf }) => harf), [undefined, "DEN", "LOG", undefined, undefined, undefined]);
+    for (const box of boxes.filter(({ harf }) => !harf)) {
+      assert.ok(box.en >= 80, `logo kutuyu doldurmuyor: ${JSON.stringify(box)}`);
+      assert.equal(box.zemin, "rgb(35, 35, 38)");
+    }
     await tv(() => { window.tv.delay = 1_500; });
     await key("ok");
     await sees("Açılıyor");
     await page.waitForSelector(".aciliyor-logo canvas");
     const size = await page.evaluate(() => { const { width, height } = document.querySelector(".aciliyor-logo canvas"); return [width, height]; });
-    // 400 piksellik resmin kırpılan yeri büyütülmez
-    assert.ok(size[0] <= 400 && size[0] > 320 && size[1] <= 260, `${size}`);
+    assert.ok(size[0] > 180 && size[0] <= 400 && size[1] < 200, `${size}`); // kırpılır ama büyütülmez
     await shot("28-aciliyor-kart", 300);
     await one.close();
   }

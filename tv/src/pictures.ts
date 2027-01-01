@@ -1,3 +1,4 @@
+import { cutOut } from "../../public/logo.js";
 import { fold, hash53 } from "../../src/core/text.ts";
 
 const AT_ONCE = 4;
@@ -8,12 +9,6 @@ const RETRY_MS = 30_000;
 /** Logo diye verilen dev görsel TV'nin belleğini doldurmasın. Açılmış resim nokta başına 4 bayt tutar. */
 const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_PIXELS = 2048 * 2048;
-
-/** Açılmış resim. `back`: kartın düz zemin rengi; zemini saydam ya da karışıksa yoktur. */
-export interface Picture {
-  bitmap: ImageBitmap;
-  back?: string;
-}
 
 type Entry<P> = { result: Promise<P | undefined>; picture?: P; finished?: true; failedAt?: number };
 
@@ -29,7 +24,7 @@ export class BadPicture extends Error {
 }
 
 /** Logo ve afişler: az sayıda indirme, sınırlı bellek. Bozuk resim bir daha denenmez. */
-export class Pictures<P = Picture> {
+export class Pictures<P = ImageBitmap> {
   readonly #load: (url: string, width: number, height: number) => Promise<P>;
   readonly #drop: (picture: P) => void;
   /** En son kullanılan sondadır. */
@@ -182,66 +177,69 @@ export function sizeOf(bytes: Uint8Array<ArrayBuffer>): { width: number; height:
   }
 }
 
-/** Sıkıştırma, düz zeminin rengini noktadan noktaya bu kadar oynatabilir. */
-const NOISE = 12;
-const PAD = 0.06;
-/** Bundan saydam nokta boş sayılır. */
-const FAINT = 16;
+/** Zemin bu boydaki kopyada silinir. Listede küçüktür: kaydırma durunca sekiz logo birden gelir. */
+const SMALL = 200;
+const LARGE = 512;
 
-/** Dört köşesi aynı renkte ya da saydam olan resmin içeriği; böyle değilse resmin tamamı. */
-export function contentBox(pixels: Uint8ClampedArray, width: number, height: number): { x: number; y: number; width: number; height: number; back?: string } {
-  const whole = { x: 0, y: 0, width, height };
-  const clear = (at: number) => pixels[at + 3]! < FAINT;
-  const near = (a: number, b: number) => [0, 1, 2, 3].every((i) => Math.abs(pixels[a + i]! - pixels[b + i]!) <= NOISE);
-  const corners = [0, width - 1, (height - 1) * width, height * width - 1].map((i) => i * 4);
-  const isClear = corners.every(clear);
-  if (!isClear && corners.some((at) => clear(at) || !near(at, 0))) return whole;
+/** Aynı zemin sayılan renk farkı; ikincisi komşu noktalar içindir. */
+const NEAR = 24;
+const STEP = 14;
 
-  let [left, top, right, bottom] = [width, height, -1, -1];
+/**
+ * Harflerin içinde kalan zemini siler. Zemin geçişli olabildiği için rengi, aynı satırda iki yanda silinen
+ * zemine bakılarak bulunur ve oradan yayılır. `source` resmin kendisi, `pixels` zemini silinmiş hâlidir.
+ */
+export function clearPockets(source: Uint8ClampedArray, pixels: Uint8ClampedArray, width: number, height: number): void {
+  const found: number[] = [];
+  const isGround = (at: number) => pixels[at + 3] === 0 && source[at + 3]! > 250;
   for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const at = (y * width + x) * 4;
-      if (isClear ? clear(at) : near(at, 0)) continue;
-      left = Math.min(left, x);
-      right = Math.max(right, x);
-      top = Math.min(top, y);
-      bottom = y;
+    const row = y * width;
+    for (let x = 0, left = -1; x < width; x++) {
+      if (isGround((row + x) * 4)) {
+        left = x;
+        continue;
+      }
+      let right = x + 1;
+      while (right < width && !isGround((row + right) * 4)) right++;
+      for (; left >= 0 && right < width && x < right; x++) {
+        const at = (row + x) * 4;
+        const share = (x - left) / (right - left);
+        const near = [0, 1, 2].every((i) => Math.abs(source[at + i]! - (source[(row + left) * 4 + i]! * (1 - share) + source[(row + right) * 4 + i]! * share)) <= NEAR);
+        if (near) found.push(row + x);
+      }
+      x = right - 1;
     }
   }
-  if (right < 0) return whole;
-  const padX = Math.round((right - left + 1) * PAD);
-  const padY = Math.round((bottom - top + 1) * PAD);
-  const [x, y] = [Math.max(0, left - padX), Math.max(0, top - padY)];
-  return {
-    x,
-    y,
-    width: Math.min(width, right + 1 + padX) - x,
-    height: Math.min(height, bottom + 1 + padY) - y,
-    ...(isClear ? {} : { back: `rgb(${pixels[0]} ${pixels[1]} ${pixels[2]})` }),
-  };
+  for (const i of found) pixels[i * 4 + 3] = 0;
+  for (let i = found.pop(); i !== undefined; i = found.pop()) {
+    const x = i % width;
+    for (const next of [x > 0 ? i - 1 : -1, x < width - 1 ? i + 1 : -1, i - width, i + width]) {
+      if (next < 0 || next >= width * height || pixels[next * 4 + 3] === 0) continue;
+      if ([0, 1, 2].some((c) => Math.abs(source[next * 4 + c]! - source[i! * 4 + c]!) > STEP)) continue;
+      pixels[next * 4 + 3] = 0;
+      found.push(next);
+    }
+  }
 }
 
-/** Kırpılacak yer, resmin küçük bir kopyasında aranır; büyük resmin noktalarını okumak TV'yi yorar. */
-const MEASURED = 160;
-
-function contentOf(full: ImageBitmap): { x: number; y: number; width: number; height: number; back?: string } {
-  const scale = Math.min(1, MEASURED / Math.max(full.width, full.height));
-  const [width, height] = [full.width, full.height].map((side) => Math.max(1, Math.round(side * scale))) as [number, number];
-  const context = new OffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true })!;
+/** Logonun zeminsiz, kırpılmış hâli. Zemin ayrılamıyorsa (fotoğraf gibi) `undefined`. */
+function bare(full: ImageBitmap, side: number): { canvas: OffscreenCanvas; box: { x: number; y: number; width: number; height: number } } | undefined {
+  const scale = Math.min(1, side / Math.max(full.width, full.height));
+  const [width, height] = [full.width, full.height].map((length) => Math.max(1, Math.round(length * scale))) as [number, number];
+  const canvas = new OffscreenCanvas(width, height);
+  const context = canvas.getContext("2d", { willReadFrequently: true })!;
   context.drawImage(full, 0, 0, width, height);
-  const box = contentBox(context.getImageData(0, 0, width, height).data, width, height);
-  const [x, y] = [Math.floor(box.x / scale), Math.floor(box.y / scale)];
-  return {
-    ...box,
-    x,
-    y,
-    width: Math.max(1, Math.min(full.width - x, Math.ceil(box.width / scale))),
-    height: Math.max(1, Math.min(full.height - y, Math.ceil(box.height / scale))),
-  };
+  const image = context.getImageData(0, 0, width, height);
+  const done = cutOut(image.data, width, height);
+  if (!done) return undefined;
+  clearPockets(image.data, done.pixels, width, height);
+  image.data.set(done.pixels);
+  context.putImageData(image, 0, 0);
+  return { canvas, box: done.box };
 }
 
-/** Resmin içeriğini gösterileceği boyda çözer; küçük resmi büyütmez. */
-export async function fetchPicture(url: string, width: number, height: number): Promise<Picture> {
+/** Logoyu zemini silinmiş ve gösterileceği boyda verir; küçük resmi büyütmez. */
+export async function fetchPicture(url: string, width: number, height: number): Promise<ImageBitmap> {
   const reply = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!reply.ok) throw reply.status >= 500 ? new Error() : new BadPicture("http");
   const bytes = await readAll(reply);
@@ -253,14 +251,13 @@ export async function fetchPicture(url: string, width: number, height: number): 
     throw new BadPicture("bicim");
   });
   try {
-    const box = contentOf(full);
+    const { canvas, box } = bare(full, Math.max(width, height) > SMALL ? LARGE : SMALL) ?? { canvas: full, box: { x: 0, y: 0, width: full.width, height: full.height } };
     const scale = Math.min(1, width / box.width, height / box.height);
-    const bitmap = await createImageBitmap(full, box.x, box.y, box.width, box.height, {
+    return await createImageBitmap(canvas, box.x, box.y, box.width, box.height, {
       resizeWidth: Math.max(1, Math.round(box.width * scale)),
       resizeHeight: Math.max(1, Math.round(box.height * scale)),
       resizeQuality: "medium",
     });
-    return { bitmap, ...(box.back ? { back: box.back } : {}) };
   } finally {
     full.close();
   }
@@ -308,7 +305,7 @@ export class Light {
     for (const layer of this.#layers) layer.classList.remove("onde");
   }
 
-  show(picture: Picture | undefined, name: string): void {
+  show(picture: ImageBitmap | undefined, name: string): void {
     this.#front = 1 - this.#front;
     const layer = this.#layers[this.#front]!;
     const context = layer.getContext("2d")!;
@@ -317,7 +314,7 @@ export class Light {
     if (picture) {
       // Önce birkaç noktaya indirilir, sonra yumuşatarak geri açılır.
       context.imageSmoothingQuality = "high";
-      context.drawImage(picture.bitmap, 0, 0, 5, 3);
+      context.drawImage(picture, 0, 0, 5, 3);
       context.drawImage(layer, 0, 0, 5, 3, 0, 0, LIGHT_WIDTH, LIGHT_HEIGHT);
     }
     this.#layers.forEach((one, i) => one.classList.toggle("onde", i === this.#front));
