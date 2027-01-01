@@ -51,7 +51,7 @@ test("bozuk resim yeniden indirilmez, ağ hatasında yarım dakika sonra yeniden
   vi.useFakeTimers();
   const { want, asked, finish } = source();
   const [bad, lost] = [want("bozuk"), want("kopuk")];
-  await finish("bozuk", new BadPicture());
+  await finish("bozuk", new BadPicture("bicim"));
   await finish("kopuk", new TypeError("ağ yok"));
   expect([await bad, await lost, await want("bozuk"), await want("kopuk"), asked]).toEqual([undefined, undefined, undefined, undefined, ["bozuk", "kopuk"]]);
   vi.advanceTimersByTime(30_000);
@@ -85,11 +85,11 @@ test("dev resim açılmaz, büyük dosya sonuna kadar indirilmez", async () => {
   const open = () => fetchPicture("http://panel.example/a.png", 92, 50);
 
   serve(png(8000, 8000));
-  await expect(open()).rejects.toBeInstanceOf(BadPicture);
+  await expect(open()).rejects.toMatchObject({ reason: "boy" });
   serve(new Uint8Array(ascii("<html>")));
-  await expect(open()).rejects.toBeInstanceOf(BadPicture);
+  await expect(open()).rejects.toMatchObject({ reason: "bicim" });
   serve(null, { status: 404 });
-  await expect(open()).rejects.toBeInstanceOf(BadPicture);
+  await expect(open()).rejects.toMatchObject({ reason: "http" });
   serve(null, { status: 503 });
   await expect(open()).rejects.not.toBeInstanceOf(BadPicture);
 

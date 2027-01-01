@@ -32,8 +32,8 @@ export interface LiveScreen extends Screen {
   update(): void;
   /** Yalnızca üstteki durum satırı değişti. */
   status(): void;
-  /** Açık kategorinin kanal sayısı. */
-  readonly length: number;
+  /** Açık kategorinin kanalları. */
+  readonly channels: readonly Channel[];
 }
 
 const LOGO = { width: 92, height: 50 };
@@ -174,8 +174,8 @@ export function liveScreen({ view, pictures, light, playing, onOpen, onRetry, on
     el,
     update,
     status: draw,
-    get length() {
-      return category?.channels.length ?? 0;
+    get channels() {
+      return category?.channels ?? [];
     },
     press,
     shown: () => {

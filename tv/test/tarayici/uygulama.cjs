@@ -555,9 +555,33 @@ async function run() {
     for (const name of ["afisFetch", "afisImg"]) assert.ok(result[name].ms >= 0 && result[name].acilmayan <= 6, name);
     assert.match(JSON.stringify(result), /^[{}"\w:,.[\]-]+$/);
     assert.doesNotMatch(JSON.stringify(result), SECRET);
-    // Kumandayla başlar, sonucu ekranda durur
-    for (let i = 0; i < 6; i++) await one.key("right");
-    await one.page.getByText("Ölçülüyor").waitFor();
+    await one.close();
+  }
+
+  /** Oynarken tamponu değiştirir, beklemeleri sayar; logoların neden gelmediğini ayırır. */
+  async function listening() {
+    const one = await newTv(measured);
+    const { page, key, tv, playing, focused } = one;
+    await one.open();
+    await one.approve("kullanici");
+    await focused("TRT 1");
+    const panel = page.locator(".olcum");
+    for (let i = 0; i < 6; i++) await key("right");
+    await page.getByText("logo: {kanal:3,adresli:2,gelen:1,http:1,bicim:0,boy:0,dosya:0,ulasilamayan:0}").waitFor();
+    await key("ok");
+    await playing("/1.m3u8");
+    await page.getByText(/Tampon 4 sn · açılış \d+,\d sn · bekleme 0 kez · geride 0,\d sn · ses AACL/).waitFor();
+    await tv(() => window.tv.stall(900));
+    await page.getByText(/bekleme 1 kez · geride (0,[89]|1,\d) sn/).waitFor();
+    await key("up");
+    await page.getByText("Tampon 6 sn").waitFor();
+    await key("up");
+    await page.getByText("Tampon 10 sn").waitFor();
+    await playing("/1.m3u8");
+    assert.deepEqual(await tv(() => window.tv.buffers.slice(-2)), [10, 10]);
+    assert.doesNotMatch(await panel.innerText(), SECRET);
+    await key("back");
+    await panel.waitFor({ state: "detached" });
     await one.close();
   }
 
@@ -593,7 +617,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   for (const trial of chosen(wholeWay, lostAnswer)) await trial();
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, otherAccount, otherWays, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
+  const queue = chosen(measures, listening, otherAccount, otherWays, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
   await Promise.all([1, 2, 3].map(async () => {
     for (let trial = queue.shift(); trial; trial = queue.shift()) await trial();
   }));

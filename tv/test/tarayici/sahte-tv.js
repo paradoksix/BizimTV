@@ -2,21 +2,24 @@
 // Denemeler onu window.tv üzerinden yönetir ve izler.
 (() => {
   const tv = (window.tv = {
-    opened: [], state: "NONE", saver: [], exited: 0, online: true,
+    opened: [], buffers: [], state: "NONE", saver: [], exited: 0, online: true,
     /** Hazırlığın süresi. */
     delay: 30,
     /** Bu metni içeren adresler açılmaz. */
     refuse: undefined,
     tracks: ["VIDEO", "AUDIO"],
     /** Oynayan yayını koparır. */
+    /** Veri gelmez: süre durur, sonra sürer. */
+    stall: (ms) => { stalled = true; listener.onbufferingstart?.(); setTimeout(() => { stalled = false; listener.onbufferingcomplete?.(); }, ms); },
     cut: () => listener.onerror("PLAYER_ERROR_CONNECTION_FAILED"),
   });
+  let stalled = false;
   let listener, timer, url, ticket = 0;
   const need = (...states) => { if (!states.includes(tv.state)) throw Object.assign(new Error(tv.state), { name: "InvalidStateError" }); };
   const avplay = {
     getState: () => tv.state,
     open: (address) => { need("NONE"); url = address; tv.opened.push(address); tv.state = "IDLE"; },
-    setBufferingParam: (_, __, seconds) => { need("IDLE"); if (seconds < 4) throw new Error("en az 4"); },
+    setBufferingParam: (_, __, seconds) => { need("IDLE"); if (seconds < 4) throw new Error("en az 4"); tv.buffers.push(seconds); },
     setListener: (given) => (listener = given),
     setDisplayRect: () => need("IDLE", "READY", "PLAYING", "PAUSED"),
     prepareAsync: (done, failed) => {
@@ -32,11 +35,11 @@
       need("READY", "PAUSED");
       tv.state = "PLAYING";
       let time = 0;
-      timer = setInterval(() => listener.oncurrentplaytime((time += 100)), 100);
+      timer = setInterval(() => stalled || listener.oncurrentplaytime((time += 100)), 100);
     },
     stop: () => { clearInterval(timer); if (tv.state !== "NONE") tv.state = "IDLE"; },
     close: () => { clearInterval(timer); tv.state = "NONE"; },
-    getTotalTrackInfo: () => tv.tracks.map((type, index) => ({ index, type, extra_info: "{}" })),
+    getTotalTrackInfo: () => tv.tracks.map((type, index) => ({ index, type, extra_info: JSON.stringify({ fourCC: type === "AUDIO" ? "AACL" : "H264", channels: "2" }) })),
   };
   window.webapis = {
     avplay,

@@ -12,7 +12,15 @@ const MAX_PIXELS = 2048 * 2048;
 type Entry<P> = { result: Promise<P | undefined>; picture?: P; failedAt?: number };
 
 /** Resmin kendisi kullanılamaz; yeniden istemek bir şeyi değiştirmez. */
-export class BadPicture extends Error {}
+export class BadPicture extends Error {
+  /** http: sunucu vermedi. dosya, boy: sınırdan büyük. bicim: tanınmıyor ya da bozuk. */
+  readonly reason: "http" | "dosya" | "boy" | "bicim";
+
+  constructor(reason: BadPicture["reason"]) {
+    super(reason);
+    this.reason = reason;
+  }
+}
 
 /** Logo ve afişler: az sayıda indirme, sınırlı bellek. Bozuk resim bir daha denenmez. */
 export class Pictures<P = ImageBitmap> {
@@ -101,7 +109,7 @@ async function readAll(reply: Response): Promise<Uint8Array<ArrayBuffer>> {
     length += part.value.byteLength;
     if (length > MAX_BYTES) {
       await reader!.cancel().catch(() => {});
-      throw new BadPicture();
+      throw new BadPicture("dosya");
     }
     chunks.push(part.value);
   }
@@ -148,13 +156,14 @@ export function sizeOf(bytes: Uint8Array<ArrayBuffer>): { width: number; height:
 /** Resmi gösterileceği boyda çözer; küçük resmi büyütmez. */
 export async function fetchPicture(url: string, width: number, height: number): Promise<ImageBitmap> {
   const reply = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (!reply.ok) throw reply.status >= 500 ? new Error() : new BadPicture();
+  if (!reply.ok) throw reply.status >= 500 ? new Error() : new BadPicture("http");
   const bytes = await readAll(reply);
   // Küçük dosya çok büyük bir resme açılabilir; boyu açmadan önce bilinmelidir.
   const size = sizeOf(bytes);
-  if (!size || size.width * size.height > MAX_PIXELS) throw new BadPicture();
+  if (!size) throw new BadPicture("bicim");
+  if (size.width * size.height > MAX_PIXELS) throw new BadPicture("boy");
   const full = await createImageBitmap(new Blob([bytes])).catch(() => {
-    throw new BadPicture();
+    throw new BadPicture("bicim");
   });
   const scale = Math.min(1, width / full.width, height / full.height);
   if (scale === 1) return full;
