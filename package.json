@@ -10,14 +10,18 @@
   "scripts": {
     "types": "wrangler types",
     "test": "vitest run",
-    "check": "wrangler types && tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && vitest run && node tools/tara.mjs",
+    "check": "wrangler types && tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && tsc --noEmit -p tv/tsconfig.json && vitest run && node tools/tara.mjs",
     "e2e": "node test/e2e/kurulum.cjs && node test/e2e/iptv.cjs",
-    "kopma": "node test/e2e/kopma.mjs"
+    "kopma": "node test/e2e/kopma.mjs",
+    "tv:derle": "node tv/derle.mjs",
+    "tv:e2e": "node tv/test/tarayici/cekirdek.cjs"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.2",
+    "@fontsource-variable/mona-sans": "^6.0.2",
     "@types/node": "^24.19.5",
     "esbuild": "^0.28.2",
+    "jsqr": "^1.4.0",
     "stremio-addon-linter": "^1.7.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",

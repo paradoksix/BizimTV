@@ -26,7 +26,7 @@ Bulutta bu değerlerle imzalı bir `.wgt` üretildi. İmza deneme sertifikasıyl
 - Kullanılmayacaksa çıkarılacak: `http://tizen.org/privilege/application.launch`
 - Eklenecek: `<access origin="*" subdomains="true"></access>`
 
-Uygulama kimliği proje açılırken üretilir ve sonradan değişmez. Gerçek proje bir kez açılır, kimliği korunur.
+Uygulama kimliği proje açılırken üretilir ve sonradan değişmez. Gerçek proje 2027-01-01'de bu değerlerle açıldı ve `tv/uygulama/` içindedir; yeniden açılmaz. `prelaunch.support` kapalıdır: uygulama arka planda kendiliğinden başlamasın.
 
 ## Bulutta ve Windows'ta yapılacak işler
 

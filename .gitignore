@@ -24,3 +24,9 @@ Release/
 
 # TV denemesinin sunucu adresi ve kayıt anahtarı
 tv-deneme/app/yerel.js
+
+# ViTV: sunucunun adresi ve derleme çıktısı
+tv/yerel.json
+tv/uygulama/app.js
+tv/uygulama/app.css
+tv/uygulama/yazi/

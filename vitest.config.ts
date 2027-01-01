@@ -7,6 +7,7 @@ export default defineConfig({
   test: {
     projects: [
       { test: { name: "core", include: ["test/core/**/*.test.ts"], environment: "node" } },
+      { test: { name: "tv", include: ["tv/test/*.test.ts"], environment: "node" } },
       {
         plugins: [
           cloudflareTest({
