@@ -738,7 +738,7 @@ async function run() {
   /** Dikey kartın logolu bandı kutuyu doldurur, saydam logo kutuya sığdırılır, logosu olmayanda baş harfler durur. */
   async function logos() {
     /** Sağlayıcının dikey kartları: geçişli, düz ya da saydam zemin üstünde kartın enine yakın bir logo. */
-    const draw = (page, ground) => page.evaluate(async (colours) => {
+    const draw = (page, ground, tall = false) => page.evaluate(async ([colours, high]) => {
       const canvas = new OffscreenCanvas(400, 600);
       const context = canvas.getContext("2d");
       if (colours) {
@@ -760,19 +760,22 @@ async function run() {
       context.font = "900 120px sans-serif";
       context.textAlign = "center";
       context.fillText("NOW", 200, 330);
+      // Kanal D ve Star gibi: yazının üstünde büyük bir şekil
+      if (high) { context.beginPath(); context.arc(200, 190, 75, 0, 7); context.fill(); }
       return [...new Uint8Array(await (await canvas.convertToBlob({ type: colours ? "image/jpeg" : "image/png", quality: 0.8 })).arrayBuffer())];
-    }, ground);
+    }, [ground, tall]);
     const one = await newTv();
     const { page, key, focused, tv, sees, shot } = one;
-    const icons = { 1: "gecisli", 2: "yok-boyle", 3: "", 4: "saydam", 5: "gri", 6: "beyaz" };
+    const icons = { 1: "gecisli", 2: "yok-boyle", 3: "", 4: "saydam", 5: "gri", 6: "beyaz", 8: "yuksek" };
     await page.route(/get_live_streams/, async (route) => {
       const streams = await (await route.fetch()).json();
-      await route.fulfill({ json: streams.map((stream) => ({ ...stream, category_id: stream.stream_id < 7 ? "1" : stream.category_id, stream_icon: icons[stream.stream_id] ? `${PANEL}/logolar/${icons[stream.stream_id]}.png` : "" })) });
+      await route.fulfill({ json: streams.map((stream) => ({ ...stream, category_id: stream.stream_id !== 7 ? "1" : stream.category_id, stream_icon: icons[stream.stream_id] ? `${PANEL}/logolar/${icons[stream.stream_id]}.png` : "" })) });
     });
     await one.open();
     const files = {
       gecisli: await draw(page, ["rgb(150 130 235)", "rgb(215 190 250)"]), gri: await draw(page, ["rgb(70 74 84)", "rgb(150 154 166)", "rgb(90 94 104)"]),
       beyaz: await draw(page, ["white", "white"]), saydam: await draw(page),
+      yuksek: await draw(page, ["rgb(40 190 215)", "rgb(120 225 240)"], true),
     };
     await page.route(/\/logolar\//, (route) => {
       const body = files[/([\w-]+)\.png$/.exec(route.request().url())?.[1]];
@@ -780,7 +783,7 @@ async function run() {
     });
     await one.approve("kullanici");
     await focused("1 TRT 1");
-    await page.waitForFunction(() => document.querySelectorAll(".kanal canvas").length === 4 && document.querySelectorAll(".kanal [data-harf]").length === 2);
+    await page.waitForFunction(() => document.querySelectorAll(".kanal canvas").length === 5 && document.querySelectorAll(".kanal [data-harf]").length === 2);
     await shot("27-logolar");
     const boxes = await page.evaluate(() => [...document.querySelectorAll(".kanal .logo")].map((box) => {
       const canvas = box.querySelector("canvas");
@@ -792,12 +795,15 @@ async function run() {
       const span = (axis) => [Math.min(...red.map((at) => at[axis])), Math.max(...red.map((at) => at[axis]))];
       return { width, height, kart: box.classList.contains("kartli"), kose: data[3], x: span(0), y: span(1) };
     }));
-    assert.deepEqual(boxes.map(({ harf }) => harf), [undefined, "DEN", "LOG", undefined, undefined, undefined]);
+    assert.deepEqual(boxes.map(({ harf }) => harf), [undefined, "DEN", "LOG", undefined, undefined, undefined, undefined]);
     for (const { width, height, kose, x, y } of [boxes[0], boxes[4], boxes[5]]) {
       // Kartın bandı kutuyu baştan başa doldurur, logonun hepsi içindedir
       assert.deepEqual([width, height, kose], [108, 62, 255]);
       assert.ok(x[1] - x[0] > 65 && x[0] > 3 && x[1] < 104 && y[0] > 5 && y[1] < 56, `logo bandın içinde değil: ${x} ${y}`);
     }
+    // Yüksek logo kesilmez, kutu yine dolar
+    const { width, height, kose, y } = boxes[6];
+    assert.ok(width === 108 && height === 62 && kose === 255 && y[0] >= 2 && y[1] <= 59 && y[1] - y[0] > 40, JSON.stringify(boxes[6]));
     assert.ok(!boxes[3].kart && boxes[3].width >= 80 && boxes[3].width < 108, JSON.stringify(boxes[3]));
     await tv(() => { window.tv.delay = 1_500; });
     await key("ok");

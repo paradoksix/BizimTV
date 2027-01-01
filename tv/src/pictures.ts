@@ -193,11 +193,20 @@ interface Box {
 
 /** Bundan uzun resim dikey karttır. */
 const UPRIGHT = 1.2;
-/** Bundan küçük renk farkı zemin geçişidir, yazı değildir. */
+/** Bundan küçük renk farkı zemin geçişidir. */
 const FAINT_EDGE = 20;
+/** Logonun boyu, zeminden bu kadar ayrılan noktalardan ölçülür. */
+const STANDS_OUT = 44;
+/** Satırda logodan sayılacak en az genişlik; süs şekilleri bundan dardır. */
+const WIDE = 0.08;
+/** Logo ile altındaki etiket arasında kalabilecek boşluk, kartın boyuna göre. */
+const GAP = 0.06;
+const ROOM = 0.03;
+/** Logo kartın bundan çoğunu kaplıyorsa süs şekilleri de sayılmıştır. */
+const TALLEST = 0.62;
 
 /**
- * Dikey kartta logonun durduğu, kutunun oranında bant. Kartların üstünde ve altında süs şekilleri olabilir;
+ * Dikey kartta logonun durduğu bölüm; en az kutunun oranında bir bant, yüksek logoda daha fazlası. Kartların üstünde ve altında süs şekilleri olabilir;
  * bu yüzden zemin silinmez, keskin kenarların toplandığı yer ortadan başlanarak aranır.
  */
 export function bandOf(pixels: Uint8ClampedArray, width: number, height: number, ratio: number): Box | undefined {
@@ -226,7 +235,74 @@ export function bandOf(pixels: Uint8ClampedArray, width: number, height: number,
     }
     if (weight > 0) middle = sum / weight;
   }
-  return { x: 0, y: Math.max(0, Math.min(Math.floor(middle - band / 2), height - band)), width, height: band };
+  // Satırın zemini iki kenarındaki renktir. Ortanca alınır: kenardaki süs şekli ya da yazı rengi bozmasın.
+  const side = Math.max(1, Math.round(width * 0.05));
+  const ground = (y: number, c: number) => {
+    const shades: number[] = [];
+    for (let row = Math.max(0, y - 4); row <= Math.min(height - 1, y + 4); row += 2) {
+      for (let x = 0; x < side; x++) shades.push(pixels[(row * width + x) * 4 + c]!, pixels[(row * width + width - 1 - x) * 4 + c]!);
+    }
+    return shades.sort((a, b) => a - b)[shades.length >> 1]!;
+  };
+  const filled = (y: number) => {
+    const back = [ground(y, 0), ground(y, 1), ground(y, 2)];
+    let wide = 0;
+    for (let x = side; x < width - side; x++) {
+      const at = (y * width + x) * 4;
+      if (back.some((shade, c) => Math.abs(pixels[at + c]! - shade) > STANDS_OUT)) wide++;
+    }
+    return wide >= width * WIDE;
+  };
+  const reach = (step: 1 | -1) => {
+    let last = Math.round(middle);
+    for (let y = last; y >= 0 && y < height && Math.abs(y - last) <= height * GAP && Math.abs(y - middle) <= (height * TALLEST) / 2; y += step) if (filled(y)) last = y;
+    return last;
+  };
+  const [top, bottom] = [reach(-1), reach(1)];
+  const tall = Math.min(height, Math.max(band, Math.round(bottom - top + 1 + 2 * ROOM * height)));
+  return { x: 0, y: Math.max(0, Math.min(Math.floor((top + bottom - tall) / 2), height - tall)), width, height: tall };
+}
+
+/** Kartın kenarında bu kadarı yanındaki dolguya karışır. */
+const FADE = 0.06;
+
+/**
+ * Kartın bölümünü kutunun oranında çizer. Yüksek logoda iki yanda boşluk kalır; kartın kenar rengiyle dolar,
+ * dikiş görünmesin diye kartın kenarı dolguya karışır.
+ */
+function drawCard(full: ImageBitmap, box: Box, width: number, height: number): ImageBitmap {
+  const room = Math.max(box.width, (box.height * width) / height);
+  const scale = Math.min(1, width / room);
+  const [outWidth, outHeight] = [Math.max(1, Math.round(room * scale)), Math.max(1, Math.round(box.height * scale))];
+  const canvas = new OffscreenCanvas(outWidth, outHeight);
+  const context = canvas.getContext("2d")!;
+  context.imageSmoothingQuality = "high";
+  const cardWidth = box.width * scale;
+  const left = (outWidth - cardWidth) / 2;
+  if (left < 1) {
+    context.drawImage(full, 0, box.y, box.width, box.height, 0, 0, outWidth, outHeight);
+    return canvas.transferToImageBitmap();
+  }
+  const strip = Math.max(1, Math.round(box.width * 0.03));
+  for (const [from, to] of [[0, 0], [box.width - strip, outWidth / 2]] as const) {
+    // Birkaç noktaya indirilip açılır: kenardaki süs şekilleri çizgi bırakmaz.
+    const shade = new OffscreenCanvas(1, 4);
+    const pen = shade.getContext("2d")!;
+    pen.imageSmoothingQuality = "high";
+    pen.drawImage(full, from, box.y, strip, box.height, 0, 0, 1, 4);
+    context.drawImage(shade, to, 0, outWidth / 2, outHeight);
+  }
+  const middle = new OffscreenCanvas(outWidth, outHeight);
+  const pen = middle.getContext("2d")!;
+  pen.imageSmoothingQuality = "high";
+  pen.drawImage(full, 0, box.y, box.width, box.height, left, 0, cardWidth, outHeight);
+  const mask = pen.createLinearGradient(left, 0, left + cardWidth, 0);
+  for (const [at, alpha] of [[0, 0], [FADE, 1], [1 - FADE, 1], [1, 0]] as const) mask.addColorStop(at, `rgb(0 0 0 / ${alpha})`);
+  pen.globalCompositeOperation = "destination-in";
+  pen.fillStyle = mask;
+  pen.fillRect(0, 0, outWidth, outHeight);
+  context.drawImage(middle, 0, 0);
+  return canvas.transferToImageBitmap();
 }
 
 /** Saydam ya da zemini silinen logo kutunun kenarına değmez. */
@@ -290,7 +366,7 @@ function cutLogo(full: ImageBitmap, side: number, ratio: number): { from: ImageB
   const band = bandOf(image.data, width, height, ratio);
   if (band) {
     const y = Math.round(band.y / scale);
-    return { from: full, box: { x: 0, y, width: full.width, height: Math.min(full.height - y, Math.round(full.width / ratio)) }, card: true };
+    return { from: full, box: { x: 0, y, width: full.width, height: Math.min(full.height - y, Math.round(band.height / scale)) }, card: true };
   }
   const done = cutOut(image.data, width, height);
   if (!done) return { from: full, box: { x: 0, y: 0, width: full.width, height: full.height }, card: image.data[3]! > 250 };
@@ -314,6 +390,7 @@ export async function fetchPicture(url: string, width: number, height: number): 
   });
   try {
     const { from, box, card } = cutLogo(full, Math.max(width, height) > SMALL ? LARGE : SMALL, width / height);
+    if (card && from === full && full.height > full.width) return { bitmap: drawCard(full, box, width, height), card };
     const room = card ? 1 : INSET;
     const scale = Math.min(1, (width * room) / box.width, (height * room) / box.height);
     const bitmap = await createImageBitmap(from, box.x, box.y, box.width, box.height, {

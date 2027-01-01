@@ -103,9 +103,19 @@ function card(top: number, bottom: number, extra: (x: number, y: number) => numb
 }
 
 test("dikey kartta logonun bandı bulunur; süs üçgenleri onu kaydırmaz", () => {
-  // Altında "FULL HD" yazan yüksek logo da sığar
-  const tall = card(49, 100)!;
-  expect([tall.y <= 49, tall.y + tall.height >= 100]).toEqual([true, true]);
+  // Banttan yüksek logo kesilmez: bölüm büyür, logo ortasında kalır
+  for (const [top, bottom] of [[49, 100], [38, 104]] as const) {
+    const tall = card(top, bottom)!;
+    expect(tall.height).toBeGreaterThan(57);
+    expect(tall.height).toBeLessThan(bottom - top + 20);
+    expect([tall.y <= top - 3, tall.y + tall.height >= bottom + 3]).toEqual([true, true]);
+  }
+  // Yazının üstündeki dolu şekil (daire) de ölçülür
+  const disc = card(75, 100, (x, y) => ((x - 50) ** 2 + (y - 52) ** 2 < 400 ? [230, 120, 30, 255] : undefined))!;
+  expect([disc.y <= 34, disc.y + disc.height >= 102]).toEqual([true, true]);
+  // Logonun altındaki küçük etiket de içeridedir
+  const label = card(50, 78, (x, y) => (y >= 86 && y < 97 && x >= 60 && x < 80 && x % 7 < 4 ? [255, 255, 255, 255] : undefined))!;
+  expect([label.y <= 47, label.y + label.height >= 99]).toEqual([true, true]);
   for (const [top, bottom] of [[60, 88], [50, 80], [75, 105]] as const) {
     const band = card(top, bottom)!;
     expect(band).toMatchObject({ x: 0, width: 100, height: 57 });
