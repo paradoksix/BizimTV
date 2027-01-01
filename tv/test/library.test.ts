@@ -1,0 +1,120 @@
+import { expect, test } from "vitest";
+import { parseSource } from "../../src/core/source.ts";
+import type { Account, Fetch, M3uSource, XtreamSource } from "../../src/core/types.ts";
+import { viaPanel, xtream } from "../../test/core/helpers.ts";
+import { connect, Library, streams } from "../src/library.ts";
+import type { LiveList } from "../src/types.ts";
+
+const DAY = 86_400_000;
+const link = (username: string) => parseSource({ kind: "m3u", url: `http://panel.example:8080/get.php?username=${username}&password=parola&type=m3u_plus` });
+/** İstekleri sayar; `broken` açıkken sağlayıcı 500 verir. */
+function panel() {
+  const state = { broken: false, urls: [] as string[] };
+  const f: Fetch = async (url, init) => {
+    state.urls.push(url);
+    return state.broken ? new Response("", { status: 500 }) : viaPanel(url, init);
+  };
+  return Object.assign(f, { state });
+}
+function library(source = xtream() as XtreamSource | M3uSource, f: Fetch = viaPanel, saved?: LiveList) {
+  const kept: LiveList[] = [];
+  let changes = 0;
+  const one = new Library({ source, fetch: f, now: () => Date.now(), save: async (list) => void kept.push(list), onChange: () => changes++, ...(saved ? { saved } : {}) });
+  return { one, kept, changes: () => changes };
+}
+
+test("liste gelir; yetişkin kategorisi yok, numara sağlayıcının sırası", async () => {
+  const { one, kept, changes } = library();
+  expect([one.categories, one.at]).toEqual([[], undefined]);
+  await one.refresh();
+  expect(one.categories.map(({ name }) => name)).toEqual(["Ulusal Kanallar", "Spor", "Haber", "Çocuk & Aile"]);
+  expect(one.categories[1]!.channels.map(({ name, no }) => [name, no])).toEqual([["ŞİMŞEK SPOR HD", 4], ["Spor Yedek", 8]]);
+  expect([kept.length, changes(), one.problem]).toEqual([1, 1, undefined]);
+  expect(one.at).toBeGreaterThan(Date.now() - 5_000);
+  expect(one.account).toMatchObject({ maxConnections: 1, formats: ["m3u8", "ts"] });
+});
+
+test("yenileme başarısızsa eski liste kalır, nedeni görünür, düzelince silinir", async () => {
+  const f = panel();
+  const first = library(xtream(), f);
+  await first.one.refresh();
+  const { one, kept, changes } = library(xtream(), f, first.kept[0]!);
+  expect(one.categories).toHaveLength(4);
+  f.state.broken = true;
+  await one.refresh();
+  expect([one.problem, one.categories.length, one.at, kept.length, changes()]).toEqual(["unreachable", 4, first.kept[0]!.at, 0, 1]);
+  f.state.broken = false;
+  await one.refresh();
+  expect([one.problem, kept.length]).toEqual([undefined, 1]);
+});
+
+test("süresi dolan hesap ayrı söylenir", async () => {
+  const { one } = library(xtream("suresi-dolmus"));
+  await one.refresh();
+  expect(one.problem).toBe("expired");
+});
+
+test("aynı anda iki yenileme tek iştir", async () => {
+  const f = panel();
+  const { one } = library(xtream(), f);
+  await Promise.all([one.refresh(), one.refresh()]);
+  expect(f.state.urls.filter((url) => url.includes("get_live_streams"))).toHaveLength(1);
+});
+
+test("liste kaydedilemese de görünür", async () => {
+  const one = new Library({ source: xtream(), fetch: viaPanel, now: Date.now, save: async () => { throw new Error("depo"); }, onChange: () => {} });
+  await one.refresh();
+  expect([one.categories.length, one.problem]).toEqual([4, undefined]);
+});
+
+test("ilk bağlantı: API'si olmayan sağlayıcı kalıcı olarak M3U sayılır", async () => {
+  const { source, list } = await connect(link("apisiz"), viaPanel, DAY);
+  expect(source).toEqual({ kind: "m3u", url: (link("apisiz") as XtreamSource).m3uUrl });
+  expect(list.at).toBe(DAY);
+  expect(list.categories.flatMap(({ channels }) => channels.map(({ no }) => no)).sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  await expect(connect(xtream("apisiz"), viaPanel, DAY)).rejects.toMatchObject({ code: "bad_response" });
+});
+
+test("ilk bağlantı: API çalışıyorsa Xtream kalır, hesap hatası ve geçici arıza M3U'ya düşürmez", async () => {
+  expect((await connect(link("kullanici"), viaPanel, DAY)).source).toMatchObject({ kind: "xtream" });
+  await expect(connect(link("suresi-dolmus"), viaPanel, DAY)).rejects.toMatchObject({ code: "expired" });
+  const f = panel();
+  f.state.broken = true;
+  await expect(connect(link("kullanici"), f, DAY)).rejects.toMatchObject({ code: "unreachable" });
+  expect(f.state.urls.some((url) => url.includes("get.php"))).toBe(false);
+});
+
+test("var olan hesapta yenileme M3U okumaz: kanal kimlikleri değişirdi", async () => {
+  const f = panel();
+  const { one } = library(link("apisiz"), f);
+  await one.refresh();
+  expect(one.problem).toBe("bad_response");
+  expect(f.state.urls.some((url) => url.includes("get.php"))).toBe(false);
+});
+
+test("boş liste hatadır", async () => {
+  await expect(connect(xtream("bos"), viaPanel, DAY)).rejects.toMatchObject({ code: "empty" });
+});
+
+const account = (...formats: Account["formats"]): Account => ({ status: "active", formats });
+const channel = { id: "x7", name: "A" };
+const made = (given: Account, remembered?: "ts" | "m3u8") => streams(xtream(), given, channel, remembered);
+
+test("yayın adresleri: önce HLS, yalnızca verilen biçimler, hatırlanan başta", () => {
+  expect(made(account("m3u8", "ts"))).toEqual([
+    { url: "http://panel.example:8080/live/kullanici/parola/7.m3u8", format: "m3u8" },
+    { url: "http://panel.example:8080/live/kullanici/parola/7.ts", format: "ts" },
+  ]);
+  const order = (...args: Parameters<typeof made>) => made(...args).map(({ format }) => format);
+  expect(order(account("ts", "m3u8"))).toEqual(["m3u8", "ts"]);
+  expect(order(account("ts"))).toEqual(["ts"]);
+  expect(order(account())).toEqual(["m3u8", "ts"]);
+  expect(order(account("m3u8", "ts"), "ts")).toEqual(["ts", "m3u8"]);
+  // Sağlayıcı artık vermiyorsa hatırlanan denenmez
+  expect(order(account("m3u8"), "ts")).toEqual(["m3u8"]);
+});
+
+test("M3U kanalının yalnızca kendi adresi denenir", () => {
+  const url = "http://liste.example/1.ts";
+  expect(streams({ kind: "m3u", url: "http://liste.example" }, account(), { ...channel, url }, "m3u8")).toEqual([{ url }]);
+});

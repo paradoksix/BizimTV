@@ -1,0 +1,121 @@
+import { type ErrorCode, SourceError } from "../../src/core/errors.ts";
+import { getText, LIST_STALL_MS } from "../../src/core/http.ts";
+import { parseM3u } from "../../src/core/m3u.ts";
+import type { Account, Category, Channel, Fetch, Format, Source } from "../../src/core/types.ts";
+import { fetchAccount, fetchLive, liveUrl } from "../../src/core/xtream.ts";
+import type { LiveList } from "./types.ts";
+
+/** Sağlayıcıya giden istek. Başlık gönderilmez: tarayıcı kendi kimliğini yazar, ön istek de gerekmez. */
+export const tvFetch: Fetch = Object.assign(
+  (url: string, init?: RequestInit) => fetch(url, init?.signal ? { signal: init.signal } : {}),
+  { maxBytes: 64 * 1024 * 1024 },
+);
+
+async function read(source: Source, f: Fetch, now: number): Promise<LiveList> {
+  let account: Account = { status: "unknown", formats: [] };
+  let categories: Category[];
+  if (source.kind === "m3u") {
+    const text = await getText(source.url, f, LIST_STALL_MS);
+    if (!text.includes("#EXTINF")) throw new SourceError(text.includes("#EXTM3U") ? "empty" : "bad_response");
+    categories = parseM3u(text, true);
+  } else {
+    account = await fetchAccount(source, f, now);
+    categories = await fetchLive(source, f, true);
+  }
+  if (categories.length === 0) throw new SourceError("empty");
+  return { at: now, account, categories };
+}
+
+/**
+ * İlk bağlantı. Hesap M3U bağlantısıyla gelmiş ve sağlayıcının API'si yoksa hesap bundan sonra M3U sayılır.
+ * Geçici arızada bu yapılmaz: M3U'da kanalların kimliği başkadır, favoriler sonradan boşa düşerdi.
+ */
+export async function connect(source: Source, f: Fetch, now: number): Promise<{ source: Source; list: LiveList }> {
+  try {
+    return { source, list: await read(source, f, now) };
+  } catch (error) {
+    const noApi = error instanceof SourceError && error.code === "bad_response";
+    if (source.kind === "m3u" || !source.m3uUrl || !noApi) throw error;
+    const plain: Source = { kind: "m3u", url: source.m3uUrl };
+    const list = await read(plain, f, now).catch(() => {
+      throw error;
+    });
+    return { source: plain, list };
+  }
+}
+
+interface Options {
+  source: Source;
+  /** Kasadaki son iyi liste. */
+  saved?: LiveList;
+  fetch: Fetch;
+  now(): number;
+  save(list: LiveList): Promise<void>;
+  /** Yenileme bitti: liste ya da sorun değişmiş olabilir. */
+  onChange(): void;
+}
+
+export class Library {
+  readonly #options: Options;
+  #list: LiveList | undefined;
+  #shown: Category[] = [];
+  #problem: ErrorCode | undefined;
+  #refreshing: Promise<void> | undefined;
+
+  constructor(options: Options) {
+    this.#options = options;
+    this.#take(options.saved);
+  }
+
+  /** Yetişkin kategorileri burada yoktur. */
+  get categories(): Category[] {
+    return this.#shown;
+  }
+
+  get account(): Account | undefined {
+    return this.#list?.account;
+  }
+
+  get at(): number | undefined {
+    return this.#list?.at;
+  }
+
+  /** Son yenilemenin hatası; liste yine de eskisidir. */
+  get problem(): ErrorCode | undefined {
+    return this.#problem;
+  }
+
+  refresh(): Promise<void> {
+    return (this.#refreshing ??= this.#refresh().finally(() => (this.#refreshing = undefined)));
+  }
+
+  async #refresh(): Promise<void> {
+    const { source, fetch, now, save, onChange } = this.#options;
+    let list: LiveList | undefined;
+    try {
+      list = await read(source, fetch, now());
+      this.#take(list);
+      this.#problem = undefined;
+    } catch (error) {
+      this.#problem = error instanceof SourceError ? error.code : "bad_response";
+    }
+    onChange();
+    // Kaydedilemeyen liste bu açılışta yine kullanılır.
+    if (list) await save(list).catch(() => {});
+  }
+
+  #take(list: LiveList | undefined): void {
+    this.#list = list;
+    this.#shown = list?.categories.filter(({ adult }) => !adult) ?? [];
+  }
+}
+
+const ORDER: Format[] = ["m3u8", "ts"];
+
+/** Denenecek adresler, sırasıyla. `remembered`: bu hesapta son tutan biçim. */
+export function streams(source: Source, account: Account, channel: Channel, remembered?: Format): { url: string; format?: Format }[] {
+  if (source.kind === "m3u") return channel.url ? [{ url: channel.url }] : [];
+  const given = account.formats.length > 0 ? ORDER.filter((format) => account.formats.includes(format)) : ORDER;
+  const order = remembered && given.includes(remembered) ? [remembered, ...given.filter((format) => format !== remembered)] : given;
+  return order.map((format) => ({ url: liveUrl(source, channel.id, format), format }));
+}
