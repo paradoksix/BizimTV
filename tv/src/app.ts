@@ -16,6 +16,7 @@ import { samsung } from "./platform.ts";
 import { Profiles } from "./profiles.ts";
 import type { Shape } from "./player.ts";
 import { categoryScreen } from "./screens/category.ts";
+import { groupsScreen } from "./screens/groups.ts";
 import { filmScreen } from "./screens/film.ts";
 import { homeScreen } from "./screens/home.ts";
 import { type LiveView, liveScreen } from "./screens/live.ts";
@@ -198,7 +199,7 @@ async function main(): Promise<void> {
     live.update();
     for (const screen of [home, films, series]) if (!screen.el.hidden && screen.el.isConnected) screen.update();
     if (!people.el.hidden && people.el.isConnected) people.update();
-    for (const screen of [detail, category]) if (screen && !screen.el.hidden) screen.update();
+    for (const screen of [detail, category, grouping]) if (screen && !screen.el.hidden) screen.update();
   }
 
   const single = () => account?.library?.account?.maxConnections === 1;
@@ -518,13 +519,54 @@ async function main(): Promise<void> {
 
   /** Görünen ve kullanıcının gizlediği raflar. */
   const shelfCount = (kind: Kind) => (account?.library?.shelves(kind).length ?? 0) + (account?.library?.hiddenShelves(kind).length ?? 0);
-  const openGroups = () => tabs.go("settings");
+
+  let grouping: ReturnType<typeof groupsScreen> | undefined;
+
+  /** Ayarlar > Kategoriler. */
+  function openGroups(section: Section = "live"): void {
+    // Seçimin yazılacağı profil belli olmalı.
+    if (profiles.needsChoice) return navigator.replace(people);
+    grouping = groupsScreen({
+      section,
+      light,
+      sections: () => SECTIONS.filter((one) => one === "live" || (account?.library?.order(one).length ?? 0) > 0),
+      groups: (one) => account?.library?.groups(one) ?? [],
+      arranging,
+      adult: () => profiles.layout.adult,
+      onAdult: (on) => {
+        if (!on) return showAdult(false);
+        navigator.ask({
+          title: "Yetişkin kategorileri gösterilsin mi?",
+          text: `Profillerin şifresi yoktur; evdeki herkes açabilir. Yalnızca “${profiles.active.name}” profilinde görünür.`,
+          action: "Göster",
+          run: () => showAdult(true),
+        });
+      },
+      profile,
+    });
+    navigator.open(grouping);
+  }
+
+  function showAdult(adult: boolean): void {
+    profiles.setting({ adult });
+    rearranged();
+  }
+
+  const profile = () => ({ name: profiles.active.name, count: profiles.list.length });
+
+  function rearranged(): void {
+    relayout();
+    refreshed();
+  }
 
   /** Açık profilin bir bölümdeki kategorilerini düzenler. */
   const arranging = (section: Section): Arranging => {
-    const done = () => {
-      relayout();
-      refreshed();
+    /** `seen`: atlanmayacak komşular. */
+    const place = (id: string, by: number, seen: readonly { id: string }[]) => {
+      const order = account?.library?.order(section) ?? [];
+      const known = new Set(seen.map((group) => group.id));
+      profiles.arrange(section, "manual", placed(order, id, by, new Set(order.filter((other) => !known.has(other)))));
+      rearranged();
     };
     return {
       ready: () => !profiles.needsChoice,
@@ -532,21 +574,15 @@ async function main(): Promise<void> {
       dealt: () => profiles.layout.manual[section].length > 0,
       onSort: (sort) => {
         profiles.arrange(section, sort);
-        done();
+        rearranged();
       },
-      onMove: (id, by) => {
-        const one = account?.library;
-        if (!one) return;
-        const seen = new Set((section === "live" ? one.categories : one.shelves(section)).map((group) => group.id));
-        const order = one.order(section);
-        profiles.arrange(section, "manual", placed(order, id, by, new Set(order.filter((other) => !seen.has(other)))));
-        done();
+      onMove: (id, by) => place(id, by, account?.library?.groups(section).filter(({ hidden }) => !hidden) ?? []),
+      onPlace: (id, by) => place(id, by, account?.library?.groups(section) ?? []),
+      onHide: (ids, on) => {
+        profiles.hide(ids, on);
+        rearranged();
       },
-      onHide: (id, on) => {
-        profiles.hide([id], on);
-        done();
-      },
-      onAll: openGroups,
+      onAll: () => openGroups(section),
     };
   };
 
@@ -685,8 +721,9 @@ async function main(): Promise<void> {
     light,
     settings: () => profiles.settings,
     onChange: (change) => profiles.setting(change),
-    profile: () => ({ name: profiles.active.name, count: profiles.list.length }),
+    profile,
     onPeople: () => navigator.open(people),
+    onGroups: () => openGroups(),
     backup: () => backup.state,
     wasLinked: () => account?.saved.linked === true,
     onBackup: () => {
@@ -790,7 +827,7 @@ async function main(): Promise<void> {
     onSearch: search,
     onRetry: () => account && void refresh(account),
     onChangeAccount: () => navigator.open(pairing()),
-    onGroups: openGroups,
+    onGroups: () => openGroups(),
   });
 
   const live = liveScreen({

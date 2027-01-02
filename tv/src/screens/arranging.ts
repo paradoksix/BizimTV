@@ -11,7 +11,10 @@ export interface Arranging {
   onSort(sort: SortMode): void;
   /** Görünen komşusunun ötesine taşır; sıra bundan sonra elledir. */
   onMove(id: string, by: 1 | -1): void;
-  onHide(id: string, on: boolean): void;
+  /** Gizliler arasında da `by` kadar öteye taşır. En başa ve en sona: -Infinity, Infinity. */
+  onPlace(id: string, by: number): void;
+  /** Gizler ya da (`on: false`) yeniden gösterir. */
+  onHide(ids: readonly string[], on: boolean): void;
   /** Ayarlardaki kategori listesi. */
   onAll(): void;
 }

@@ -4,7 +4,7 @@ import { make, type Screen } from "../navigation.ts";
 import type { Light } from "../pictures.ts";
 import type { TvSettings } from "../types.ts";
 import { menu, tabItems, type Tabs } from "./menu.ts";
-import { type Choice, choiceRow, cycle, optionList } from "./options.ts";
+import { type Choice, choiceRow, cycle, ON_OFF, optionList } from "./options.ts";
 import { lookChoices, SAMPLE_TEXT, subtitleBox } from "./subtitle-look.ts";
 
 interface Deps {
@@ -15,6 +15,7 @@ interface Deps {
   /** Açık profilin adı ve profil sayısı. */
   profile(): { name: string; count: number };
   onPeople(): void;
+  onGroups(): void;
   backup(): BackupState;
   /** TV daha önce sunucuya bağlanmıştı. */
   wasLinked(): boolean;
@@ -45,7 +46,6 @@ const DEFAULT_LEAD = 10;
 const LEADS = [5, 10, 15, 20, 30, 45, 60, 90, 120].map((seconds) => [seconds, `${seconds} saniye`] as const);
 /** Bilinmeyen kayıt ilk değere döner. */
 const leadOf = ({ lead = DEFAULT_LEAD }: TvSettings): number => (LEADS.some(([seconds]) => seconds === lead) ? lead : DEFAULT_LEAD);
-const ON_OFF = [[true, "Açık"], [false, "Kapalı"]] as const;
 
 type Row = Choice & { note: string };
 
@@ -80,6 +80,7 @@ export function settingsScreen(deps: Deps): Screen & { update(): void } {
         note: "Boyut, yazı tipi, renk, kenar, zemin ve ekrandaki yeri. Film oynarken altyazı listesinden de değişir.",
         more: () => lookChoices(settings().look, (look) => onChange({ look })),
       },
+      { label: "Kategoriler", note: "İzlemediğiniz kategorileri gizleyin, sıralarını değiştirin, yetişkin kategorilerini açın ya da kapatın.", act: deps.onGroups },
       { label: "Profiller", value: name, note: "Evdeki herkesin favorileri, kaldığı yerler ve altyazı ayarı ayrı olur.", act: deps.onPeople },
       ...(count > 1 ? [{ label: "Açılışta kim izliyor diye sor", note: "Kapalıyken ViTV son kullanılan profille açılır.", ...cycle(ON_OFF, now.ask ?? false, (ask) => onChange({ ask })) }] : []),
       {

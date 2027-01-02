@@ -90,6 +90,8 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
   let groups: Group[] = [];
   let group: Group | undefined;
   let rows: Listed[] = [];
+  /** Gösterecek kategori yoktu, boş favorilerde kalındı; kategori açılınca o gösterilir. */
+  let stranded = false;
   let telling: ReturnType<typeof setTimeout> | undefined;
   let ticking: ReturnType<typeof setInterval>[] = [];
   /** Programı gösterilen ya da istenen kanal. */
@@ -214,10 +216,13 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
       { id: RECENT, name: "Son izlenenler", rows: () => view().recent, empty: "İzlediğiniz kanallar burada görünür" },
       ...categories.map(({ id, name, channels }) => ({ id, name, rows: () => channels.map((channel) => ({ name: channel.name, channel })) })),
     ] : [];
-    const wanted = group?.id ?? (favorites.length > 0 ? FAVORITES : undefined);
+    const freed = stranded && groups.length > 2;
+    const kept = freed ? undefined : group?.id;
+    const wanted = kept ?? (favorites.length > 0 ? FAVORITES : undefined);
     const found = groups.findIndex(({ id }) => id === wanted);
     // Kategori kalktıysa ilk kategori açılır.
     const place = found >= 0 ? found : groups.length > 2 ? 2 : 0;
+    stranded = groups.length === 2 && (stranded || found < 0);
     const next = groups[place];
     groupList.set(groups, Math.max(0, place));
 
@@ -232,7 +237,7 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
       // Kanal kalktıysa aynı sırada duran komşusu seçilir; kategori kalktıysa ilkinin ilki.
       choose(next, at >= 0 ? at : next?.id === group?.id ? channelList.index : 0);
     }
-    if (first && next) enter();
+    if ((first || freed) && next) enter();
     draw();
   }
 
@@ -259,9 +264,9 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
     const place = groups.findIndex((one) => one.id === id);
     const beside = groups[place + 1] ?? (place > 2 ? groups[place - 1] : undefined);
     choose(beside, 0);
-    arranging.onHide(id, true);
+    arranging.onHide([id], true);
     undo.offer(`${quoted(name)} gizlendi`, () => {
-      arranging.onHide(id, false);
+      arranging.onHide([id], false);
       select(id, held);
       column = was;
     });

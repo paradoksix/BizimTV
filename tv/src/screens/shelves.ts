@@ -189,9 +189,9 @@ export function shelvesScreen(deps: Deps): Screen & { update(): void } {
 
   /** Kırmızı tuş: raf gizlenir, odak komşusuna geçer. Geri alınca rafta kalınan yer de döner. */
   function hide({ id, name: label }: Row): void {
-    arranging.onHide(id, true);
+    arranging.onHide([id], true);
     undo.offer(`${quoted(label)} gizlendi`, () => {
-      arranging.onHide(id, false);
+      arranging.onHide([id], false);
       select(id);
     });
     draw();

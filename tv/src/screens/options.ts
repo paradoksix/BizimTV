@@ -173,6 +173,8 @@ export function trackChoices(tracks: Track[], chosen: Track | undefined, onPick:
   return tracks.map((track, i) => ({ label: names[i]!, chosen: track.index === chosen?.index, pick: () => onPick(track) }));
 }
 
+export const ON_OFF = [[true, "Açık"], [false, "Kapalı"]] as const;
+
 /** Sırayla gezilen değerler. Bilinmeyen değer ilkidir. */
 export function cycle<T>(values: readonly (readonly [T, string])[], now: T, onChange: (value: T) => void): Required<Pick<Choice, "value" | "change">> {
   const at = Math.max(0, values.findIndex(([value]) => value === now));

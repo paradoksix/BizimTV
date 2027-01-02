@@ -3220,7 +3220,7 @@ async function run() {
       await shot("82-filmler-hepsi-gizli");
     }
     await key("ok");
-    await focused("Sonraki bölümü kendiliğinden aç");
+    await focused("Bölüm Diziler");
     await key("back");
 
     // Favorisi olan profilde favoriler yine açılır
@@ -3444,6 +3444,253 @@ async function run() {
     await key("back");
     await focused("Yaşayan");
     assert.match(await header(one), /Klasikler$/);
+    await one.close();
+  }
+
+  /** Kategori ekranının satırları: adı, sağında yazan ve soluk olup olmadığı. */
+  const groupRows = (one) => one.page.evaluate(() => [...document.querySelectorAll(".kategori-ekrani .ayar")].map((el) => `${el.querySelector(".ad").textContent}: ${el.querySelector(".ayar-degeri")?.textContent ?? ""}${el.classList.contains("gizli") ? " (soluk)" : ""}`));
+  /** Açık listede `name` satırına iner ya da çıkar. */
+  async function seek(one, name, way = "down") {
+    for (let i = 0; i < 30 && !(await one.focus())[0]?.startsWith(name); i++) await one.key(way);
+    await one.focused(name);
+  }
+
+  /** Ayarlar > Kategoriler; yalnızca yön tuşları, OK ve Geri ile. */
+  async function groupSettings() {
+    const one = await atHome("kullanici", withPosters);
+    const { page, key, sees, focused, text, shot } = one;
+    const order = async () => (await groupNames(one)).slice(2).join(" ");
+    await archived(one);
+    await setting(one, "Kategoriler");
+    await key("ok");
+    await focused("Bölüm Canlı TV");
+    assert.deepEqual(await groupRows(one), ["Bölüm: Canlı TV", "Yetişkin kategorilerini göster: Kapalı", "Sıra: Sağlayıcının sırası", "Hepsini gizle: ", "Hepsini göster: ", "Ulusal Kanallar: 3 kanal", "Spor: 2 kanal", "Haber: 1 kanal", "Çocuk & Aile: 1 kanal"]);
+    await shot("90-kategoriler");
+    await key("right");
+    await focused("Bölüm Filmler");
+    assert.deepEqual((await groupRows(one)).slice(5), ["Klasikler: 2 film", "Yerli: 2 film"]);
+    await key("right");
+    await focused("Bölüm Diziler");
+    await key("right");
+    await focused("Bölüm Canlı TV");
+
+    // Hepsini gizle, sonra ikisini aç
+    await seek(one, "Hepsini gizle");
+    await key("ok");
+    assert.deepEqual((await groupRows(one)).slice(5), ["Ulusal Kanallar: Gizli · 3 kanal (soluk)", "Spor: Gizli · 2 kanal (soluk)", "Haber: Gizli · 1 kanal (soluk)", "Çocuk & Aile: Gizli · 1 kanal (soluk)"]);
+    await seek(one, "Spor");
+    await sees("Sağ ya da Sol ile yeniden görünür");
+    await key("right");
+    await focused("Spor 2 kanal");
+    await seek(one, "Haber");
+    await key("ok"); // seçenekler
+    await focused("Göster");
+    await shot("91-kategori-secenekleri");
+    await key("ok");
+    await focused("Haber 1 kanal");
+    await key("back");
+    await focused("Kategoriler");
+    await key("back");
+    await homeReady(one);
+    await toLive(one);
+    assert.equal(await order(), "Spor Haber");
+
+    // Taşıma: kalkar, gider, bırakılır; Geri eski yerine döndürür
+    await key("green");
+    await seek(one, "Bütün kategoriler");
+    await key("ok");
+    await focused("Bölüm Canlı TV");
+    await seek(one, "Haber");
+    await key("ok");
+    await seek(one, "Taşı");
+    await key("ok");
+    await focused("Haber");
+    await sees("Yukarı ve Aşağı ile taşıyın");
+    await key("up");
+    await key("up");
+    await focused("Haber");
+    assert.deepEqual((await groupRows(one)).slice(5).map((row) => row.split(":")[0]), ["Haber", "Ulusal Kanallar", "Spor", "Çocuk & Aile"]);
+    await shot("92-tasima");
+    await key("back");
+    assert.deepEqual((await groupRows(one)).slice(5).map((row) => row.split(":")[0]), ["Ulusal Kanallar", "Spor", "Haber", "Çocuk & Aile"]);
+    assert.ok((await groupRows(one)).includes("Sıra: Sağlayıcının sırası"));
+    await focused("Haber");
+    await key("ok");
+    await seek(one, "Taşı");
+    await key("ok");
+    for (let i = 0; i < 9; i++) await key("up"); // en başta durur, üstteki satırlara karışmaz
+    await key("ok");
+    await focused("Haber");
+    assert.ok((await groupRows(one)).includes("Sıra: Elle"));
+    await key("ok");
+    await seek(one, "En sona al");
+    await key("ok");
+    await focused("Haber"); // odak kategoriyle gider
+    assert.deepEqual((await groupRows(one)).slice(-2).map((row) => row.split(":")[0]), ["Çocuk & Aile", "Haber"]);
+    await key("back");
+    await page.waitForSelector(".canli:not([hidden])"); // açıldığı ekrana döner
+    assert.equal(await order(), "Spor Haber");
+    await key("green");
+    await seek(one, "Bütün kategoriler");
+    await key("ok");
+    await seek(one, "Hepsini göster");
+    await key("ok");
+    await key("back");
+    assert.equal(await order(), "Ulusal Kanallar Spor Çocuk & Aile Haber");
+
+    // Raflardan açılınca filmlerle başlar; kapanıp açılınca sıra durur
+    await tab(one, "Filmler");
+    await key("green");
+    await seek(one, "Bütün kategoriler");
+    await key("ok");
+    await focused("Bölüm Filmler");
+    await page.waitForTimeout(200);
+    await one.open();
+    await toLive(one);
+    assert.equal(await order(), "Ulusal Kanallar Spor Çocuk & Aile Haber");
+    assert.doesNotMatch(await text(), /Yetişkin/);
+    await one.close();
+  }
+
+  /** Yetişkin kategorileri: onayla açılır, yalnızca o profilde görünür, onaysız kapanır. */
+  async function adultCategories() {
+    const one = await atHome("kullanici", withPosters);
+    const { page, key, sees, focused, text, shot } = one;
+    const ADULT = "Yetişkin kategorilerini göster";
+    const fresh = () => page.evaluate(() => [...document.querySelectorAll(".ana .afis")].map((card) => card.innerText.trim() || card.getAttribute("aria-label")).join("|"));
+    const toAdult = async () => {
+      await setting(one, "Kategoriler");
+      await key("ok");
+      await seek(one, ADULT);
+    };
+    await archived(one);
+    await toPeople(one);
+    await addPerson(one, "Ayşe");
+    await key("ok"); // Ayşe ile girilir
+    await homeReady(one);
+    await toAdult();
+    await key("ok");
+    await sees("Yetişkin kategorileri gösterilsin mi?");
+    await sees("Profillerin şifresi yoktur; evdeki herkes açabilir. Yalnızca “Ayşe” profilinde görünür.");
+    await focused("Vazgeç");
+    await shot("93-yetiskin-onayi");
+    await key("ok");
+    await focused(`${ADULT} Kapalı`);
+    await key("right");
+    await key("right");
+    await key("ok");
+    await focused(`${ADULT} Açık`);
+    assert.ok((await groupRows(one)).includes("Yetişkin: 1 kanal"));
+    await key("back");
+    await key("back");
+    await homeReady(one);
+    assert.match(await fresh(), /Gece Filmi/);
+    await toLive(one);
+    assert.ok((await groupNames(one)).includes("Yetişkin"));
+    await key("left");
+    await seek(one, "Yetişkin");
+    await key("right");
+    await focused("7 Gece Denemesi");
+    await key("yellow");
+    await tab(one, "Ana sayfa");
+    await sees("Favori kanallar");
+    await sees("Gece Denemesi");
+
+    // Öteki profilde kapalıdır
+    await toPeople(one);
+    await key("left");
+    await focused("Profil 1");
+    await key("ok");
+    await homeReady(one);
+    assert.doesNotMatch(await fresh(), /Gece Filmi/);
+    await toPeople(one);
+    await key("right");
+    await key("ok");
+    await homeReady(one);
+    await sees("Gece Denemesi");
+
+    // Kapatmak onay istemez; ana sayfadan, favorilerden ve aramadan o anda kalkar
+    await toAdult();
+    await key("left");
+    await focused(`${ADULT} Kapalı`);
+    assert.ok(!(await groupRows(one)).some((row) => row.startsWith("Yetişkin:")));
+    await key("back");
+    await key("back");
+    await homeReady(one);
+    assert.doesNotMatch(await text(), /Gece Denemesi|Favori kanallar/);
+    assert.doesNotMatch(await fresh(), /Gece Filmi/);
+    await tab(one, "Ara");
+    await focused("ara");
+    await page.evaluate(() => { document.activeElement.value = "gece"; document.activeElement.dispatchEvent(new Event("input")); });
+    await one.later(200);
+    await sees("Yaşayan");
+    assert.doesNotMatch(await text(), /Gece Denemesi|Gece Filmi/);
+    await one.close();
+  }
+
+  /** 500 kategoride taşırken basılı tutmak takılmaz. */
+  async function manyGroups() {
+    const count = 500;
+    const one = await atHome("kullanici", async (page) => {
+      await page.route(/get_live_categories/, (route) => route.fulfill({ json: Array.from({ length: count }, (_, i) => ({ category_id: String(i), category_name: `Kategori ${i + 1}` })) }));
+      await page.route(/get_live_streams/, (route) => route.fulfill({ json: Array.from({ length: count }, (_, i) => ({ stream_id: i + 1, name: `Kanal ${i + 1}`, category_id: String(i) })) }));
+    });
+    const { key, focused, tv } = one;
+    /** Basılı tutulan tuşun bir yinelenişi. */
+    const held = async (name, times) => {
+      const from = Date.now();
+      await tv(([keyCode, all]) => {
+        for (let i = 0; i < all; i++) {
+          document.body.dispatchEvent(new KeyboardEvent("keydown", { keyCode, repeat: i > 0, bubbles: true, cancelable: true }));
+          void document.body.offsetHeight;
+        }
+      }, [KEYS[name], times]);
+      return (Date.now() - from) / times;
+    };
+    await setting(one, "Kategoriler");
+    await key("ok");
+    await seek(one, "Kategori 1 ");
+    await key("ok");
+    await seek(one, "Taşı");
+    await key("ok");
+    const moving = await held("down", count + 20);
+    await focused("Kategori 1 1 kanal");
+    await key("ok");
+    assert.equal((await groupRows(one)).at(-1), "Kategori 1: 1 kanal");
+    const going = await held("up", count);
+    console.log(`500 kategoride: taşıma ${moving.toFixed(1)} ms, gezinme ${going.toFixed(1)} ms`);
+    assert.ok(moving < 20 && going < 20, `${moving} ${going}`);
+    await one.close();
+  }
+
+  /** Yeni kurulumda gizlenenler, elle sıra ve yetişkin seçimi yedekten gelir. */
+  async function restoringGroups() {
+    await mobile.erase();
+    const first = await newTv(out, { backup: true });
+    await first.open();
+    await first.approve("kullanici");
+    await homeReady(first);
+    await archived(first);
+    await setting(first, "Kategoriler");
+    await first.key("ok");
+    await seek(first, "Spor");
+    await first.key("right");
+    await seek(first, "Çocuk & Aile");
+    await first.key("ok");
+    await seek(first, "En başa al");
+    await first.key("ok");
+    await seek(first, "Yetişkin kategorilerini göster", "up");
+    await first.key("ok");
+    await first.key("right");
+    await first.key("ok");
+    await saved(first, () => first.later(30_000));
+    await first.close();
+
+    const one = await newTv(out, { backup: true });
+    await one.open();
+    await one.approve("kullanici");
+    await toLive(one);
+    assert.deepEqual((await groupNames(one)).slice(2), ["Çocuk & Aile", "Ulusal Kanallar", "Haber", "Yetişkin"]);
     await one.close();
   }
 
@@ -3686,12 +3933,12 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   const first = chosen(wholeWay, lostAnswer);
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people, ownCategories, hidingByKey, hidingPlayed, sortingByKey, hidingInBigList);
+  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people, ownCategories, hidingByKey, hidingPlayed, sortingByKey, hidingInBigList, groupSettings, adultCategories, manyGroups);
   const mine = queue.splice(0).filter((_, i) => i % PARTS === PART - 1);
   queue.push(...mine);
   if (PART === PARTS) for (const trial of first) await timed(trial);
   // Yedek sunucuda tektir; bu denemeler başka TV yokken, sırayla koşar.
-  if (PART === 1) for (const trial of chosen(restoring, backupTroubles, whoWatches, twoTvs, managing)) await timed(trial);
+  if (PART === 1) for (const trial of chosen(restoring, restoringGroups, backupTroubles, whoWatches, twoTvs, managing)) await timed(trial);
   await Promise.all([1, 2, 3].map(async () => {
     for (let trial = queue.shift(); trial; trial = queue.shift()) await timed(trial);
   }));

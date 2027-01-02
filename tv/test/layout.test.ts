@@ -59,6 +59,14 @@ test("taşınan, görünen komşusunun ötesine geçer", () => {
   expect(order).toEqual(["a", "g", "b", "c"]);
 });
 
+test("birden çok adım taşınan, o kadar görünen komşunun ötesine geçer; yetmezse sonda kalır", () => {
+  const order = ["a", "g", "b", "c", "d"];
+  const hidden = new Set(["g"]);
+  expect(placed(order, "a", 2, hidden)).toEqual(["g", "b", "c", "a", "d"]);
+  expect(placed(order, "d", -3, hidden)).toEqual(["d", "a", "g", "b", "c"]);
+  expect(placed(order, "b", 9, hidden)).toEqual(["a", "g", "c", "d", "b"]);
+});
+
 test("uçtaki kategori yerinde kalır; en başa ve en sona gidilebilir", () => {
   const order = ["g", "a", "b", "h"];
   const hidden = new Set(["g", "h"]);
