@@ -61,12 +61,20 @@ body.oynuyor { background: transparent; }
 .sekme { padding: 0 24px; border-radius: 28px; font-weight: 600; line-height: 56px; color: var(--soluk); }
 .sekme.secili { font-weight: 650; }
 .sekme.secili:not(.odak) { color: #fff; }
-.saat { position: absolute; right: 172px; top: 54px; font-stretch: 118%; font-weight: 600; line-height: 56px; letter-spacing: -.02em; }
-.profil { position: absolute; right: 90px; top: 50px; padding: 4px; border-radius: 50%; }
-.profil .daire { width: 56px; height: 56px; font-size: 28px; }
-.profil.odak { background: #fff; }
+/* Menüde saatin sağında iki yuvarlak düğme durur, oynatıcıda durmaz. */
+.menu .saat { right: 246px; }
+.saat { position: absolute; right: 96px; top: 54px; font-stretch: 118%; font-weight: 600; line-height: 56px; letter-spacing: -.02em; }
+.yuvarlak { position: absolute; right: 90px; top: 50px; padding: 4px; border-radius: 50%; }
+.yuvarlak .daire { width: 56px; height: 56px; font-size: 28px; }
+.yuvarlak.odak { background: #fff; }
+.ayarlar-dugmesi { right: 164px; }
+.cark { background: rgb(255 255 255 / .18); }
+.cark svg { width: 34px; height: 34px; fill: #fff; stroke: #fff; stroke-width: 1; stroke-linejoin: round; }
+.ayarlar-dugmesi.secili .cark { background: rgb(255 255 255 / .42); }
+.ayarlar-dugmesi.odak .cark { background: #fff; }
+.ayarlar-dugmesi.odak svg { fill: #000; stroke: #000; }
 /* Düğmeler sekmelerin yanında, nedeni altlarındaki satırda durur. */
-.durum { position: absolute; left: 1060px; right: 300px; top: 50px; }
+.durum { position: absolute; left: 900px; right: 376px; top: 50px; }
 .durum-metni { position: absolute; right: 0; top: 70px; width: max-content; max-width: 1200px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 26px; line-height: 36px; color: var(--soluk); }
 .durum .dugmeler { justify-content: flex-end; }
 .bos .durum { left: 96px; right: 96px; top: 400px; }

@@ -143,7 +143,7 @@ Her yeni sürüm kurulumunda TV yeni bir cihaz olarak bağlanır. En çok 10 TV 
 
 ## Ekranlar ve gezinme
 
-Görünüm kuralları yol haritasının 4. bölümündedir; ekranların taslakları kullanıcının Claude hesabındaki "ViTV ekran taslakları" sayfasındadır. Üst menü: Ana sayfa, Canlı TV, Filmler, Diziler, Ara; sağda saat ve profil. Ayarlar profil düğmesinden açılır.
+Görünüm kuralları yol haritasının 4. bölümündedir; ekranların taslakları kullanıcının Claude hesabındaki "ViTV ekran taslakları" sayfasındadır. Üst menü: Ana sayfa, Canlı TV, Filmler, Diziler, Ara; sağda saat, yuvarlak Ayarlar düğmesi (çark) ve profil (kullanıcı, 2027-01-02).
 
 | Ekran | İçindekiler |
 |---|---|

@@ -349,6 +349,15 @@ async function run() {
       await focused(name);
       await key("right");
     }
+    // Ayarlar sekmelerde değil, profilin yanında ve onunla aynı biçimdedir
+    const round = (name) => page.evaluate((label) => {
+      const { left, top, width, height } = [...document.querySelectorAll(`.menu [aria-label^="${label}"]`)].find((el) => el.checkVisibility()).getBoundingClientRect();
+      return { left, top, width, height };
+    }, name);
+    const [gear, person] = [await round("Ayarlar"), await round("Profil: ")];
+    assert.deepEqual([gear.top, gear.width, gear.height], [person.top, person.width, person.height]);
+    assert.ok(gear.left < person.left && person.left - gear.left < 100);
+    assert.doesNotMatch(await page.evaluate(() => [...document.querySelectorAll(".sekmeler")].find((el) => el.checkVisibility()).innerText), /Ayarlar/);
     await tab(one, "Filmler");
     await focused("Yaşayan Ölülerin Gecesi (1968) [Altyazılı]");
     assert.equal(await header(one), "Yaşayan Ölülerin Gecesi [Altyazılı] 1968 · Klasikler");
