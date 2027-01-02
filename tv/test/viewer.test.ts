@@ -109,6 +109,7 @@ test("çıkarılan favori silindi izi bırakır, 90 gün sonra düşer; geri ekl
   expect(saved!.favorites).toHaveLength(1);
   expect(saved!.favorites[0]).toMatchObject({ id: "x1", at: now });
   expect(saved!.favorites[0]).not.toHaveProperty("gone");
+  now += 1;
   viewer.toggle(HABER[0]!);
   now += 89 * DAY;
   viewer.toggle(HABER[1]!);
@@ -407,4 +408,23 @@ test("son izlenenlerden çıkarılan iz bırakır; yedekten geri gelmez", () => 
   expect([viewer.recent, saved!.recent]).toMatchObject([[], [{ id: "x1", gone: true }]]);
   viewer.watched(HABER[0]!);
   expect([viewer.recent.length, saved!.recent.length]).toEqual([1, 1]);
+});
+
+test("saat geri gitse de silme izi kayıttan yenidir", () => {
+  bindAll();
+  viewer.toggle(HABER[0]!);
+  const { at } = saved!.favorites[0]!;
+  now = 5;
+  viewer.toggle(HABER[0]!);
+  expect(saved!.favorites[0]).toMatchObject({ gone: true, at: at + 1 });
+});
+
+test("başka profilin kayıtları yüklenince liste ona göre kurulur", () => {
+  bindAll();
+  viewer.toggle(HABER[0]!);
+  const first = saved!;
+  viewer.load({ favorites: [], recent: [] });
+  expect([viewer.favorites, viewer.isFavorite(HABER[0]!)]).toEqual([[], false]);
+  viewer.load(first);
+  expect([viewer.favorites.length, viewer.isFavorite(HABER[0]!)]).toEqual([1, true]);
 });

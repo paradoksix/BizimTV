@@ -118,6 +118,13 @@ export class Viewer {
     this.#deps = deps;
   }
 
+  /** Başka profilin ya da yedekten gelen kayıtlar; bağlı listeler kalır. */
+  load(data: ViewerData): void {
+    this.#data = { favorites: data.favorites, recent: data.recent, progress: data.progress ?? [], watched: data.watched ?? [] };
+    this.#found.clear();
+    this.#settle();
+  }
+
   /** Liste yüklendi ya da hesap değişti. */
   bind(source: Source, shown: Category[], hidden: Category[]): void {
     const groups = (list: Category[]) => list.map(({ id, channels }) => ({ id, items: channels }));
@@ -280,9 +287,10 @@ export class Viewer {
   }
 
   /** Silindi izi bırakır. */
+  /** İz, TV'nin saati geri kalsa da silinen kayıttan yenidir; yoksa yedekten geri gelirdi. */
   #erase<M extends Mark>(marks: M[], which: (mark: M) => boolean): M[] {
-    const at = this.#deps.now();
-    return marks.map((mark) => (!mark.gone && which(mark) ? { ...mark, at, gone: true } : mark));
+    const now = this.#deps.now();
+    return marks.map((mark) => (!mark.gone && which(mark) ? { ...mark, at: Math.max(now, mark.at + 1), gone: true } : mark));
   }
 
   #index(id: string): Index<Channel> | Index<Title> {

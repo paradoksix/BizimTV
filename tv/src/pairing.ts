@@ -23,6 +23,10 @@ export function newDeviceKey(): string {
   return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 
+const ID_LETTERS = "abcdefghijklmnopqrstuvwxyz012345";
+
+export const newProfileId = (): string => [...crypto.getRandomValues(new Uint8Array(12))].map((byte) => ID_LETTERS[byte % 32]).join("");
+
 /** Ağ hatasında `status` 0'dır. */
 async function call<T>(server: string, key: string, f: Fetch, method: string, body?: object): Promise<{ status: number; data?: T }> {
   const controller = new AbortController();

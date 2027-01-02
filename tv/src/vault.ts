@@ -1,4 +1,4 @@
-import type { Archive, LiveList, SavedAccount, TvSettings, ViewerData } from "./types.ts";
+import type { Archive, LiveList, ProfilePart, SavedAccount, SharedPart, TvSettings, ViewerData } from "./types.ts";
 
 /** Anahtarla değer saklayan depo. Gerçeği IndexedDB'dir; `localStorage` anahtarı saklayamaz. */
 export interface Store {
@@ -13,6 +13,12 @@ export interface Entries {
   arsiv: Archive;
   /** Cihaz anahtarı. */
   cihaz: string;
+  ortak: SharedPart;
+  /** Profillerin kayıtları, kimlikleriyle. */
+  profiller: Record<string, ProfilePart>;
+  /** Açık profil; "" ise daha seçilmedi. */
+  acik: string;
+  /** Profillerden önceki kayıtlar; ilk profile taşınınca silinir. */
   izleyen: ViewerData;
   ayarlar: TvSettings;
 }

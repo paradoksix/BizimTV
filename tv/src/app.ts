@@ -7,9 +7,10 @@ import { Film } from "./film.ts";
 import { Guide } from "./guide.ts";
 import { connect, Library, streams, tvFetch } from "./library.ts";
 import { actionOf, inField, KEYS, Navigator } from "./navigation.ts";
-import { acknowledge, newDeviceKey } from "./pairing.ts";
+import { acknowledge, newDeviceKey, newProfileId } from "./pairing.ts";
 import { fetchPicture, fetchPoster, Light, Pictures } from "./pictures.ts";
 import { samsung } from "./platform.ts";
+import { Profiles } from "./profiles.ts";
 import type { Shape } from "./player.ts";
 import { categoryScreen } from "./screens/category.ts";
 import { filmScreen } from "./screens/film.ts";
@@ -26,7 +27,7 @@ import { POSTER, titleParts } from "./screens/poster.ts";
 import { episodeName, titleScreen } from "./screens/title.ts";
 import { choiceOf, preferred, recall, type Track } from "./tracks.ts";
 import { installTrial, listenTo } from "./trial.ts";
-import type { Archive, LiveList, Picked, Progress, SavedAccount, TvSettings } from "./types.ts";
+import type { Archive, LiveList, Picked, Progress, SavedAccount } from "./types.ts";
 import { indexedStore, type Store, Vault } from "./vault.ts";
 import { type Continued, findEpisode, isDone, type ListedTitle, nextEpisode, resumePoint, Viewer } from "./viewer.ts";
 import { Zap } from "./zap.ts";
@@ -58,7 +59,7 @@ function memoryStore(): Store {
 async function openVault() {
   const open = async (store: Store) => {
     const vault = await Vault.open(store);
-    return { vault, known: { device: await vault.read("cihaz"), saved: await vault.read("hesap"), list: await vault.read("liste"), archive: await vault.read("arsiv"), viewer: await vault.read("izleyen"), settings: await vault.read("ayarlar") } };
+    return { vault, known: { device: await vault.read("cihaz"), saved: await vault.read("hesap"), list: await vault.read("liste"), archive: await vault.read("arsiv"), viewer: await vault.read("izleyen"), settings: await vault.read("ayarlar"), shared: await vault.read("ortak"), parts: await vault.read("profiller"), active: await vault.read("acik") } };
   };
   try {
     return await open(indexedStore());
@@ -86,11 +87,28 @@ async function main(): Promise<void> {
   const names = platform.keys(KEYS);
   const has = (key: string) => [...names.values()].includes(key);
 
-  let settings = known.settings ?? {};
-
-  const viewer = new Viewer(known.viewer, {
+  const { shared, parts, active, viewer: oldViewer, settings: oldSettings } = known;
+  const profiles = new Profiles({
+    ...(shared ? { shared } : {}), ...(parts ? { parts } : {}), ...(active === undefined ? {} : { active }),
+    ...(oldViewer ? { viewer: oldViewer } : {}), ...(oldSettings ? { settings: oldSettings } : {}),
+  }, {
     now: Date.now,
-    save: (data) => void vault.write("izleyen", data).catch(() => {}),
+    newId: newProfileId,
+    save: (change) => {
+      if (change.parts) void vault.write("profiller", change.parts).catch(() => {});
+      if (change.shared) void vault.write("ortak", change.shared).catch(() => {});
+      if (change.active !== undefined) void vault.write("acik", change.active).catch(() => {});
+    },
+    onChange: () => {
+      viewer.load(profiles.part);
+      refreshed();
+    },
+  });
+  if (oldViewer || oldSettings) void Promise.all([vault.remove("izleyen"), vault.remove("ayarlar")]).catch(() => {});
+
+  const viewer = new Viewer(profiles.part, {
+    now: Date.now,
+    save: (data) => profiles.keep(data),
     onChange: refreshed,
   });
 
@@ -129,7 +147,7 @@ async function main(): Promise<void> {
     onState: (state) => {
       showPicture();
       if (state.kind === "playing" && !sounding) {
-        const track = preferred(broadcast.audio(), settings.audio);
+        const track = preferred(broadcast.audio(), profiles.settings.audio);
         if (track) broadcast.select(track);
       }
       sounding = state.kind === "playing";
@@ -140,17 +158,12 @@ async function main(): Promise<void> {
     onWatched: (channel) => viewer.watched(channel),
   });
 
-  broadcast.shape(settings.shape ?? "auto");
-
-  function keepSettings(change: Partial<TvSettings>): void {
-    settings = { ...settings, ...change };
-    void vault.write("ayarlar", settings).catch(() => {});
-  }
+  broadcast.shape(profiles.settings.shape ?? "auto");
 
   const onShape = (shape: Shape) => {
     broadcast.shape(shape);
     film.shape(shape);
-    keepSettings({ shape });
+    profiles.setting({ shape });
   };
 
   /**
@@ -204,13 +217,13 @@ async function main(): Promise<void> {
       zap.cancel();
       if (broadcast.previous) watch(broadcast.previous);
     },
-    shape: () => settings.shape ?? "auto",
+    shape: () => profiles.settings.shape ?? "auto",
     onShape,
     audio: () => broadcast.audio(),
     chosenAudio: () => broadcast.chosenAudio(),
     onAudio: (track) => {
       broadcast.select(track);
-      if (track.language) keepSettings({ audio: track.language });
+      if (track.language) profiles.setting({ audio: track.language });
     },
     // Yayın sürerken liste onun üstünde açılır ve Geri yayına döner; yoksa listeye dönülür.
     onList: () => {
@@ -280,7 +293,7 @@ async function main(): Promise<void> {
     },
     onSubtitle: (text) => theatre.subtitle(text),
   });
-  film.shape(settings.shape ?? "auto");
+  film.shape(profiles.settings.shape ?? "auto");
 
   const tracksOf = (type: Track["type"]) => film.tracks().filter((track) => track.type === type);
 
@@ -292,7 +305,7 @@ async function main(): Promise<void> {
   /** Bu filmde seçilen ses ve altyazı, yoksa hatırlanan dil. */
   function speak(): void {
     const { audio, subtitle } = watching!.picked;
-    const tracks = [recall(tracksOf("AUDIO"), audio, settings.audio), subtitle === null ? undefined : recall(tracksOf("TEXT"), subtitle, settings.subtitle)];
+    const tracks = [recall(tracksOf("AUDIO"), audio, profiles.settings.audio), subtitle === null ? undefined : recall(tracksOf("TEXT"), subtitle, profiles.settings.subtitle)];
     for (const track of tracks) if (track) film.select(track);
   }
 
@@ -306,10 +319,10 @@ async function main(): Promise<void> {
   /** Bölümün bitmesine ayarlanan süre kala sıradaki bölüm. Duraklayınca ve geri sarınca sayım da durur ve geri gider. */
   function upcoming(): { title: string; seconds: number } | undefined {
     const { state } = film;
-    if (!(settings.auto ?? true) || !watching?.next?.episode || state.kind !== "playing" || state.total === 0) return undefined;
+    if (!(profiles.settings.auto ?? true) || !watching?.next?.episode || state.kind !== "playing" || state.total === 0) return undefined;
     const left = state.total - state.ms;
-    if (left > leadMs(settings)) watching.dismissed = false;
-    return left > leadMs(settings) || watching.dismissed ? undefined : { title: nextText(), seconds: Math.max(0, Math.ceil(left / 1_000)) };
+    if (left > leadMs(profiles.settings)) watching.dismissed = false;
+    return left > leadMs(profiles.settings) || watching.dismissed ? undefined : { title: nextText(), seconds: Math.max(0, Math.ceil(left / 1_000)) };
   }
 
   function playNext(): void {
@@ -320,9 +333,9 @@ async function main(): Promise<void> {
   function ended(): void {
     const { title, episode, next, total, dismissed } = watching ?? {};
     if (episode && next?.episode) {
-      if (!(settings.auto ?? true) || dismissed) return navigator.back();
+      if (!(profiles.settings.auto ?? true) || dismissed) return navigator.back();
       // Süresi bilinmeyen bölümde sayım önceden yapılamamıştır.
-      return total ? playNext() : theatre.offer(nextText(), leadMs(settings));
+      return total ? playNext() : theatre.offer(nextText(), leadMs(profiles.settings));
     }
     // Bölümler okunamadıysa son bölüm olduğu bilinmez; dizi "devam et"te kalır.
     if (title && episode && next) viewer.finish(title);
@@ -341,7 +354,7 @@ async function main(): Promise<void> {
       watching = undefined;
     },
     onFavorite: () => viewer.toggleTitle(watching!.title),
-    shape: () => settings.shape ?? "auto",
+    shape: () => profiles.settings.shape ?? "auto",
     onShape,
     tracks: () => film.tracks(),
     chosen: (type) => film.chosen(type),
@@ -356,20 +369,18 @@ async function main(): Promise<void> {
       playNext();
     },
     onDismiss: () => (watching!.dismissed = true),
-    look: () => settings.look,
-    onLook: (look) => keepSettings({ look }),
+    look: () => profiles.settings.look,
+    onLook: (look) => profiles.setting({ look }),
     onTrack: (type, track) => {
       film.select(track);
       const choice = track && choiceOf(tracksOf(type), track);
       watching!.picked = { ...watching!.picked, ...(type === "TEXT" ? { subtitle: choice ?? null } : choice ? { audio: choice } : {}) };
       if (type === "AUDIO") {
-        if (track?.language) keepSettings({ audio: track.language });
+        if (track?.language) profiles.setting({ audio: track.language });
       } else if (!track) {
-        const { subtitle: _, ...rest } = settings;
-        settings = rest;
-        keepSettings({});
+        profiles.setting({ subtitle: undefined });
       } else if (track.language) {
-        keepSettings({ subtitle: track.language });
+        profiles.setting({ subtitle: track.language });
       }
     },
   });
@@ -493,7 +504,7 @@ async function main(): Promise<void> {
   const films = shelvesOf("movie");
   const series = shelvesOf("series");
 
-  const options = settingsScreen({ tabs, light, settings: () => settings, onChange: keepSettings });
+  const options = settingsScreen({ tabs, light, settings: () => profiles.settings, onChange: (change) => profiles.setting(change) });
 
   const finder = searchScreen({
     channels: () => account?.library?.categories.flatMap(({ name, channels }) => channels.map((channel) => ({ channel, category: name }))) ?? [],

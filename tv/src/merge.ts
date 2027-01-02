@@ -5,6 +5,8 @@ const GONE_MS = 90 * 86_400_000;
 export const LIMITS = { favorites: 1_000, recent: 50, progress: 300, watched: 3_000 } as const;
 const MAX_NAME = 200;
 export const MAX_PROFILE_NAME = 20;
+/** Emoji ortasından kesilmez. */
+export const profileName = (name: string): string => [...name.trim()].slice(0, MAX_PROFILE_NAME).join("");
 export const COLORS: readonly ProfileColor[] = ["blue", "green", "orange", "red", "purple", "cyan", "pink", "yellow"];
 
 const LISTS = ["favorites", "recent", "progress", "watched"] as const;
@@ -23,6 +25,12 @@ export function canon(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canon).join(",")}]`;
   if (!isFields(value)) return JSON.stringify(value) ?? "null";
   return `{${Object.keys(value).filter((key) => value[key] !== undefined).sort().map((key) => `${JSON.stringify(key)}:${canon(value[key])}`).join(",")}}`;
+}
+
+/** İki kopyanın içeriği eş mi diye bakmak için; aynı anda eklenenlerin sırası TV'den TV'ye değişebilir. */
+export function digest(value: unknown): string {
+  if (!isFields(value)) return canon(value);
+  return canon(Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, Array.isArray(inner) ? inner.map(canon).sort() : inner])));
 }
 
 /** Son değişen; aynı andaysa iki TV'de de aynı sonuç çıksın diye metni büyük olan. */
@@ -115,7 +123,7 @@ export function readShared(raw: unknown, now: number): SharedPart {
     return {
       ...rest,
       id: mark.id,
-      name: mark.name.slice(0, MAX_PROFILE_NAME),
+      name: profileName(mark.name),
       color: COLORS.includes(mark.color as ProfileColor) ? (mark.color as ProfileColor) : COLORS[0]!,
       made: momentOf(mark.made, at) ?? at,
       at,
