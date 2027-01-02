@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Durum:** taslak, kullanıcının onayını bekliyor (2027-01-02).
+**Durum:** kullanıcı onayladı (2027-01-02). Yeni bir oturumda `superpowers:executing-plans` ile, görevler sırayla yapılır; sonunda iki bağımsız denetim vardır.
 
 **Goal:** Bir şey ters gidince ne olduğu TV'den okunsun, uygulama boş ekranda kalmasın, günlerce açık kalınca ağırlaşmasın; ilk sürümden önce kapanması gereken küçük kusurlar kapansın.
 
@@ -23,7 +23,7 @@
 - `main`'e almadan ve TV'ye kurmadan önce kullanıcıya sorulur. Kurulumdan önce sürüm artırılır (0.5.0).
 - Önce başarısız test, sonra kod.
 
-## Kararlar (kullanıcı onaylayacak)
+## Kararlar (kullanıcı onayladı, 2027-01-02)
 
 1. **Tanılama, Ayarlar'da "Hakkında"nın altında ayrı bir satırdır.** Gösterdikleri: ViTV sürümü, TV modeli ve yazılımı; son yayının biçimi, çözünürlüğü, görüntü ve ses türü; boş bellek; son 20 olay, kodu ve saatiyle.
 2. **"Program bilgisini sına" düğmesi** en çok 5 kanalı sorar (önce favoriler, sonra son izlenenler, sonra ilk kategori) ve sonucu cümleyle yazar. Kendiliğinden çalışmaz.

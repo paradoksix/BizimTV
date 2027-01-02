@@ -57,7 +57,7 @@ Gizlenen kategorilerin yedekten geri gelmesi sonraki kurulumda görülecek; tara
 
 **1–4. dilimin kodu `main`'dedir** (2027-01-02, PR 23, birleştirme commit'i; eklentinin yayını başarılı). Yukarıdaki "`main`'e alınmadı" notları o günün durumudur. Kurulum sayfasındaki ViTV bağlantısı da bununla yayına çıktı.
 
-**Sıradaki iş:** 5. dilim, dayanıklılık ve tanılama (`docs/superpowers/plans/2027-01-02-vitv-dayaniklilik-ve-tanilama.md`). Plan yazıldı, **kullanıcının onayını bekliyor**; onaydan sonra 1. görevden başlanır.
+**Sıradaki iş:** 5. dilim, dayanıklılık ve tanılama (`docs/superpowers/plans/2027-01-02-vitv-dayaniklilik-ve-tanilama.md`). Kullanıcı planı onayladı (2027-01-02), kodu yazılmadı; **yeni oturum 1. görevden başlar**. Kod ve belgeler `claude/friendly-fermat-9r52s5` dalındadır.
 
 **4. dilimin 2. bölümünün denetimlerinden ertelenenler:** geçici olarak listeden kalkan kategori, o sırada başka biri taşınırsa elle sıradaki yerini kaybeder; yedekten iki profil gelip hangisi olduğu seçilmeden kategori sayfasında kırmızı tuşa basılırsa gizlenmediği hâlde "gizlendi" yazar; yetişkinler öteki TV'den kapatılınca bu TV'de o an açık olan arama sonucu ya da ayrıntı kendiliğinden kapanmaz; gizleme kayıtları süresiz durur (yaklaşık 18.000 kategoriden sonra yedek sınırı aşılır).
 
