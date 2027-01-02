@@ -83,11 +83,11 @@ export function fit(part: ProfilePart, maxBytes: number): ProfilePart; // önce 
 export const isEmpty: (part: ProfilePart) => boolean;
 ```
 
-- [ ] **Testler, birleştirme:** kayıtların anahtarı hesap özeti ve öğe numarasıdır. İki kopyada yalnızca birinde olan kalır; ikisinde de olanın `at`'i büyük olanı kalır; silindi izi daha yeniyse öğe geri gelmez, daha eskiyse gelir; `mergeProfile(a, b)` ile `mergeProfile(b, a)` aynıdır ve kendisiyle birleşince değişmez. 90 günü geçen iz düşer. Sınırlar birleşmeden sonra da geçerlidir. Ayarda son değişen kazanır, `null` eskisini siler.
-- [ ] **Testler, okuma (Review Focus 4):** `undefined`, `"x"`, `{v: 2}`, alanı eksik kayıt, `at`'i gelecekte (şimdiden 1 gün sonrası) olan kayıt, 5.000 karakterlik ad. Hiçbiri hata vermez; geçerli kayıtlar alınır, gelecekteki `at` şimdiye çekilir, ad 200 karakterde kesilir. `{v: 1, hidden: [...]}` içindeki tanınmayan `hidden` birleştirmeden sonra da durur.
-- [ ] **Testler, `fit`:** 1.000 favori, 300 kalınan yer, 3.000 izlendi, hepsinin adı 200 karakter ve birer o kadar silindi izi olan profil 1.048.576 bayta sığar; favori ve kalınan yerlerden hiçbiri düşmez.
-- [ ] **`Viewer.remove`:** son izlenenlerden çıkarılan da silindi izi bırakır; yoksa yedekten geri gelirdi.
-- [ ] Commit `Merge two copies of what a viewer watched`
+- [x] **Testler, birleştirme:** kayıtların anahtarı hesap özeti ve öğe numarasıdır. İki kopyada yalnızca birinde olan kalır; ikisinde de olanın `at`'i büyük olanı kalır; silindi izi daha yeniyse öğe geri gelmez, daha eskiyse gelir; `mergeProfile(a, b)` ile `mergeProfile(b, a)` aynıdır ve kendisiyle birleşince değişmez. 90 günü geçen iz düşer. Sınırlar birleşmeden sonra da geçerlidir. Ayarda son değişen kazanır, `null` eskisini siler.
+- [x] **Testler, okuma (Review Focus 4):** `undefined`, `"x"`, `{v: 2}`, alanı eksik kayıt, `at`'i gelecekte (şimdiden 1 gün sonrası) olan kayıt, 5.000 karakterlik ad. Hiçbiri hata vermez; geçerli kayıtlar alınır, gelecekteki `at` şimdiye çekilir, ad 200 karakterde kesilir. `{v: 1, hidden: [...]}` içindeki tanınmayan `hidden` birleştirmeden sonra da durur.
+- [x] **Testler, `fit`:** 1.000 favori, 300 kalınan yer, 3.000 izlendi, hepsinin adı 200 karakter ve birer o kadar silindi izi olan profil 1.048.576 bayta sığar; favori ve kalınan yerlerden hiçbiri düşmez.
+- [x] **`Viewer.remove`:** son izlenenlerden çıkarılan da silindi izi bırakır; yoksa yedekten geri gelirdi.
+- [x] Commit `Merge two copies of what a viewer watched`
 
 ### Task 2: Profiller
 
@@ -120,10 +120,10 @@ export class Profiles {
 }
 ```
 
-- [ ] **Testler, kuruluş:** kayıt yokken adı "Profil 1" olan tek profil kendiliğinden oluşur. 3. dilimin `izleyen` ve `ayarlar` kayıtları ilk profile geçer, hiçbir favori kaybolmaz.
-- [ ] **Testler, ayırma (Review Focus 5):** bir profilin favorisi ötekinde görünmez; `setting({ audio })` yalnızca açık profili, `setting({ lead })` hepsini değiştirir. Açık profil silinince ilk profile geçilir ve silinenin verisi kasadan kalkar. Son profil silinemez. Altıncı profil eklenmez. Ad boşsa "Profil N" olur, 20 karakterde kesilir.
-- [ ] **Testler, `absorb`:** kendiliğinden oluşan ve boş profil, gelen ortak parçada profil varsa atılır; içinde kayıt varsa kalır. Gelen tek profilse açılır; birden çoksa `active` seçilmemiş sayılır ve ekran sorar. Silinmiş profil geri gelmez.
-- [ ] Commit `Keep each viewer's records apart`
+- [x] **Testler, kuruluş:** kayıt yokken adı "Profil 1" olan tek profil kendiliğinden oluşur. 3. dilimin `izleyen` ve `ayarlar` kayıtları ilk profile geçer, hiçbir favori kaybolmaz.
+- [x] **Testler, ayırma (Review Focus 5):** bir profilin favorisi ötekinde görünmez; `setting({ audio })` yalnızca açık profili, `setting({ lead })` hepsini değiştirir. Açık profil silinince ilk profile geçilir ve silinenin verisi kasadan kalkar. Son profil silinemez. Altıncı profil eklenmez. Ad boşsa "Profil N" olur, 20 karakterde kesilir.
+- [x] **Testler, `absorb`:** kendiliğinden oluşan ve boş profil, gelen ortak parçada profil varsa atılır; içinde kayıt varsa kalır. Gelen tek profilse açılır; birden çoksa `active` seçilmemiş sayılır ve ekran sorar. Silinmiş profil geri gelmez.
+- [x] Commit `Keep each viewer's records apart`
 
 ### Task 3: Yedekçi
 
@@ -153,47 +153,47 @@ export class Backup {
 }
 ```
 
-- [ ] **Testler, kural (Review Focus 1):** okuma başarısızken `changed()` ve `flush()` hiçbir `PUT` göndermez; okuma başarılı olunca birleşmiş parça bir kez yazılır. Bir parçanın okunması ötekini yazmaya izin vermez. Yerel kopya sunucudakiyle aynıysa `PUT` gitmez.
-- [ ] **Testler, zamanlama:** değişiklikten 30 saniye sonra tek istek; bu arada gelen değişiklikler aynı istektedir. Yalnızca kalınan yer değiştiyse 5 dakika. `flush()` beklemez. Yalnızca değişen parça yazılır.
-- [ ] **Testler, çakışma:** 409'da okur, birleştirir, yeni numarayla yeniden yazar; art arda 3 çakışmadan sonra bir dakika bekler. Bu sırada yapılan yerel değişiklik kaybolmaz.
-- [ ] **Testler, sorunlar (Review Focus 2, 4):** ağ yoksa 1, 2, 5, sonra 15 dakika arayla dener, gelince yazar. 401'de durur ve `removed` olur; `start()` yeniden bağlanınca sürer. 413'te `fit` daha küçük sınırla bir kez daha dener. `veri: null` gelen parça boş sayılır ve yerel kopya yazılır. Silinen profilin parçası `veri: null` ile silinir.
-- [ ] **Testler, gizlilik:** gönderilen hiçbir gövdede `parola`, `kullanici`, `panel.example` ve cihaz anahtarı geçmez. Anahtar yalnızca `Authorization` başlığındadır.
-- [ ] Commit `Back up and restore through the server`
+- [x] **Testler, kural (Review Focus 1):** okuma başarısızken `changed()` ve `flush()` hiçbir `PUT` göndermez; okuma başarılı olunca birleşmiş parça bir kez yazılır. Bir parçanın okunması ötekini yazmaya izin vermez. Yerel kopya sunucudakiyle aynıysa `PUT` gitmez.
+- [x] **Testler, zamanlama:** değişiklikten 30 saniye sonra tek istek; bu arada gelen değişiklikler aynı istektedir. Yalnızca kalınan yer değiştiyse 5 dakika. `flush()` beklemez. Yalnızca değişen parça yazılır.
+- [x] **Testler, çakışma:** 409'da okur, birleştirir, yeni numarayla yeniden yazar; art arda 3 çakışmadan sonra bir dakika bekler. Bu sırada yapılan yerel değişiklik kaybolmaz.
+- [x] **Testler, sorunlar (Review Focus 2, 4):** ağ yoksa 1, 2, 5, sonra 15 dakika arayla dener, gelince yazar. 401'de durur ve `removed` olur; `start()` yeniden bağlanınca sürer. 413'te `fit` daha küçük sınırla bir kez daha dener. `veri: null` gelen parça boş sayılır ve yerel kopya yazılır. Silinen profilin parçası `veri: null` ile silinir.
+- [x] **Testler, gizlilik:** gönderilen hiçbir gövdede `parola`, `kullanici`, `panel.example` ve cihaz anahtarı geçmez. Anahtar yalnızca `Authorization` başlığındadır.
+- [x] Commit `Back up and restore through the server`
 
 ### Task 4: Kurulumdan sonra geri gelme
 
 **Files:** Modify `tv/src/app.ts`, `pairing.ts`, `screens/home.ts`, `tv/test/tarayici/uygulama.cjs`.
 
-- [ ] **Davranış:** hesap telefondan alınıp "aldım" denince yedek okunur; ana sayfa en çok 8 saniye "Favorileriniz ve kaldığınız yerler geliyor" yazar. Açılışta `linked` ise yedek arkada okunur, ana sayfa beklemez. Duraklatınca, filmden ve kanaldan çıkınca, profil değişince ve Ana Ekran'a çıkınca `flush()` çağrılır. Uygulamadan çıkış en çok 1 saniye yazmayı bekler.
-- [ ] **Tarayıcı testi, asıl iş:** birinci TV'de film yarıda bırakılır, kanal favori olur, altyazı görünümü değişir. Kaydı olmayan ikinci bir TV aynı sunucudan, telefonda yalnızca kod onaylanarak açılır: ana sayfada "Devam et" aynı yerden, "Favori kanallar" dolu, altyazı görünümü aynı.
-- [ ] **Tarayıcı testi (Review Focus 1, 2):** ikinci TV'de `/tv/yedek/*` engellenir, kanal favori yapılır, engel kalkar → iki TV'nin favorileri birlikte durur, sunucudaki eski favori kaybolmaz. Ana Ekran'a çıkınca 30 saniye beklemeden istek gider.
-- [ ] **Tarayıcı testi:** sunucu hiç yanıt vermezse ana sayfa 8 saniyede açılır ve her şey çalışır; telefondan "Kaldır" denince uygulama çalışmayı sürdürür, Ayarlar "Bu TV sunucudan kaldırıldı" yazar.
-- [ ] Commit `Bring everything back after a new install`
+- [x] **Davranış:** hesap telefondan alınıp "aldım" denince yedek okunur; ana sayfa en çok 8 saniye "Favorileriniz ve kaldığınız yerler geliyor" yazar. Açılışta `linked` ise yedek arkada okunur, ana sayfa beklemez. Duraklatınca, filmden ve kanaldan çıkınca, profil değişince ve Ana Ekran'a çıkınca `flush()` çağrılır. Uygulamadan çıkış en çok 1 saniye yazmayı bekler.
+- [x] **Tarayıcı testi, asıl iş:** birinci TV'de film yarıda bırakılır, kanal favori olur, altyazı görünümü değişir. Kaydı olmayan ikinci bir TV aynı sunucudan, telefonda yalnızca kod onaylanarak açılır: ana sayfada "Devam et" aynı yerden, "Favori kanallar" dolu, altyazı görünümü aynı.
+- [x] **Tarayıcı testi (Review Focus 1, 2):** ikinci TV'de `/tv/yedek/*` engellenir, kanal favori yapılır, engel kalkar → iki TV'nin favorileri birlikte durur, sunucudaki eski favori kaybolmaz. Ana Ekran'a çıkınca 30 saniye beklemeden istek gider.
+- [x] **Tarayıcı testi:** sunucu hiç yanıt vermezse ana sayfa 8 saniyede açılır ve her şey çalışır; telefondan "Kaldır" denince uygulama çalışmayı sürdürür, Ayarlar "Bu TV sunucudan kaldırıldı" yazar.
+- [x] Commit `Bring everything back after a new install`
 
 ### Task 5: Profil ekranları
 
 **Files:** Create `tv/src/screens/profiles.ts`. Modify `tv/src/screens/menu.ts`, `app.ts`, `app.css`, `uygulama.cjs`.
 
-- [ ] **Davranış ve tarayıcı testi, "Kim izliyor?":** profiller büyük renkli dairelerde, adın ilk harfi ve altında adı; sonda "Profil ekle" (5 profilde yoktur). OK profili açar ve ana sayfaya döner. Aşağı "Düzenle"ye iner: ad (TV'nin klavyesi), sekiz renk, "Sil" (onay ister: "Bu profilin favorileri ve kaldığı yerler silinir"). Son profilde "Sil" yoktur.
-- [ ] Üst menünün sağında, saatin yanında profil düğmesi durur; sekmelerden Sağ ile ulaşılır. Açılışta profil sorulması: yalnızca birden çok profil varsa ve "Açılışta kim izliyor diye sor" açıksa ya da yeni kurulan TV'de hangi profilin açılacağı belli değilse. Geri, seçim zorunlu değilse önceki ekrana döner.
-- [ ] **Testler (Review Focus 5):** profil değişince film ve yayın kapanır, kalınan yer eski profile yazılır; ana sayfa, canlı TV'nin favorileri, raflardaki işaretler ve altyazı görünümü hemen yeni profilindir. Açık profil silinince ekran odaksız kalmaz. Uydurma ad `<img src=x onerror=…>` metin olarak kalır.
-- [ ] Commit `Let everyone in the house have a profile`
+- [x] **Davranış ve tarayıcı testi, "Kim izliyor?":** profiller büyük renkli dairelerde, adın ilk harfi ve altında adı; sonda "Profil ekle" (5 profilde yoktur). OK profili açar ve ana sayfaya döner. Aşağı "Düzenle"ye iner: ad (TV'nin klavyesi), sekiz renk, "Sil" (onay ister: "Bu profilin favorileri ve kaldığı yerler silinir"). Son profilde "Sil" yoktur.
+- [x] Üst menünün sağında, saatin yanında profil düğmesi durur; sekmelerden Sağ ile ulaşılır. Açılışta profil sorulması: yalnızca birden çok profil varsa ve "Açılışta kim izliyor diye sor" açıksa ya da yeni kurulan TV'de hangi profilin açılacağı belli değilse. Geri, seçim zorunlu değilse önceki ekrana döner.
+- [x] **Testler (Review Focus 5):** profil değişince film ve yayın kapanır, kalınan yer eski profile yazılır; ana sayfa, canlı TV'nin favorileri, raflardaki işaretler ve altyazı görünümü hemen yeni profilindir. Açık profil silinince ekran odaksız kalmaz. Uydurma ad `<img src=x onerror=…>` metin olarak kalır.
+- [x] Commit `Let everyone in the house have a profile`
 
 ### Task 6: Ayarlar'da yedek ve hesap
 
 **Files:** Modify `tv/src/screens/settings.ts`, `screens/pairing.ts`, `tv/src/pairing.ts`, `app.ts`, `app.css`, `uygulama.cjs`.
 
-- [ ] **Yeni satırlar:** "Profiller"; birden çok profil varsa "Açılışta kim izliyor diye sor"; "Yedek" (değeri "2 Ocak 20:15", "Bekliyor", "Bağlı değil" ya da "Kaldırıldı"); "Hesabı değiştir"; "Hesabı sil"; "Her şeyi sil".
-- [ ] **Yedek:** bağlıysa OK hemen yedekler ve sonucu yazar. Bağlı değilse ya da kaldırıldıysa kod ekranını açar: "Telefondaki sayfada 'Yalnızca yedeği bağla'yı seçin". Yedek bağlanınca hesap değişmez, yedek okunur.
-- [ ] **Silme, ikisi de onay ister.** "Hesabı sil": "TV'deki IPTV hesabı ve kanal listesi silinir. Favoriler ve profiller kalır."; sonra kod ekranı açılır. "Her şeyi sil": "TV'deki hesap, profiller ve bütün kayıtlar silinir. Sunucudaki yedek silinmez; onu telefondaki sayfadan silebilirsiniz."; önce `POST /tv/ayril` denenir, yanıt beklenmeden kasa boşaltılır, kod ekranı açılır.
-- [ ] **Testler:** hesap silinip aynı hesap yeniden gönderilince favoriler yerindedir. "Her şeyi sil"den sonra IndexedDB'de yalnızca yeni cihaz anahtarı ve şifreleme anahtarı vardır, süren işlerden hiçbiri sonradan kayıt yazmaz; kod yeniden onaylanınca yedek geri gelir. Onayda Geri hiçbir şeyi silmez.
-- [ ] Commit `Manage the backup and the account from settings`
+- [x] **Yeni satırlar:** "Profiller"; birden çok profil varsa "Açılışta kim izliyor diye sor"; "Yedek" (değeri "2 Ocak 20:15", "Bekliyor", "Bağlı değil" ya da "Kaldırıldı"); "Hesabı değiştir"; "Hesabı sil"; "Her şeyi sil".
+- [x] **Yedek:** bağlıysa OK hemen yedekler ve sonucu yazar. Bağlı değilse ya da kaldırıldıysa kod ekranını açar: "Telefondaki sayfada 'Yalnızca yedeği bağla'yı seçin". Yedek bağlanınca hesap değişmez, yedek okunur.
+- [x] **Silme, ikisi de onay ister.** "Hesabı sil": "TV'deki IPTV hesabı ve kanal listesi silinir. Favoriler ve profiller kalır."; sonra kod ekranı açılır. "Her şeyi sil": "TV'deki hesap, profiller ve bütün kayıtlar silinir. Sunucudaki yedek silinmez; onu telefondaki sayfadan silebilirsiniz."; önce `POST /tv/ayril` denenir, yanıt beklenmeden kasa boşaltılır, kod ekranı açılır.
+- [x] **Testler:** hesap silinip aynı hesap yeniden gönderilince favoriler yerindedir. "Her şeyi sil"den sonra IndexedDB'de yalnızca yeni cihaz anahtarı ve şifreleme anahtarı vardır, süren işlerden hiçbiri sonradan kayıt yazmaz; kod yeniden onaylanınca yedek geri gelir. Onayda Geri hiçbir şeyi silmez.
+- [x] Commit `Manage the backup and the account from settings`
 
 ### Task 7: Denetim ve TV'de deneme
 
 **Files:** Modify `docs/vitv-yol-haritasi.md`.
 
-- [ ] **Step 1: Bağımsız denetim** (`superpowers:requesting-code-review`) ve güvenlik denetimi. Önemli bulgular önce başarısız testle üretilip düzeltilir; `npm run check`, `npm run e2e`, `npm run tv:e2e` yeniden geçer.
+- [x] **Step 1: Bağımsız denetim** (`superpowers:requesting-code-review`) ve güvenlik denetimi. Önemli bulgular önce başarısız testle üretilip düzeltilir; `npm run check`, `npm run e2e`, `npm run tv:e2e` yeniden geçer.
 - [ ] **Step 2: TV'ye kurma, kullanıcıya sorulur** (`tvde-dene`). Bu kurulum son kez siler: TV'deki sürümde yedek yoktur.
 - [ ] **Step 3: TV'de bakılacaklar:** favori ve yarım film oluşturulur, Ayarlar'da yedeğin saati görülür; aynı sürüm **ikinci kez** kurulur, kod onaylanınca hepsi geri gelir; Ana Ekran'a çıkarken giden son yazma yetişiyor mu; profil değiştirme; 3. dilimden bekleyen altyazı görünümü ve sarma hızı.
 - [ ] **Step 4: Sonuç** yol haritasına yazılır; 4. dilimin ikinci bölümünün planına geçilir.

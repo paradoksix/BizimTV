@@ -116,6 +116,7 @@ Her yeni sürüm kurulumunda TV yeni bir cihaz olarak bağlanır. En çok 10 TV 
 - **TV yedeği bir kez okuyup birleştirmeden yazmaz.** Boş TV'nin yedeği silmesini önleyen kural budur.
 - Kurulumda kendiliğinden oluşan boş profil, yedekte profil varsa atılır; yoksa her güncelleme bir profil eklerdi. Yedek gelmeden o profile bir şey eklendiyse: yedekte tek profil varsa ona katılır, birden çoksa ayrı kalır. Yedekten birden çok profil gelirse "Kim izliyor?" sorulur.
 - Kurulumdan sonra ana sayfa yedeği en çok 8 saniye bekler.
+- Yedek açılışta, ana sayfaya ve uygulamaya dönünce okunur; son okumadan 5 dakika geçmediyse yinelenmez. Film ya da yayın sürerken gelen değişiklik oynatma bitince uygulanır.
 - Yazarken TV, bildiği sürüm numarasını gönderir. Sunucudaki daha yeniyse yazma geri çevrilir; TV okur, birleştirir, yeniden yazar.
 - Birden çok TV aynı yedeği paylaşır; profiller ve favoriler ikisinde de aynı olur **(öneri)**.
 - Birleştirme öğe öğedir, son değişen kazanır. Silinen öğe 90 gün "silindi" izi bırakır; yoksa öteki kopyadan geri gelirdi.
