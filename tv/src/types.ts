@@ -57,7 +57,7 @@ export interface Progress extends Mark, Picked {
   /** Bilinmiyorsa 0. */
   total: number;
   episode?: EpisodeRef;
-  /** Dizinin son bölümü bitti; sıradaki gelene kadar "devam et"te durmaz. */
+  /** Dizinin son bölümü bitti; sağlayıcı diziyi yenileyene kadar "devam et"te durmaz. */
   over?: true;
 }
 

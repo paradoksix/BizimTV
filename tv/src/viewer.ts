@@ -108,6 +108,9 @@ class Index<T extends Item> {
   }
 }
 
+/** Son bölümü bittikten sonra sağlayıcı diziyi yenilemiş; yeni bölüm gelmiş olabilir. */
+const hasNews = (title: Title | undefined, { at }: Mark): boolean => title !== undefined && title.added * 1_000 > at;
+
 /** Kanalın kimliği "x" ya da "m" ile başlar. */
 const kindOf = (id: string): Kind | undefined => (id.startsWith("f") ? "movie" : id.startsWith("d") ? "series" : undefined);
 
@@ -239,7 +242,7 @@ export class Viewer {
   /** En yenisi başta. */
   get continuing(): Continued[] {
     return this.#data.progress
-      .flatMap((mark) => (mark.over ? [] : this.#listedTitle(mark).map((entry) => Object.assign(entry, { progress: this.#own(mark) }))))
+      .flatMap((mark) => this.#listedTitle(mark).filter(({ title }) => !mark.over || hasNews(title, mark)).map((entry) => Object.assign(entry, { progress: this.#own(mark) })))
       .reverse();
   }
 

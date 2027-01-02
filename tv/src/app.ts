@@ -7,8 +7,8 @@ import { reconnectingText, STALLED_TEXT } from "./messages.ts";
 import { Film } from "./film.ts";
 import { checkText, Guide } from "./guide.ts";
 import { Journal, plainCode, type Where } from "./journal.ts";
-import { COLORS } from "./merge.ts";
-import { placed } from "./layout.ts";
+import { COLORS, MAX_ORDER } from "./merge.ts";
+import { placed, withAbsent } from "./layout.ts";
 import { connect, Library, recorded, SECTIONS, streams, tvFetch } from "./library.ts";
 import { actionOf, inField, KEYS, Navigator } from "./navigation.ts";
 import { acknowledge, newDeviceKey, newProfileId } from "./pairing.ts";
@@ -274,6 +274,9 @@ async function main(): Promise<void> {
     .then(() => Promise.all([vault.remove("izleyen"), vault.remove("ayarlar")]))
     .catch(() => {});
 
+  /** Yetişkin kategorileri en son açıktı. */
+  let grown = profiles.layout.adult;
+
   const viewer = new Viewer(profiles.part, {
     now: Date.now,
     adult: () => profiles.layout.adult,
@@ -297,10 +300,20 @@ async function main(): Promise<void> {
 
   /** Kategori seçimi değişmiş olabilir: kullanıcı değiştirdi, profil değişti ya da yedek geldi. Yalnızca değişen bölüm yeniden kurulur. */
   function relayout(): void {
-    if (!account?.library) return;
-    bind(account.saved.source, account.library, account.library.arrange(profiles.layout));
-    const { state } = broadcast;
-    if (state.kind !== "idle" && isShut(state.channel)) broadcast.close();
+    const shut = grown && !profiles.layout.adult;
+    grown = profiles.layout.adult;
+    if (account?.library) {
+      bind(account.saved.source, account.library, account.library.arrange(profiles.layout));
+      const { state } = broadcast;
+      if (state.kind !== "idle" && isShut(state.channel)) broadcast.close();
+    }
+    if (shut) leaveAdult();
+  }
+
+  /** Yetişkin kategorileri kapandı, belki öteki TV'den. Kapanmadan açılmış ekran içeriğini tutar; onda kalınmaz. */
+  function leaveAdult(): void {
+    finder.forget();
+    if ([detail, category, finder].some((screen) => screen && isOpen(screen))) navigator.replace(home);
   }
 
   /** Kanal kapalı bir yetişkin kategorisinde: görünmez ve açılmaz. */
@@ -316,6 +329,8 @@ async function main(): Promise<void> {
     showOptions();
     for (const screen of [detail, category, grouping]) if (screen && !screen.el.hidden) screen.update();
   }
+
+  const isOpen = ({ el }: { el: HTMLElement }): boolean => el.isConnected && !el.hidden;
 
   /** Ayarlar açıksa yedeğin ve listelerin durumu yenilenir. */
   function showOptions(): void {
@@ -726,7 +741,7 @@ async function main(): Promise<void> {
       const next = placed(order, id, by, new Set(order.filter((other) => !known.has(other))));
       // Yerinden oynamadıysa sıra elle dizilmiş sayılmaz; sağlayıcının sırası izlenmeye devam eder.
       if (next.every((other, i) => other === order[i])) return;
-      profiles.arrange(section, "manual", next);
+      profiles.arrange(section, "manual", withAbsent(next, profiles.layout.manual[section], MAX_ORDER));
       rearranged();
     };
     return {
@@ -855,6 +870,8 @@ async function main(): Promise<void> {
         ...page,
         unit: kind === "movie" ? "film" : "dizi",
         ...(hide ? { onHide: () => {
+          // Sayfa açıkken yedekten profiller gelmiş, hangisi olduğu daha seçilmemiş olabilir.
+          if (profiles.needsChoice) return;
           navigator.back();
           hide();
         } } : {}),
@@ -993,11 +1010,14 @@ async function main(): Promise<void> {
     if (!episode) return play(title, ms);
     if (!isDone(progress) && episode.id) return play(title, ms, { ...episode, title: "" });
     const mine = account;
-    const point = await account?.library?.info(title).then(({ episodes = [] }) => resumePoint(episodes, progress), () => undefined);
+    // `null`: sıradaki bölüm yok. Bölümler okunamadıysa bu bilinmez.
+    const point = await account?.library?.info(title).then(({ episodes = [] }) => (episodes.length > 0 ? (resumePoint(episodes, progress) ?? null) : undefined), () => undefined);
     // Beklerken başka ekrana geçilmiş, hesap değişmiş ya da Ana Ekran'a çıkılmış olabilir.
     if (home.el.hidden || document.hidden || account !== mine) return;
-    if (point) play(title, point.from, point.episode);
-    else openTitle(title);
+    if (point) return play(title, point.from, point.episode);
+    // Dizi yenilenmiş ama yeni bölümü yokmuş; bir sonraki yenilenişe kadar listeden çıkar.
+    if (point === null && progress.over) viewer.finish(title);
+    openTitle(title);
   }
 
   const home = homeScreen({
@@ -1272,7 +1292,6 @@ async function main(): Promise<void> {
     navigator.press(action, event.repeat);
   });
 
-  const isOpen = ({ el }: { el: HTMLElement }) => el.isConnected && !el.hidden;
   const isOn = ({ kind }: { kind: string }) => kind !== "idle" && kind !== "stopped";
   running.watching = () => (isOpen(full) && isOn(broadcast.state)) || (isOpen(theatre) && isOn(film.state));
   running.quiet = () => {

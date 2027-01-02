@@ -120,12 +120,12 @@ test("yedekteki profil kaydı sayısı sınırlıdır: en yeni 30'u okunur", () 
 
 test("iki TV'de gizlenen ayrı kategoriler birleşir; birinde sonradan açılan geri gizlenmez", () => {
   const merged = both(
-    profile({ prefs: { "hide-c1": { value: true, at: 5 }, "hide-c3": { value: true, at: 5 }, "sort-live": { value: "name", at: 9 }, "manual-live": { value: ["c1", "c2"], at: 3 } } }),
-    profile({ prefs: { "hide-c2": { value: true, at: 6 }, "hide-c3": { value: null, at: 7 }, "sort-live": { value: "manual", at: 4 } } }),
+    profile({ prefs: { "hide-c1": { value: true, at: NOW - 5 }, "hide-c3": { value: true, at: NOW - 5 }, "sort-live": { value: "name", at: NOW - 1 }, "manual-live": { value: ["c1", "c2"], at: NOW - 7 } } }),
+    profile({ prefs: { "hide-c2": { value: true, at: NOW - 4 }, "hide-c3": { value: null, at: NOW - 3 }, "sort-live": { value: "manual", at: NOW - 6 } } }),
   );
   expect(merged.prefs).toEqual({
-    "hide-c1": { value: true, at: 5 }, "hide-c2": { value: true, at: 6 }, "hide-c3": { value: null, at: 7 },
-    "manual-live": { value: ["c1", "c2"], at: 3 }, "sort-live": { value: "name", at: 9 },
+    "hide-c1": { value: true, at: NOW - 5 }, "hide-c2": { value: true, at: NOW - 4 }, "hide-c3": { value: null, at: NOW - 3 },
+    "manual-live": { value: ["c1", "c2"], at: NOW - 7 }, "sort-live": { value: "name", at: NOW - 1 },
   });
 });
 
@@ -150,4 +150,13 @@ test("tampon ve program saati ortak parçadadır, bozuğu atılır", () => {
   expect(read(fine)).toEqual(fine);
   for (const value of ["10", -1, 1e9, null]) expect(read({ buffer: { value, at: 1 } })).toEqual(value === null ? { buffer: { value, at: 1 } } : {});
   for (const value of ["60", 721, -750, 0.5]) expect(read({ shift: { value, at: 1 } })).toEqual({});
+});
+
+test("yeniden gösterilen kategorinin izi 90 gün sonra düşer; gizlenen ve öteki ayarlar düşmez", () => {
+  const old = NOW - 91 * DAY;
+  const kept = { "hide-c2": { value: null, at: NOW - 89 * DAY }, "hide-c3": { value: true, at: old }, audio: { value: null, at: old }, "sort-live": { value: null, at: old } } as const;
+  const merged = both(profile({ prefs: { "hide-c1": { value: null, at: old }, ...kept } }), profile());
+  expect(merged.prefs).toEqual(kept);
+  // Öteki kopyada daha eski bir gizleme duruyorsa da iz ondan yenidir
+  expect(both(profile({ prefs: { "hide-c1": { value: null, at: NOW - 80 * DAY } } }), profile({ prefs: { "hide-c1": { value: true, at: old } } })).prefs).toEqual({ "hide-c1": { value: null, at: NOW - 80 * DAY } });
 });

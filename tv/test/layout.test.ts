@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { arrange, type Layout, placed } from "../src/layout.ts";
+import { arrange, type Layout, placed, withAbsent } from "../src/layout.ts";
 
 const group = (id: string, name = id, adult = false) => ({ id, name, adult });
 const layout = (part: { adult?: boolean; hidden?: string[]; sort?: Layout["sort"]["live"]; manual?: string[] } = {}): Layout => ({
@@ -75,4 +75,20 @@ test("uçtaki kategori yerinde kalır; en başa ve en sona gidilebilir", () => {
   expect(placed(order, "a", Infinity, hidden)).toEqual(["g", "b", "h", "a"]);
   expect(placed(order, "b", -Infinity, hidden)).toEqual(["b", "g", "a", "h"]);
   expect(placed(order, "yok", 1, hidden)).toEqual(order);
+});
+
+test("geçici olarak listeden kalkan kategori, başkası taşınırken elle sıradaki yerini korur", () => {
+  const manual = ["d", "c", "b", "a"];
+  const now = ["c", "b", "a"]; // d bugün listede yok
+  const next = withAbsent(placed(now, "a", -1, new Set()), manual, 100);
+  expect(next).toEqual(["d", "c", "a", "b"]);
+  const back = ["a", "b", "c", "d"].map((id) => group(id));
+  expect(ids(arrange(back, "live", layout({ sort: "manual", manual: next })).shown)).toBe("d c a b");
+});
+
+test("listede olmayanlar önlerindeki tanıdık kategoriyle taşınır; yer kalmazsa düşer", () => {
+  expect(withAbsent(["b", "a", "yeni"], ["a", "x", "y", "b", "z"], 100)).toEqual(["b", "z", "a", "x", "y", "yeni"]);
+  expect(withAbsent(["b", "a"], ["a", "x", "y", "b", "z", "x"], 4)).toEqual(["b", "a", "x", "y"]);
+  expect(withAbsent(["b", "a"], [], 100)).toEqual(["b", "a"]);
+  expect(withAbsent(["b", "a"], ["x"], 1)).toEqual(["b", "a"]);
 });

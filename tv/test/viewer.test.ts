@@ -293,6 +293,28 @@ test("biten bölüm izlendi olur, dizinin kaydı sıradaki bölüm için durur; 
   expect([continuing(), viewer.progressOf(DIZI)?.episode?.id]).toEqual([[["Dizi A", "d7", 2]], "100"]);
 });
 
+test("son bölümü biten dizi, sağlayıcı yeni bölüm ekleyince devam edilenlere döner", () => {
+  bindAll();
+  viewer.saveProgress(DIZI, 48 * MIN, 50 * MIN, EP);
+  viewer.finish(DIZI);
+  const finished = now;
+  now += DAY;
+  // Sağlayıcının saati saniyedir
+  const listed = (added: number) => bindAll([shelf("fyerli", ...FILMS), shelf("dyerli", { ...DIZI, added })]);
+  for (const added of [0, 7, finished / 1_000 - 60, finished / 1_000]) {
+    listed(added);
+    expect(viewer.continuing).toEqual([]);
+  }
+  listed(finished / 1_000 + 60);
+  expect([continuing(), viewer.continuing[0]!.progress.over]).toEqual([[["Dizi A", "d7", 48]], true]);
+  // Yeni bölümü yokmuş: bir sonraki değişikliğe kadar yine çıkar
+  viewer.finish(DIZI);
+  expect(viewer.continuing).toEqual([]);
+  // Listeden kalkan dizinin yeni bölümü de bilinmez
+  bindAll([shelf("fyerli", ...FILMS)]);
+  expect(viewer.continuing).toEqual([]);
+});
+
 test("izlendi elle değişir; filmi devam edilenlerden çıkarır", () => {
   bindAll();
   viewer.saveProgress(FILMS[0]!, 20 * MIN, 100 * MIN);

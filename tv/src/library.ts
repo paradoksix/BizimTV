@@ -176,7 +176,7 @@ export class Library {
   #unread: readonly Kind[] = [];
   #archiving: Promise<void> | undefined;
   /** En son sorulan sondadır. */
-  readonly #infos = new Map<string, { at: number; info: Promise<Details> }>();
+  readonly #infos = new Map<string, { at: number; added: number; info: Promise<Details> }>();
 
   constructor(options: Options) {
     this.#options = options;
@@ -310,19 +310,21 @@ export class Library {
     if (archive) await saveArchive(archive).catch(() => {});
   }
 
-  /** Film ya da dizinin ayrıntısı; bir süre bellekte durur. Hatası saklanmaz. */
-  info({ id }: Title): Promise<Details> {
+  /** Film ya da dizinin ayrıntısı; bir süre bellekte durur. Hatası ve bölümsüz dizi saklanmaz: sonraki soruşta gelebilir. */
+  info({ id, added }: Title): Promise<Details> {
     const { source, now } = this.#options;
     const known = this.#infos.get(id);
     this.#infos.delete(id);
-    if (known && now() - known.at < INFO_MS) {
+    // Sağlayıcı diziyi yenilemişse yeni bölümü eski ayrıntıda yoktur.
+    if (known && known.added === added && now() - known.at < INFO_MS) {
       this.#infos.set(id, known);
       return known.info;
     }
-    const entry = { at: now(), info: this.#info(source as XtreamSource, id) };
+    const entry = { at: now(), added, info: this.#info(source as XtreamSource, id) };
     this.#infos.set(id, entry);
     if (this.#infos.size > MAX_INFOS) this.#infos.delete(this.#infos.keys().next().value!);
-    entry.info.catch(() => this.#infos.get(id) === entry && this.#infos.delete(id));
+    const forget = () => this.#infos.get(id) === entry && this.#infos.delete(id);
+    entry.info.then(({ episodes }) => episodes?.length === 0 && forget(), forget);
     return entry.info;
   }
 

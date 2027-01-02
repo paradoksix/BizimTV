@@ -187,9 +187,11 @@ export function fresh<M extends Mark>(marks: M[], max: number, now: number): M[]
   return recent.filter((mark) => live.has(mark) || traces.has(mark));
 }
 
-function mergePrefs<P extends object>(a: P, b: P): P {
+/** Yeniden gösterilen kategorinin izi de süresi dolunca düşer; yoksa her gizleyip gösterme süresiz bir kayıt bırakırdı. */
+function mergePrefs<P extends object>(a: P, b: P, now: number): P {
   const [left, right] = [a, b] as [Record<string, Timed<unknown>>, Record<string, Timed<unknown>>];
-  return Object.fromEntries([...new Set([...Object.keys(left), ...Object.keys(right)])].sort().map((key) => [key, newer(left[key], right[key])])) as P;
+  const merged = [...new Set([...Object.keys(left), ...Object.keys(right)])].sort().map((key) => [key, newer(left[key], right[key])] as const);
+  return Object.fromEntries(merged.filter(([key, { value, at }]) => !key.startsWith(HIDE) || value !== null || now - at <= GONE_MS)) as P;
 }
 
 /** Bu sürümün tanımadığı alanlar; ikisinde de varsa iki TV'de aynı olan seçilir. */
@@ -200,7 +202,7 @@ function strangers(a: object, b: object): Fields {
 
 export function mergeProfile(a: ProfilePart, b: ProfilePart, now: number): ProfilePart {
   const lists = Object.fromEntries(LISTS.map((list) => [list, mergeMarks<Mark>(a[list], b[list], LIMITS[list], now)])) as unknown as Pick<ProfilePart, (typeof LISTS)[number]>;
-  return { ...strangers(a, b), ...lists, v: Math.max(a.v, b.v), prefs: mergePrefs(a.prefs, b.prefs) };
+  return { ...strangers(a, b), ...lists, v: Math.max(a.v, b.v), prefs: mergePrefs(a.prefs, b.prefs, now) };
 }
 
 export function mergeShared(a: SharedPart, b: SharedPart, now: number): SharedPart {
@@ -212,7 +214,7 @@ export function mergeShared(a: SharedPart, b: SharedPart, now: number): SharedPa
   const profiles = [...found.values()]
     .filter(({ gone, at }) => !gone || now - at <= GONE_MS)
     .sort((one, other) => one.made - other.made || (one.id < other.id ? -1 : 1));
-  return { ...strangers(a, b), v: Math.max(a.v, b.v), profiles, settings: mergePrefs(a.settings, b.settings) };
+  return { ...strangers(a, b), v: Math.max(a.v, b.v), profiles, settings: mergePrefs(a.settings, b.settings, now) };
 }
 
 export const emptyProfile = (): ProfilePart => ({ v: 1, favorites: [], recent: [], progress: [], watched: [], prefs: {} });

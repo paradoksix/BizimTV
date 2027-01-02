@@ -293,6 +293,31 @@ test("okunamayan ayrıntı hata verir ve saklanmaz; boş ayrıntı hata değildi
   expect(await one.info({ ...film3, id: "f999" })).toEqual({});
 });
 
+test("bölümleri boş gelen dizi saklanmaz, yeniden açınca yeniden sorulur", async () => {
+  let episodes = {};
+  let asked = 0;
+  const f: Fetch = async (url, init) => (url.includes("get_series_info") ? (asked++, Response.json({ info: {}, episodes })) : viaPanel(url, init));
+  const { one } = library(xtream(), f);
+  expect((await one.info(dizi1)).episodes).toEqual([]);
+  episodes = { 1: [{ id: "7", episode_num: 1 }] };
+  expect((await one.info(dizi1)).episodes).toHaveLength(1);
+  expect((await one.info(dizi1)).episodes).toHaveLength(1);
+  expect(asked).toBe(2);
+});
+
+test("sağlayıcı diziyi yenileyince ayrıntısı yeniden sorulur; değişmeyenin bellekteki kalır", async () => {
+  const f = panel();
+  const { one } = library(xtream(), f);
+  const asked = () => f.state.urls.filter((url) => url.includes("info")).length;
+  await one.info(dizi1);
+  await one.refreshArchive();
+  await one.info(dizi1);
+  expect(asked()).toBe(1);
+  await one.info({ ...dizi1, added: 5 });
+  await one.info({ ...dizi1, added: 5 });
+  expect(asked()).toBe(2);
+});
+
 test("bellekte en çok 50 ayrıntı durur", async () => {
   const f = panel();
   const { one } = library(xtream(), f);

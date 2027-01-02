@@ -56,6 +56,22 @@ export function arrange<T extends Group>(groups: readonly T[], section: Section,
 }
 
 /**
+ * Elle dizilen sıranın bugün listede olmayanlarını yenisine taşır: her biri önündeki tanıdık kategorinin ardında durur.
+ * Sağlayıcının bir süre göndermediği kategori dönünce yerini bulur. `most`: yazılabilecek en çok kategori.
+ */
+export function withAbsent(order: readonly string[], before: readonly string[], most: number): string[] {
+  const listed = new Set(order);
+  const beside = new Map<string, string[]>();
+  let previous = "";
+  let room = most - order.length;
+  for (const id of new Set(before)) {
+    if (listed.has(id)) previous = id;
+    else if (room-- > 0) beside.set(previous, [...(beside.get(previous) ?? []), id]);
+  }
+  return [...(beside.get("") ?? []), ...order.flatMap((id) => [id, ...(beside.get(id) ?? [])])];
+}
+
+/**
  * Gizliler dahil bütün sıra; `id`, `by` kadar görünen komşunun ötesine geçer. Komşusu yoksa yerinde kalır.
  * `by`: -1, 1, -Infinity, Infinity.
  */

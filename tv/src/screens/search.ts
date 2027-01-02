@@ -36,6 +36,8 @@ interface Deps {
 export interface SearchScreen extends Screen {
   /** Bundan sonraki gösterilişte yazı alanı açılır. Oynatıcıdan dönüşte odak sonuçlarda kalır. */
   ask(): void;
+  /** Yazılanı ve sonuçları siler; bulunanlar artık gösterilmeyebilir. */
+  forget(): void;
 }
 
 /** Sonuçların bir bölümü. */
@@ -242,6 +244,17 @@ export function searchScreen(deps: Deps): SearchScreen {
     ask: () => {
       wanted = true;
       all = undefined;
+    },
+    forget: () => {
+      clearTimeout(typing);
+      typing = undefined;
+      input.value = "";
+      all = undefined;
+      sections = [];
+      strip.replaceChildren();
+      column = "field";
+      at = 0;
+      draw();
     },
     shown: () => {
       top.tick();
