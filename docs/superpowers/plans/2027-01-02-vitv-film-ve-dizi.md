@@ -1,8 +1,8 @@
 # ViTV uygulaması, 3. dilim (film ve dizi) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
-**Durum:** kullanıcı onayladı (2027-01-02), kodu daha yazılmadı. Görevler `superpowers:executing-plans` ile tek oturumda yapılır, sonunda bağımsız denetim ve güvenlik denetimi yaptırılır.
+**Durum:** kullanıcı onayladı (2027-01-02), kodu yazıldı ve iki denetimden geçti (2027-01-02); TV'de denenmedi. Görevler `superpowers:executing-plans` ile tek oturumda yapılır, sonunda bağımsız denetim ve güvenlik denetimi yaptırılır.
 
 **Goal:** ViTV'de film ve dizi bulunsun, açılsın, kaldığı yerden sürsün; ses ve altyazı seçilsin; uygulama ana sayfayla açılsın.
 
@@ -79,8 +79,8 @@ hiddenShelves(kind: Kind): Shelf[];
 archiveProblem(kind: Kind): boolean; // son okuma başarısız, liste eskisidir
 ```
 
-- [ ] **Testler:** canlı liste `onChange` ile görünür, arşiv sonra gelir ve ikinci kez `onChange` çağırır; canlı liste başarısızsa arşiv yine denenir. Dizi isteği 500 verirse filmler yenilenir, diziler eskisi kalır ve `archiveProblem("series")` doğrudur. Yetişkin rafı `shelves`'te yok, `hiddenShelves`'te var. Ad 200 karaktere, tür 100.000 öğeye sınırlanır. M3U'da istek gitmez, iki tür de boştur. Hesap değişince `arsiv` kaydı silinir ve eski hesabın geç yanıtı yazılmaz.
-- [ ] Commit `Load the films and series behind the channels`
+- [x] **Testler:** canlı liste `onChange` ile görünür, arşiv sonra gelir ve ikinci kez `onChange` çağırır; canlı liste başarısızsa arşiv yine denenir. Dizi isteği 500 verirse filmler yenilenir, diziler eskisi kalır ve `archiveProblem("series")` doğrudur. Yetişkin rafı `shelves`'te yok, `hiddenShelves`'te var. Ad 200 karaktere, tür 100.000 öğeye sınırlanır. M3U'da istek gitmez, iki tür de boştur. Hesap değişince `arsiv` kaydı silinir ve eski hesabın geç yanıtı yazılmaz.
+- [x] Commit `Load the films and series behind the channels`
 
 ### Task 2: Kalınan yer, izlendi, favoriler
 
@@ -107,10 +107,10 @@ isWatched(id: string): boolean;
 export function nextEpisode(episodes: Episode[], after: EpisodeRef): Episode | undefined;
 ```
 
-- [ ] **Testler, kalınan yer:** 60 saniyeden kısa izleme kayıt açmaz; %95'i geçen film `continuing`'den düşer ve izlendi olur; baştan açılan izlenmiş film yeniden `continuing`'e girer. En çok 300 kalınan yer, 3.000 izlendi; taşınca en eskisi düşer. Eski kayıtta (`progress` alanı yok) açılır.
-- [ ] **Testler, kimlik:** kanallardaki dört kural filmlerde ve dizilerde de geçer. Kanal `x12`, film `f12` ve dizi `d12` birbirine karışmaz. Rafı gizlenen film `continuing`'de ve favorilerde çıkmaz, kaydı durur.
-- [ ] **Testler, `nextEpisode` (Review Focus 3):** sezon sonundan sonraki sezonun ilk bölümüne geçer; bölümler karışık sırada gelse de doğru sırayı izler; son bölümde `undefined`. Kayıttaki dosya numarası listede yoksa sezon ve bölüm numarasıyla bulunur; o da yoksa `undefined` döner ve kayıt silinmez.
-- [ ] Commit `Remember where a film was left`
+- [x] **Testler, kalınan yer:** 60 saniyeden kısa izleme kayıt açmaz; %95'i geçen film `continuing`'den düşer ve izlendi olur; baştan açılan izlenmiş film yeniden `continuing`'e girer. En çok 300 kalınan yer, 3.000 izlendi; taşınca en eskisi düşer. Eski kayıtta (`progress` alanı yok) açılır.
+- [x] **Testler, kimlik:** kanallardaki dört kural filmlerde ve dizilerde de geçer. Kanal `x12`, film `f12` ve dizi `d12` birbirine karışmaz. Rafı gizlenen film `continuing`'de ve favorilerde çıkmaz, kaydı durur.
+- [x] **Testler, `nextEpisode` (Review Focus 3):** sezon sonundan sonraki sezonun ilk bölümüne geçer; bölümler karışık sırada gelse de doğru sırayı izler; son bölümde `undefined`. Kayıttaki dosya numarası listede yoksa sezon ve bölüm numarasıyla bulunur; o da yoksa `undefined` döner ve kayıt silinmez.
+- [x] Commit `Remember where a film was left`
 
 ### Task 3: Film oynatma
 
@@ -150,13 +150,13 @@ export class Film {
 }
 ```
 
-- [ ] **Taşıma:** `#lost`, `#await` ve bekçi `Comeback`'e geçer; `broadcast.test.ts` **değişmeden** geçer.
-- [ ] **Testler, konum:** `from` 0'dan büyükse hazır olunca önce `seekTo`, sonra `play`; hata ya da 10 saniyede yanıt gelmezse baştan oynar ve oynarken bir kez daha sarar. `seekTo(0)` çalışmadığı için en küçük konum 1.000 ms'dir; en büyüğü `total - 5.000`.
-- [ ] **Testler, sarma (Review Focus 2):** `seekBy(10_000)` üç kez art arda → son basıştan 400 ms sonra tek `seekTo`, 30 saniye ileri; bu arada `ms` hedefi gösterir, `seeking` doğrudur. Sarma sürerken gelen `toggle` ve `select` bitince uygulanır, `close()` hemen. Geri çağrı 10 saniyede gelmezse sarma bitmiş sayılır. Sarma ve duraklama sırasında donma sayılmaz.
-- [ ] **Testler, kopma:** son konumdan, 6 saniye tamponla ve aynı aralıklarla açılır. Bitime 30 saniyeden az kala gelen "bitti" `ended`'dir, daha erken gelen kopmadır. Duraklamışken kopan film `toggle`'a kadar açılmaz.
-- [ ] **Testler, uyku (Review Focus 1):** `sleep()` kapatır ve `onPlace` çağırır; `wake()` aynı yerde duraklamış açar. `onPlace` oynarken 30 saniyede bir, ayrıca duraklatınca, sarınca, kapatınca ve bitince çağrılır.
-- [ ] **Testler, izler:** `tur`/`tr` → "Türkçe", `eng`/`en` → "İngilizce", boş ya da bilinmeyen → sıra numarası. Ses izi hiç yoksa `silent`. Altyazı seçilmeden gelen metin iletilmez; `<i>Merhaba</i><br>dünya` → iki satır; türü `"1"` olan olay yazıyı siler.
-- [ ] Commit `Play films from where they were left`
+- [x] **Taşıma:** `#lost`, `#await` ve bekçi `Comeback`'e geçer; `broadcast.test.ts` **değişmeden** geçer.
+- [x] **Testler, konum:** `from` 0'dan büyükse hazır olunca önce `seekTo`, sonra `play`; hata ya da 10 saniyede yanıt gelmezse baştan oynar ve oynarken bir kez daha sarar. `seekTo(0)` çalışmadığı için en küçük konum 1.000 ms'dir; en büyüğü `total - 5.000`.
+- [x] **Testler, sarma (Review Focus 2):** `seekBy(10_000)` üç kez art arda → son basıştan 400 ms sonra tek `seekTo`, 30 saniye ileri; bu arada `ms` hedefi gösterir, `seeking` doğrudur. Sarma sürerken gelen `toggle` ve `select` bitince uygulanır, `close()` hemen. Geri çağrı 10 saniyede gelmezse sarma bitmiş sayılır. Sarma ve duraklama sırasında donma sayılmaz.
+- [x] **Testler, kopma:** son konumdan, 6 saniye tamponla ve aynı aralıklarla açılır. Bitime 30 saniyeden az kala gelen "bitti" `ended`'dir, daha erken gelen kopmadır. Duraklamışken kopan film `toggle`'a kadar açılmaz.
+- [x] **Testler, uyku (Review Focus 1):** `sleep()` kapatır ve `onPlace` çağırır; `wake()` aynı yerde duraklamış açar. `onPlace` oynarken 30 saniyede bir, ayrıca duraklatınca, sarınca, kapatınca ve bitince çağrılır.
+- [x] **Testler, izler:** `tur`/`tr` → "Türkçe", `eng`/`en` → "İngilizce", boş ya da bilinmeyen → sıra numarası. Ses izi hiç yoksa `silent`. Altyazı seçilmeden gelen metin iletilmez; `<i>Merhaba</i><br>dünya` → iki satır; türü `"1"` olan olay yazıyı siler.
+- [x] Commit `Play films from where they were left`
 
 ### Task 4: Raflar
 
@@ -173,10 +173,10 @@ export class PosterRow { constructor(host: HTMLElement, options: { draw(item: Li
 export function shelvesScreen(deps: { kind: Kind; /* raflar, resimler, ışık, menü */ onOpen(title: Title): void }): Screen & { update(): void };
 ```
 
-- [ ] **Davranış ve tarayıcı testi:** menü "Canlı TV", "Filmler", "Diziler", "Ara" olur; listesi olmayan tür menüde çıkmaz (M3U). Afiş 220×330, aralık 24; seçili afiş beyaz çerçevelidir. Üstte seçili filmin adı (104 px, en çok iki satır), yılı ve rafı; ışık afişten gelir. Afişi olmayanda kutuda ad yazar.
-- [ ] Yukarı ve Aşağı raf değiştirir, her raf yerini hatırlar; ilk rafta Yukarı menüye çıkar. Kalınan yeri olan afişin altında ilerleme çizgisi, izlenende küçük işaret durur. Sarı favoriyi değiştirir; OK ayrıntıyı açar.
-- [ ] **Testler (Review Focus 5):** `buyuk-arsiv` hesabında (4.000 film) 60 basış boyunca istenen afiş yalnızca durulan yerdekilerdir; DOM'da en çok üç raf ve raf başına en çok 12 afiş bulunur; liste yenilenince odak kimliğiyle korunur.
-- [ ] Commit `Browse films and series by shelf`
+- [x] **Davranış ve tarayıcı testi:** menü "Canlı TV", "Filmler", "Diziler", "Ara" olur; listesi olmayan tür menüde çıkmaz (M3U). Afiş 220×330, aralık 24; seçili afiş beyaz çerçevelidir. Üstte seçili filmin adı (104 px, en çok iki satır), yılı ve rafı; ışık afişten gelir. Afişi olmayanda kutuda ad yazar.
+- [x] Yukarı ve Aşağı raf değiştirir, her raf yerini hatırlar; ilk rafta Yukarı menüye çıkar. Kalınan yeri olan afişin altında ilerleme çizgisi, izlenende küçük işaret durur. Sarı favoriyi değiştirir; OK ayrıntıyı açar.
+- [x] **Testler (Review Focus 5):** `buyuk-arsiv` hesabında (4.000 film) 60 basış boyunca istenen afiş yalnızca durulan yerdekilerdir; DOM'da en çok üç raf ve raf başına en çok 12 afiş bulunur; liste yenilenince odak kimliğiyle korunur.
+- [x] Commit `Browse films and series by shelf`
 
 ### Task 5: Film ve dizi ayrıntısı
 
@@ -192,10 +192,10 @@ export function titleScreen(deps: { title: Title; kind: Kind; info(): Promise<In
   onPlay(from: number, episode?: Episode): void; /* viewer, resimler, ışık */ }): Screen;
 ```
 
-- [ ] **Film:** geniş görsel (yoksa afişin ışığı), ad, yıl, süre, tür, özet (dört satır), oyuncular. Düğmeler: kalınan yer varsa "Devam et" ve kalan süre, "Baştan başlat"; yoksa "Oynat". "Favori", "İzlendi". Ayrıntı gelmeden de ad ve "Oynat" kullanılabilir.
-- [ ] **Dizi:** aynı üst bölüm; solda sezonlar, sağda bölümler (numara, ad, izlendi işareti, ilerleme). İlk odak sıradaki bölümdedir; hiç izlenmemişse ilk bölümde.
-- [ ] **Testler:** ayrıntı isteği hata verirse filmde "Oynat" çalışır, dizide "Bölümler okunamadı" ve "Yeniden dene" yazar; bölümü olmayan dizide "Bu dizinin bölümü yok" yazar; ikisinde de kalınan yer silinmez (Review Focus 3). Geç gelen ayrıntı başka filmin ekranında görünmez. Uydurma ad `<img src=x onerror=…>` metin olarak kalır.
-- [ ] Commit `Show the details of a film and a series`
+- [x] **Film:** geniş görsel (yoksa afişin ışığı), ad, yıl, süre, tür, özet (dört satır), oyuncular. Düğmeler: kalınan yer varsa "Devam et" ve kalan süre, "Baştan başlat"; yoksa "Oynat". "Favori", "İzlendi". Ayrıntı gelmeden de ad ve "Oynat" kullanılabilir.
+- [x] **Dizi:** aynı üst bölüm; solda sezonlar, sağda bölümler (numara, ad, izlendi işareti, ilerleme). İlk odak sıradaki bölümdedir; hiç izlenmemişse ilk bölümde.
+- [x] **Testler:** ayrıntı isteği hata verirse filmde "Oynat" çalışır, dizide "Bölümler okunamadı" ve "Yeniden dene" yazar; bölümü olmayan dizide "Bu dizinin bölümü yok" yazar; ikisinde de kalınan yer silinmez (Review Focus 3). Geç gelen ayrıntı başka filmin ekranında görünmez. Uydurma ad `<img src=x onerror=…>` metin olarak kalır.
+- [x] Commit `Show the details of a film and a series`
 
 ### Task 6: Film oynatıcı
 
@@ -203,41 +203,41 @@ export function titleScreen(deps: { title: Title; kind: Kind; info(): Promise<In
 
 **Interfaces — Produces:** `ayarlar` kaydına `audio?: string; subtitle?: string` (dil kodu; `subtitle` yoksa kapalı). `Action`'a `"red" | "green"`, `KEYS`'e `ColorF0Red`, `ColorF1Green`.
 
-- [ ] **Davranış ve tarayıcı testi** (tasarımdaki "Oynatırken tuşlar", film sütunu): OK duraklatır ve oynatır; Sol ve Sağ 10 saniye sarar, denetimler açılır; Yukarı ve Aşağı denetimleri açar. İlk odak ilerleme çizgisidir, orada OK yine duraklatır. Duraklamışken denetimler kapanmaz. Geri önce denetimleri kapatır, sonra ayrıntıya döner ve filmi kapatır.
-- [ ] Denetimler: ad (bölümde "2. sezon 5. bölüm"), geçen ve kalan süre, ilerleme çizgisi; "Ses", "Altyazı", "Görüntü", bölümde "Sonraki bölüm". Kırmızı ses, yeşil altyazı, mavi görüntü seçeneklerini açar. Tek ses varsa "Ses", altyazı yoksa "Altyazı" düğmesi görünmez. Uzun liste kaydırılır. Seçim hemen uygulanır, dili kasaya yazılır ve sonraki filmde kendiliğinden seçilir.
-- [ ] Altyazı altta ortada, 44 px, koyu gölgeli; denetimler açıkken üste kayar. Ekran koruyucu oynarken kapalı, duraklayınca açıktır. Canlı yayında birden çok ses varsa denetimlere "Ses" eklenir.
-- [ ] **Testler (Review Focus 1, 4):** canlı yayın arkadayken film açılınca TV'ye giden komut sırası `stop`, `close`, `open`'dır ve canlı yayın geri gelmez; film sürerken gizlenme olayı, sonra dönüş → aynı yerde duraklamış; uygulama yeniden açılınca "Devam et" doğru süreyi gösterir. Çalınamayan seste "TV bu yayının sesini çalamıyor."
-- [ ] Commit `Control a film with the remote`
+- [x] **Davranış ve tarayıcı testi** (tasarımdaki "Oynatırken tuşlar", film sütunu): OK duraklatır ve oynatır; Sol ve Sağ 10 saniye sarar, denetimler açılır; Yukarı ve Aşağı denetimleri açar. İlk odak ilerleme çizgisidir, orada OK yine duraklatır. Duraklamışken denetimler kapanmaz. Geri önce denetimleri kapatır, sonra ayrıntıya döner ve filmi kapatır.
+- [x] Denetimler: ad (bölümde "2. sezon 5. bölüm"), geçen ve kalan süre, ilerleme çizgisi; "Ses", "Altyazı", "Görüntü", bölümde "Sonraki bölüm". Kırmızı ses, yeşil altyazı, mavi görüntü seçeneklerini açar. Tek ses varsa "Ses", altyazı yoksa "Altyazı" düğmesi görünmez. Uzun liste kaydırılır. Seçim hemen uygulanır, dili kasaya yazılır ve sonraki filmde kendiliğinden seçilir.
+- [x] Altyazı altta ortada, 44 px, koyu gölgeli; denetimler açıkken üste kayar. Ekran koruyucu oynarken kapalı, duraklayınca açıktır. Canlı yayında birden çok ses varsa denetimlere "Ses" eklenir.
+- [x] **Testler (Review Focus 1, 4):** canlı yayın arkadayken film açılınca TV'ye giden komut sırası `stop`, `close`, `open`'dır ve canlı yayın geri gelmez; film sürerken gizlenme olayı, sonra dönüş → aynı yerde duraklamış; uygulama yeniden açılınca "Devam et" doğru süreyi gösterir. Çalınamayan seste "TV bu yayının sesini çalamıyor."
+- [x] Commit `Control a film with the remote`
 
 ### Task 7: Sonraki bölüm
 
 **Files:** Modify `tv/src/screens/film.ts`, `title.ts`, `app.ts`, `app.css`, `uygulama.cjs`.
 
-- [ ] **Davranış ve tarayıcı testi:** bölüm bitince izlendi olur, "Sıradaki: 6. bölüm" ve 8'den geri sayım çıkar; OK hemen açar, Geri vazgeçirir ve ayrıntıya döner. Sayım sürerken Ana Ekran'a çıkılırsa bölüm açılmaz. Son bölümde ve filmde bitince ayrıntıya dönülür. "Sonraki bölüm" düğmesi beklemeden geçer, izlenen bölümün yerini kaydeder. Seçilen ses ve altyazı dili sonraki bölümde de geçerlidir.
-- [ ] Commit `Go on with the next episode`
+- [x] **Davranış ve tarayıcı testi:** bölüm bitince izlendi olur, "Sıradaki: 6. bölüm" ve 8'den geri sayım çıkar; OK hemen açar, Geri vazgeçirir ve ayrıntıya döner. Sayım sürerken Ana Ekran'a çıkılırsa bölüm açılmaz. Son bölümde ve filmde bitince ayrıntıya dönülür. "Sonraki bölüm" düğmesi beklemeden geçer, izlenen bölümün yerini kaydeder. Seçilen ses ve altyazı dili sonraki bölümde de geçerlidir.
+- [x] Commit `Go on with the next episode`
 
 ### Task 8: Ana sayfa ve gezinme
 
 **Files:** Create `tv/src/screens/home.ts`. Modify `tv/src/screens/menu.ts`, `live.ts`, `app.ts`, `app.css`, `tv/test/navigation.test.ts`, `uygulama.cjs`.
 
-- [ ] **Davranış ve tarayıcı testi:** uygulama ana sayfayla açılır. Üstte en son izlenen film, bölüm ya da kanal tam ekran ve "Devam et" (kanalda "İzle"); geçmiş yoksa yeni eklenen bir film. Altında doluysa "İzlemeye devam et", "Favori kanallar", "Son kanallar", "Yeni filmler". Hiçbiri yoksa (M3U, yeni hesap) "Kanallara göz at" düğmesi; ekran odaksız kalmaz.
-- [ ] Menü: "Ana sayfa", "Canlı TV", "Filmler", "Diziler", "Ara". Canlı TV'den Geri ana sayfaya döner ve yayını kapatır; Filmler ve Diziler'den de Geri ana sayfaya döner; ana sayfada Geri çıkışı sorar. Yayının üstünde açılan listede Geri yine yayına döner. "İzlemeye devam et"ten OK doğrudan oynatır, Geri ana sayfaya döner.
-- [ ] Ana sayfaya girmek ve gezinmek yayın başlatmaz. Kayıtlı listeyle ilk çizim Chromium 120'de 1 saniyenin altındadır. Sorun satırı ("Yeniden dene", "Hesabı değiştir") ana sayfada da çıkar.
-- [ ] **Testler (Review Focus 4):** ana sayfadaki favori kanaldan açılan yayın sürerken Filmler'e geçilip film açılır: aynı anda tek bağlantı. 1. ve 2. dilimin tarayıcı testleri yeni açılış ekranına göre güncellenir, denetledikleri davranış değişmez.
-- [ ] Commit `Open the app with a home page`
+- [x] **Davranış ve tarayıcı testi:** uygulama ana sayfayla açılır. Üstte en son izlenen film, bölüm ya da kanal tam ekran ve "Devam et" (kanalda "İzle"); geçmiş yoksa yeni eklenen bir film. Altında doluysa "İzlemeye devam et", "Favori kanallar", "Son kanallar", "Yeni filmler". Hiçbiri yoksa (M3U, yeni hesap) "Kanallara göz at" düğmesi; ekran odaksız kalmaz.
+- [x] Menü: "Ana sayfa", "Canlı TV", "Filmler", "Diziler", "Ara". Canlı TV'den Geri ana sayfaya döner ve yayını kapatır; Filmler ve Diziler'den de Geri ana sayfaya döner; ana sayfada Geri çıkışı sorar. Yayının üstünde açılan listede Geri yine yayına döner. "İzlemeye devam et"ten OK doğrudan oynatır, Geri ana sayfaya döner.
+- [x] Ana sayfaya girmek ve gezinmek yayın başlatmaz. Kayıtlı listeyle ilk çizim Chromium 120'de 1 saniyenin altındadır. Sorun satırı ("Yeniden dene", "Hesabı değiştir") ana sayfada da çıkar.
+- [x] **Testler (Review Focus 4):** ana sayfadaki favori kanaldan açılan yayın sürerken Filmler'e geçilip film açılır: aynı anda tek bağlantı. 1. ve 2. dilimin tarayıcı testleri yeni açılış ekranına göre güncellenir, denetledikleri davranış değişmez.
+- [x] Commit `Open the app with a home page`
 
 ### Task 9: Film ve dizide arama
 
 **Files:** Modify `tv/src/screens/search.ts`, `app.ts`, `app.css`, `uygulama.cjs`.
 
-- [ ] **Davranış ve tarayıcı testi:** sonuçlar "Kanallar" (liste), "Filmler" ve "Diziler" (afiş rafı) bölümlerinde gelir; boş bölüm çıkmaz. Aşağı bölümler arasında geçer. Film ve dizide OK ayrıntıyı açar, Geri sonuçlara döner. Gizli raflar aranmaz. 20.000 kanal, 4.000 film ve 2.000 dizide sonuç yazma beklemesi dışında 300 ms'den kısadır.
-- [ ] Commit `Search films and series too`
+- [x] **Davranış ve tarayıcı testi:** sonuçlar "Kanallar" (liste), "Filmler" ve "Diziler" (afiş rafı) bölümlerinde gelir; boş bölüm çıkmaz. Aşağı bölümler arasında geçer. Film ve dizide OK ayrıntıyı açar, Geri sonuçlara döner. Gizli raflar aranmaz. 20.000 kanal, 4.000 film ve 2.000 dizide sonuç yazma beklemesi dışında 300 ms'den kısadır.
+- [x] Commit `Search films and series too`
 
 ### Task 10: Denetim ve TV'de deneme
 
 **Files:** Modify `docs/vitv-yol-haritasi.md`.
 
-- [ ] **Step 1: Bağımsız denetim** (`superpowers:requesting-code-review`) ve güvenlik denetimi. Bulgular düzeltilir; `npm run check`, `npm run e2e`, `npm run tv:e2e` yeniden geçer.
+- [x] **Step 1: Bağımsız denetim** (`superpowers:requesting-code-review`) ve güvenlik denetimi. Bulgular düzeltilir; `npm run check`, `npm run e2e`, `npm run tv:e2e` yeniden geçer.
 - [ ] **Step 2: TV'ye kurma, kullanıcıya sorulur** (`tvde-dene`). Kurulum hesabı, favorileri ve kalınan yerleri siler.
 - [ ] **Step 3: TV'de bakılacaklar:**
   - Afişler geliyor, raflarda gezinme akıcı, yazı ve çerçeve uzaktan seçiliyor.
