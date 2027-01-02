@@ -108,7 +108,7 @@ export function searchScreen(deps: Deps): SearchScreen {
         const box = make("logo");
         blankLogo(box, channel);
         const row = make("kanal", "", make("no", String(channel.no ?? "")), box, make("ad", channel.name), make("kategori-adi", category));
-        logos.add(row, box, channel);
+        logos.add(box, channel);
         return row;
       },
     });

@@ -4338,6 +4338,119 @@ async function run() {
     await one.close();
   }
 
+  /** Uzun bir akşam: kanallar, filmler, profiller ve raflar; sayfa ağırlaşmaz. */
+  async function longEvening() {
+    const one = await newTv();
+    const { page, key, focused, tv } = one;
+    await withPosters(page);
+    // Açık zamanlayıcılar sayılır; saatin taklidi önceden yüklenmiştir
+    await page.addInitScript(() => {
+      const open = new Map();
+      window.openTimers = () => [...open.values()].sort();
+      for (const [set, clear, once] of [["setTimeout", "clearTimeout", true], ["setInterval", "clearInterval", false]]) {
+        const [real, stop] = [window[set], window[clear]];
+        window[set] = (work, ms, ...rest) => {
+          const id = real(() => { if (once) open.delete(id); work(...rest); }, ms);
+          open.set(id, `${set} ${ms}`);
+          return id;
+        };
+        window[clear] = (id) => { open.delete(id); stop(id); };
+      }
+    });
+    await one.open();
+    await one.approve("buyuk-arsiv");
+    await homeReady(one);
+    await archived(one);
+    await tv(() => { window.tv.delay = 0; window.tv.seekDelay = 0; });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Performance.enable");
+    const run = (ms) => page.clock.runFor(ms);
+    const press = (name, times = 1) => tv(([keyCode, count]) => {
+      for (let i = 0; i < count; i++) document.body.dispatchEvent(new KeyboardEvent("keydown", { keyCode, bubbles: true, cancelable: true }));
+    }, [KEYS[name], times]);
+    const playingNow = () => page.waitForFunction(() => window.tv.state === "PLAYING" && document.body.classList.contains("oynuyor"));
+
+    async function channels(count) {
+      await tab(one, "Canlı TV");
+      await page.waitForSelector(".canli .kanal");
+      await press("ok");
+      for (let i = 0; i < count; i++) {
+        await press("next");
+        await run(600);
+      }
+      await playingNow();
+      await press("back");
+      await tab(one, "Ana sayfa");
+      await homeReady(one);
+    }
+    async function films(count) {
+      await tab(one, "Filmler");
+      await focused("Uydurma Film");
+      for (let i = 0; i < count; i++) {
+        await press("ok");
+        await focused("Oynat");
+        await press("ok");
+        await run(400);
+        await playingNow();
+        await press("back", 2);
+        await focused("Uydurma Film");
+        await press(i % 20 < 10 ? "right" : "left");
+      }
+      await press("back");
+      await homeReady(one);
+    }
+    async function profiles(count) {
+      for (let i = 0; i < count; i++) {
+        await toPeople(one);
+        await press(i % 2 ? "left" : "right");
+        await press("ok");
+        await homeReady(one);
+      }
+    }
+    async function wandering(steps) {
+      await tab(one, "Diziler");
+      await page.waitForFunction(() => [...document.querySelectorAll(".raf-ekrani .odak")].some((el) => el.checkVisibility())); // raflar son yerini hatırlar
+      // Her 25 adımda durulur; afişler o zaman yüklenir
+      for (let i = 0; i < steps / 25; i++) {
+        await press(["right", "down", "left", "down", "right", "up", "left", "up"][i % 8], 25);
+        await run(300);
+      }
+      await tab(one, "Ana sayfa");
+      await homeReady(one);
+    }
+    const measure = async () => {
+      await run(10_000);
+      await page.waitForTimeout(200);
+      for (let i = 0; i < 2; i++) await cdp.send("HeapProfiler.collectGarbage");
+      const { metrics } = await cdp.send("Performance.getMetrics");
+      const of = (name) => metrics.find((metric) => metric.name === name).value;
+      return { nodes: of("Nodes"), listeners: of("JSEventListeners"), heapMb: of("JSHeapUsedSize") / 1e6, timers: await tv(() => window.openTimers()), drawn: await tv(() => document.querySelectorAll("*").length) };
+    };
+    /** Ekranların hepsi bir kez açılınca oluşanlar sızıntı değildir. */
+    await toPeople(one);
+    await addPerson(one, "Ayşe");
+    await press("left", 3);
+    await press("ok");
+    await homeReady(one);
+    const evening = async (scale) => {
+      await channels(200 * scale);
+      await films(50 * scale);
+      await profiles(20 * scale);
+      await wandering(2_000 * scale);
+    };
+    await evening(0.1);
+    const before = await measure();
+    await evening(1);
+    const after = await measure();
+    const brief = ({ timers, heapMb, ...rest }) => JSON.stringify({ ...rest, heapMb: Math.round(heapMb * 10) / 10, timers: timers.length });
+    console.log(`uzun akşam: önce ${brief(before)}, sonra ${brief(after)}`);
+    assert.ok(after.nodes <= before.nodes * 1.2, `öğe: ${before.nodes} → ${after.nodes}`);
+    assert.ok(after.listeners <= before.listeners + 10, `dinleyici: ${before.listeners} → ${after.listeners}`);
+    assert.ok(after.heapMb <= before.heapMb + 20, `bellek: ${before.heapMb} → ${after.heapMb} MB`);
+    assert.deepEqual(after.timers, before.timers);
+    await one.close();
+  }
+
   /** Ayarlar: yedek, hesabı değiştirme ve silme, her şeyi silme. */
   async function managing() {
     await mobile.erase();
@@ -4517,7 +4630,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   const first = chosen(wholeWay, lostAnswer);
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people, ownCategories, hidingByKey, hidingPlayed, sortingByKey, hidingInBigList, groupSettings, adultCategories, manyGroups, tuning, about, journal, diagnosis, crashing, focusless, adultPlaying);
+  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people, ownCategories, hidingByKey, hidingPlayed, sortingByKey, hidingInBigList, groupSettings, adultCategories, manyGroups, tuning, about, journal, diagnosis, crashing, focusless, longEvening, adultPlaying);
   const mine = queue.splice(0).filter((_, i) => i % PARTS === PART - 1);
   queue.push(...mine);
   if (PART === PARTS) for (const trial of first) await timed(trial);

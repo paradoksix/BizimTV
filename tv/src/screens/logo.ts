@@ -1,4 +1,5 @@
 import type { Channel } from "../../../src/core/types.ts";
+import { Awaiting } from "../awaiting.ts";
 import { colorOf, initials, type Light, type Pictures } from "../pictures.ts";
 
 /**
@@ -50,9 +51,9 @@ interface Options {
 }
 
 /** Uzun listenin logoları ve seçili kanalın ışığı. */
-export function logoRows({ pictures, light, width, height, lit }: Options): { add(row: HTMLElement, box: HTMLElement, channel: Channel): void; settle(): void; glow(): Promise<void>; stop(): void } {
+export function logoRows({ pictures, light, width, height, lit }: Options): { add(box: HTMLElement, channel: Channel): void; settle(): void; glow(): Promise<void>; stop(): void } {
   /** Çizilmiş ama logosu gelmemiş satırlar. Kaydırma isteği iptal edebilir; gelene kadar her duruşta yeniden istenir. */
-  const bare = new Map<HTMLElement, { row: HTMLElement; channel: Channel }>();
+  const bare = new Awaiting<Channel>();
   let settling: ReturnType<typeof setTimeout> | undefined;
 
   async function glow(): Promise<void> {
@@ -63,15 +64,12 @@ export function logoRows({ pictures, light, width, height, lit }: Options): { ad
   }
 
   return {
-    add: (row, box, channel) => void bare.set(box, { row, channel }),
+    add: (box, channel) => bare.add(box, channel),
     settle: () => {
       clearTimeout(settling);
       pictures.cancel();
       settling = setTimeout(() => {
-        for (const [box, { row, channel }] of bare) {
-          if (!row.isConnected) bare.delete(box);
-          else void drawLogo(box, channel, pictures, width, height).then((drawn) => drawn && bare.delete(box));
-        }
+        for (const [box, channel] of bare.shown()) void drawLogo(box, channel, pictures, width, height).then((drawn) => drawn && bare.delete(box));
         void glow();
       }, SETTLE_MS);
     },

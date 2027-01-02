@@ -112,7 +112,7 @@ export function homeScreen(deps: Deps): Screen & { update(): void; /** Program b
     blankLogo(box, item.channel);
     const card = make("kanal-karti", "", box, make("ad", item.channel.name));
     card.setAttribute("aria-label", item.channel.name);
-    logos.add(card, box, item.channel);
+    logos.add(box, item.channel);
     return card;
   }
 

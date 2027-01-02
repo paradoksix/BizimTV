@@ -1,3 +1,4 @@
+import { Awaiting } from "../awaiting.ts";
 import { make } from "../navigation.ts";
 import { fetchPoster, type Light, type Pictures } from "../pictures.ts";
 import { isDone, type ListedTitle } from "../viewer.ts";
@@ -67,7 +68,7 @@ export function wideImage(host: HTMLElement): { show(url: string): Promise<void>
 /** Afiş kartları ve ışık. Gelmeyen afişin yerinde ad yazar. */
 export function posters({ pictures, light, placeOf, isWatched, lit }: Deps): Posters {
   /** Çizilmiş ama afişi gelmemiş kartlar; gelene kadar her duruşta yeniden istenir. */
-  const bare = new Map<HTMLElement, { box: HTMLElement; url: string }>();
+  const bare = new Awaiting<{ box: HTMLElement; url: string }>();
   let settling: ReturnType<typeof setTimeout> | undefined;
   const want = (url: string) => pictures.want(url, POSTER.width, POSTER.height);
 
@@ -105,7 +106,7 @@ export function posters({ pictures, light, placeOf, isWatched, lit }: Deps): Pos
       if (title?.poster) {
         // Ad, afiş gelmeyeceği anlaşılınca yazılır; her kaydırmada yanıp sönerdi.
         box.classList.add("bekliyor");
-        bare.set(el, { box, url: title.poster });
+        bare.add(el, { box, url: title.poster });
       }
       return el;
     },
@@ -115,9 +116,8 @@ export function posters({ pictures, light, placeOf, isWatched, lit }: Deps): Pos
       settling = setTimeout(() => {
         // Işık ve seçili raf önce gelir.
         void glow();
-        const waiting = [...bare].filter(([el]) => el.isConnected || !bare.delete(el));
         const here = (el: HTMLElement) => (el.closest(".raf")?.querySelector(".odak") ? 0 : 1);
-        for (const [el, one] of waiting.sort(([a], [b]) => here(a) - here(b))) void fill(el, one);
+        for (const [el, one] of bare.shown().sort(([a], [b]) => here(a) - here(b))) void fill(el, one);
       }, SETTLE_MS);
     },
     glow,

@@ -137,7 +137,7 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
       const box = make("logo");
       blankLogo(box, channel);
       const row = make("kanal", "", make("no", String(channel.no ?? "")), box, make("ad", name), make("suruyor"), make("yildiz"));
-      logos.add(row, box, channel);
+      logos.add(box, channel);
       drawn.set(row, channel);
       mark(row, channel);
       return row;

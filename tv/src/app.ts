@@ -9,7 +9,7 @@ import { checkText, Guide } from "./guide.ts";
 import { Journal, plainCode, type Where } from "./journal.ts";
 import { COLORS } from "./merge.ts";
 import { placed } from "./layout.ts";
-import { connect, Library, SECTIONS, streams, tvFetch } from "./library.ts";
+import { connect, Library, recorded, SECTIONS, streams, tvFetch } from "./library.ts";
 import { actionOf, inField, KEYS, Navigator } from "./navigation.ts";
 import { acknowledge, newDeviceKey, newProfileId } from "./pairing.ts";
 import { fetchPicture, fetchPoster, Light, Pictures } from "./pictures.ts";
@@ -1115,7 +1115,7 @@ async function main(): Promise<void> {
         // Beklerken hesap silinmiş ya da değişmiş olabilir; listesi kasaya yazılmaz.
         if (account !== mine) return;
         mine.library = library(mine, list);
-        await vault.write("liste", list).catch(() => {});
+        await vault.write("liste", recorded(list)).catch(() => {});
       }
     } catch (error) {
       mine.problem = error instanceof SourceError ? error.code : "bad_response";

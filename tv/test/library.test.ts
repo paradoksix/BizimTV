@@ -149,6 +149,46 @@ test("sağlayıcının çok uzun adları kısaltılır, aşırı büyük liste a
   await expect(connect(xtream(), serve(many), DAY)).rejects.toMatchObject({ code: "too_large" });
 });
 
+/** Kanalları verilen gibi gönderen sağlayıcı. */
+const channels = (count: number, more: (i: number) => object = () => ({})): Fetch => async (url, init) => {
+  const action = new URL(url).searchParams.get("action");
+  if (action === "get_live_categories") return Response.json(Array.from({ length: 200 }, (_, i) => ({ category_id: `${i}`, category_name: `Kategori ${i}` })));
+  return action === "get_live_streams" ? Response.json(Array.from({ length: count }, (_, i) => ({ stream_id: i, name: `Uydurma Kanal ${i}`, category_id: `${i % 200}`, ...more(i) }))) : viaPanel(url, init);
+};
+const wide = (f: Fetch): Fetch => Object.assign(f, { maxBytes: 512 * 1024 * 1024 });
+const sizeOf = (value: unknown) => JSON.stringify(value).length;
+const all = (list: LiveList) => list.categories.flatMap((category) => category.channels);
+
+test("olağan büyük listenin kaydı eksiksizdir", async () => {
+  const { one, kept } = library(xtream(), wide(channels(20_000, (i) => ({ stream_icon: `http://logo.example/kanal/${i}.png` }))));
+  await one.refresh();
+  expect([all(kept[0]!).length, all(kept[0]!).filter(({ logo }) => logo).length, one.categories.length]).toEqual([20_000, 20_000, 200]);
+});
+
+test("şişirilmiş listenin kaydı sınırlıdır: önce logolar düşer, bu açılışta kanalların hepsi durur", async () => {
+  const { one, kept } = library(xtream(), wide(channels(100_000, (i) => ({ stream_icon: `http://logo.example/${"a".repeat(2_000)}${i}` }))));
+  await one.refresh();
+  expect(sizeOf(kept[0])).toBeLessThan(11_000_000);
+  const [saved, shown] = [all(kept[0]!), one.categories.flatMap((category) => category.channels)];
+  expect([saved.length, shown.length, shown.filter(({ logo }) => logo).length]).toEqual([100_000, 100_000, 100_000]);
+  const left = saved.filter(({ logo }) => logo).length;
+  expect(left).toBeGreaterThan(0);
+  expect(left).toBeLessThan(5_000);
+  expect(kept[0]!.at).toBe(one.at);
+});
+
+test("logosuz da sığmayan listenin kaydından sondaki kanallar düşer; boşalan kategori kalmaz", async () => {
+  const lines = Array.from({ length: 30_000 }, (_, i) => `#EXTINF:-1 group-title="Kategori ${Math.floor(i / 100)}",Kanal ${i}\nhttp://yayin.example/${"b".repeat(1_500)}/${i}.ts`);
+  const { one, kept } = library({ kind: "m3u", url: "http://liste.example/a.m3u" }, wide(async () => new Response(`#EXTM3U\n${lines.join("\n")}`)));
+  await one.refresh();
+  expect(sizeOf(kept[0])).toBeLessThan(11_000_000);
+  const saved = all(kept[0]!);
+  expect(saved.length).toBeGreaterThan(5_000);
+  expect(saved.at(-1)!.name).toBe(`Kanal ${saved.length - 1}`);
+  expect([one.categories.length, kept[0]!.categories.every((category) => category.channels.length > 0)]).toEqual([300, true]);
+  expect(one.categories.flatMap((category) => category.channels).length).toBe(30_000);
+});
+
 const names = (one: Library, kind: "movie" | "series") => one.shelves(kind).map(({ name }) => name);
 
 test("film ve diziler kanallardan sonra gelir; yetişkin rafı ayrı durur", async () => {

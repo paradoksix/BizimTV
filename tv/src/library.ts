@@ -35,10 +35,10 @@ function bounded(categories: Category[]): Category[] {
   return categories;
 }
 
-/** Bir türün kayıtta tutabileceği karakter. Kayıt her açılışta çözülür; şişirilmiş bir liste uygulamayı açılmaz kılabilirdi. */
-const MAX_ARCHIVE = 10_000_000;
-/** Bir öğenin adı ve afişi dışında kapladığı yer. */
-const TITLE_SIZE = 60;
+/** Kanalların ya da bir türün kayıtta tutabileceği karakter. Kayıt her açılışta çözülür; şişirilmiş bir liste uygulamayı açılmaz kılabilirdi. */
+const MAX_RECORD = 10_000_000;
+/** Bir öğenin adı ve adresleri dışında kapladığı yer. */
+const ITEM_SIZE = 60;
 /** Kimlik favorilerde ve kalınan yerlerde de saklanır. */
 const MAX_ID = 32;
 /** Uzun bir dizinin ayrıntısı da bunun çok altındadır. */
@@ -47,7 +47,7 @@ const MAX_INFO_BYTES = 4 * 1024 * 1024;
 /** Fazlası alınmaz; raflar sırasıyla dolar. Yer yetmezse önce afişler, sonra filmler düşer. */
 function boundedShelves(shelves: Shelf[]): Shelf[] {
   let left = MAX_TITLES;
-  let room = MAX_ARCHIVE;
+  let room = MAX_RECORD;
   for (const shelf of shelves) {
     shelf.name = shelf.name.slice(0, MAX_NAME);
     shelf.titles = shelf.titles.filter(({ id }) => id.length <= MAX_ID && left-- > 0);
@@ -55,12 +55,24 @@ function boundedShelves(shelves: Shelf[]): Shelf[] {
       title.name = title.name.slice(0, MAX_NAME);
       if (title.poster && title.poster.length > MAX_ADDRESS) delete title.poster;
     }
-    shelf.titles = shelf.titles.filter(({ id, name }) => (room -= TITLE_SIZE + id.length + name.length) >= 0);
+    shelf.titles = shelf.titles.filter(({ id, name }) => (room -= ITEM_SIZE + id.length + name.length) >= 0);
   }
   for (const title of shelves.flatMap(({ titles }) => titles)) {
     if (title.poster && (room -= title.poster.length + 12) < 0) delete title.poster;
   }
   return shelves.filter(({ titles }) => titles.length > 0);
+}
+
+/** Kasaya yazılacak liste. Yer yetmezse önce logolar, sonra sondaki kanallar düşer; eldeki liste değişmez. */
+export function recorded(list: LiveList): LiveList {
+  let room = MAX_RECORD;
+  const categories = list.categories.map((category) => ({
+    ...category,
+    channels: category.channels.filter(({ id, name, url = "" }) => (room -= ITEM_SIZE + id.length + name.length + url.length) >= 0),
+  }));
+  const lean = ({ logo, ...channel }: Channel): Channel => channel;
+  for (const category of categories) category.channels = category.channels.map((channel) => (channel.logo && (room -= channel.logo.length + 10) < 0 ? lean(channel) : channel));
+  return { ...list, categories: categories.filter(({ channels }) => channels.length > 0) };
 }
 
 async function read(source: Source, f: Fetch, now: number): Promise<LiveList> {
@@ -251,7 +263,7 @@ export class Library {
     }
     onChange();
     // Kaydedilemeyen liste bu açılışta yine kullanılır.
-    if (list) await save(list).catch(() => {});
+    if (list) await save(recorded(list)).catch(() => {});
   }
 
   /** Görünen raflar. */
