@@ -1,3 +1,4 @@
+import type { BackupState } from "../backup.ts";
 import { LongList } from "../long-list.ts";
 import { make, type Screen } from "../navigation.ts";
 import type { Light } from "../pictures.ts";
@@ -11,6 +12,32 @@ interface Deps {
   light: Light;
   settings(): TvSettings;
   onChange(change: Partial<TvSettings>): void;
+  /** Açık profilin adı ve profil sayısı. */
+  profile(): { name: string; count: number };
+  onPeople(): void;
+  backup(): BackupState;
+  /** TV daha önce sunucuya bağlanmıştı. */
+  wasLinked(): boolean;
+  /** Hemen yedekler; bağlı değilse bağlama ekranını açar. */
+  onBackup(): void;
+  onAccount(): void;
+  onRemoveAccount(): void;
+  onErase(): void;
+}
+
+const moment = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+
+/** Bağlanması gereken TV. */
+export const needsLink = ({ kind }: BackupState): boolean => kind === "off" || kind === "removed";
+
+function backupRow(state: BackupState, wasLinked: boolean, asked: boolean): { value: string; note: string } {
+  const what = "Favoriler, kalınan yerler, ayarlar ve profiller kendi sunucunuzda yedeklenir; IPTV şifresi yedeğe girmez.";
+  if (state.kind === "removed" && wasLinked) return { value: "Kaldırıldı", note: "Bu TV sunucudan kaldırıldı. Yeniden bağlamak için OK’a basın." };
+  if (needsLink(state)) return { value: "Bağlı değil", note: `${what} Bağlamak için OK’a basın.` };
+  if (state.kind === "reading") return { value: "Bakılıyor", note: what };
+  if (state.kind === "waiting") return { value: "Bekliyor", note: "Sunucuya ulaşılamıyor. Değişiklikler TV’de durur, kendiliğinden yeniden denenir." };
+  if (state.kind === "refused") return { value: "Yedeklenemedi", note: `Sunucu yedeği almadı (${state.code}). Kendiliğinden yeniden denenir.` };
+  return { value: "at" in state && state.at ? moment.format(state.at) : "Açık", note: asked ? "Yedek güncel." : `${what} Hemen yedeklemek için OK’a basın.` };
 }
 
 /** Sıradaki bölüm, bölümün bitmesine bu kadar saniye kala sayılmaya başlar. */
@@ -23,7 +50,10 @@ const ON_OFF = [[true, "Açık"], [false, "Kapalı"]] as const;
 type Row = Choice & { note: string };
 
 /** Ayarlar. Sağ, Sol ve OK değeri değiştirir; değişiklik hemen geçerlidir. */
-export function settingsScreen({ tabs, light, settings, onChange }: Deps): Screen {
+export function settingsScreen(deps: Deps): Screen & { update(): void } {
+  const { tabs, light, settings, onChange } = deps;
+  /** "Yedek"te OK'a basıldı; sonucu yazar. */
+  let asked = false;
   let inMenu = false;
   let ticking: ReturnType<typeof setInterval> | undefined;
 
@@ -41,6 +71,7 @@ export function settingsScreen({ tabs, light, settings, onChange }: Deps): Scree
   function rows(): Row[] {
     const now = settings();
     const auto = now.auto ?? true;
+    const { name, count } = deps.profile();
     return [
       { label: "Sonraki bölümü kendiliğinden aç", note: "Dizide bölüm bitince sıradaki açılır. Kapalıyken bölüm listesine dönülür.", ...cycle(ON_OFF, auto, (value) => onChange({ auto: value })) },
       ...(auto ? [{ label: "Geri sayım", note: "Bölümün bitmesine bu kadar kala sağ altta sıradaki bölüm görünür ve sayım başlar.", ...cycle(LEADS, leadOf(now), (lead) => onChange({ lead })) }] : []),
@@ -49,6 +80,19 @@ export function settingsScreen({ tabs, light, settings, onChange }: Deps): Scree
         note: "Boyut, yazı tipi, renk, kenar, zemin ve ekrandaki yeri. Film oynarken altyazı listesinden de değişir.",
         more: () => lookChoices(settings().look, (look) => onChange({ look })),
       },
+      { label: "Profiller", value: name, note: "Evdeki herkesin favorileri, kaldığı yerler ve altyazı ayarı ayrı olur.", act: deps.onPeople },
+      ...(count > 1 ? [{ label: "Açılışta kim izliyor diye sor", note: "Kapalıyken ViTV son kullanılan profille açılır.", ...cycle(ON_OFF, now.ask ?? false, (ask) => onChange({ ask })) }] : []),
+      {
+        label: "Yedek",
+        ...backupRow(deps.backup(), deps.wasLinked(), asked),
+        act: () => {
+          asked = true;
+          deps.onBackup();
+        },
+      },
+      { label: "Hesabı değiştir", note: "Yeni hesap gelene kadar şimdiki kullanılır.", act: deps.onAccount },
+      { label: "Hesabı sil", note: "IPTV hesabı ve kanal listesi TV’den silinir. Favoriler ve profiller kalır.", act: deps.onRemoveAccount },
+      { label: "Her şeyi sil", note: "ViTV ilk kurulduğu hâline döner. Sunucudaki yedek durur.", act: deps.onErase },
     ];
   }
 
@@ -65,6 +109,7 @@ export function settingsScreen({ tabs, light, settings, onChange }: Deps): Scree
 
   return {
     el,
+    update: draw,
     press: (action) => {
       if (looks.isOpen) {
         looks.press(action);
@@ -74,9 +119,12 @@ export function settingsScreen({ tabs, light, settings, onChange }: Deps): Scree
         if (action === "down") inMenu = false;
         else top.press(action);
       } else if (action === "up" || action === "down") {
+        asked = false;
         if (!list.move(action === "down" ? 1 : -1) && action === "up") inMenu = true;
       } else if (action === "ok" && list.item?.more) {
         looks.open(list.item.more, true);
+      } else if (action === "ok" && list.item?.act) {
+        list.item.act();
       } else if (action === "left" || action === "right" || action === "ok") {
         list.item?.change?.(action === "left" ? -1 : 1);
       }
@@ -88,6 +136,7 @@ export function settingsScreen({ tabs, light, settings, onChange }: Deps): Scree
       top.tick();
       ticking = setInterval(top.tick, 5_000);
       inMenu = false;
+      asked = false;
       draw();
     },
     hidden: () => {

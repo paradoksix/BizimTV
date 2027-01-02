@@ -338,3 +338,12 @@ test("yedekten gelen kayıtlar değişiklik sayılmaz; sonraki kalınan yer 5 da
   await sleep(240_000);
   expect(log).toEqual(["PUT profil-p1"]);
 });
+
+test("yeniden başlatılınca bekleyen değişiklik de gider", async () => {
+  const one = tv();
+  await one.backup.start();
+  one.profiles.keep(data("x1"));
+  one.backup.changed();
+  await one.backup.start();
+  expect([stored("profil-p1").favorites.length, one.states.slice(-2).map(({ kind }) => kind)]).toEqual([1, ["reading", "ok"]]);
+});

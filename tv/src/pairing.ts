@@ -60,6 +60,8 @@ interface Options {
   onState(state: PairingState): void;
   /** Hesap kasaya yazılınca biter. Hata verirse aynı onay yeniden istenir. "Aldım"ı bundan sonra uygulama der. */
   onAccount(source: Source): Promise<void>;
+  /** TV yedeğe bağlandı, hesap gelmedi. `true`: yeni kod gerekmez. */
+  onBackup?(): boolean;
 }
 
 /** Kod ister, ekranda tutar, onayı bekler. Hesap gelince ya da `stop()` ile biter. */
@@ -116,7 +118,10 @@ export class Pairing {
       } else if (data.durum === "yok") {
         return false;
       } else if (data.kaynak === null) {
-        if ((await acknowledge(server, deviceKey, fetch)) === undefined) continue;
+        const linked = await acknowledge(server, deviceKey, fetch);
+        if (linked === undefined) continue;
+        if (!active()) return false;
+        if (linked && this.#options.onBackup?.()) return true;
         this.#backupOnly = true;
         return false;
       } else if (await onAccount(data.kaynak).then(() => true, () => false)) {

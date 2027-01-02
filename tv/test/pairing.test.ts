@@ -153,3 +153,13 @@ test("cihaz anahtarı 43 karakterdir ve her seferinde değişir", () => {
   expect(keys.size).toBe(20);
   for (const key of keys) expect(key).toMatch(/^[\w-]{43}$/);
 });
+
+test("yalnızca yedek bağlanmak isteniyorsa bağlanınca biter, yeni kod istenmez", async () => {
+  const { f, log } = server({ "POST /tv/esles": [code("AAAA2222"), code("BBBB3333")], "GET /tv/esles": [approved(null)], "DELETE /tv/esles": [{ bagli: true }] });
+  let done = 0;
+  const pairing = new Pairing({ server: SERVER, deviceKey: KEY, model: "QE55", fetch: f, onState: () => {}, onAccount: async () => {}, onBackup: () => ++done > 0 });
+  pairing.start();
+  await pass(3_000);
+  await pass(60_000);
+  expect([done, log]).toEqual([1, ["POST /tv/esles", "GET /tv/esles", "DELETE /tv/esles"]]);
+});

@@ -5,6 +5,7 @@ export interface Store {
   get(key: string): Promise<unknown>;
   put(key: string, value: unknown): Promise<void>;
   delete(key: string): Promise<void>;
+  clear(): Promise<void>;
 }
 
 export interface Entries {
@@ -34,6 +35,7 @@ const encoder = new TextEncoder();
  */
 export class Vault {
   #lost = false;
+  #closed = false;
   #writing: Promise<unknown> = Promise.resolve();
   readonly #store: Store;
   readonly #key: CryptoKey;
@@ -83,8 +85,16 @@ export class Vault {
     return this.#next(() => this.#store.delete(name));
   }
 
+  /** Her şeyi, şifreleme anahtarını da siler. Bundan sonra bu kasaya yazılamaz. */
+  clear(): Promise<void> {
+    const done = this.#next(() => this.#store.clear());
+    this.#closed = true;
+    return done;
+  }
+
   /** Yazışlar sıraya girer; yavaş kalan eski yazış yenisinin üstüne yazmaz. */
   #next(work: () => Promise<void>): Promise<void> {
+    if (this.#closed) return Promise.resolve();
     const done = this.#writing.then(work);
     this.#writing = done.catch(() => {});
     return done;
@@ -116,5 +126,6 @@ export function indexedStore(name = "vitv"): Store {
     get: (key) => run("readonly", (store) => store.get(key)),
     put: async (key, value) => void (await run("readwrite", (store) => store.put(value, key))),
     delete: (key) => run("readwrite", (store) => store.delete(key)),
+    clear: () => run("readwrite", (store) => store.clear()),
   };
 }

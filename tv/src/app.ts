@@ -24,7 +24,7 @@ import { pairingScreen } from "./screens/pairing.ts";
 import { peopleScreen, personScreen } from "./screens/people.ts";
 import { playerScreen } from "./screens/player.ts";
 import { searchScreen } from "./screens/search.ts";
-import { leadMs, settingsScreen } from "./screens/settings.ts";
+import { leadMs, needsLink, settingsScreen } from "./screens/settings.ts";
 import { listed, shelvesScreen } from "./screens/shelves.ts";
 import { POSTER, titleParts } from "./screens/poster.ts";
 import { episodeName, titleScreen } from "./screens/title.ts";
@@ -59,7 +59,7 @@ const probe = () => fetch(`${SERVER}/tv/yokla`, { cache: "no-store", signal: Abo
 /** Depo açılamazsa uygulama yine çalışır; kayıt uygulama kapanınca gider. */
 function memoryStore(): Store {
   const all = new Map<string, unknown>();
-  return { get: async (key) => all.get(key), put: async (key, value) => void all.set(key, value), delete: async (key) => void all.delete(key) };
+  return { get: async (key) => all.get(key), put: async (key, value) => void all.set(key, value), delete: async (key) => void all.delete(key), clear: async () => all.clear() };
 }
 
 /** Kasa ve içindekiler. Depo açılmaz ya da okunmazsa ekran boş kalmasın diye boş bir kasayla sürülür. */
@@ -108,7 +108,9 @@ async function main(): Promise<void> {
     now: Date.now,
     local: () => profiles.parts,
     onRemote: (theirs, more) => profiles.absorb(theirs, more),
-    onState: () => {},
+    onState: () => {
+      if (!options.el.hidden && options.el.isConnected) options.update();
+    },
   });
 
   const { shared, parts, active, viewer: oldViewer, settings: oldSettings } = known;
@@ -581,7 +583,33 @@ async function main(): Promise<void> {
   const films = shelvesOf("movie");
   const series = shelvesOf("series");
 
-  const options = settingsScreen({ tabs, light, settings: () => profiles.settings, onChange: (change) => profiles.setting(change) });
+  const options = settingsScreen({
+    tabs,
+    light,
+    settings: () => profiles.settings,
+    onChange: (change) => profiles.setting(change),
+    profile: () => ({ name: profiles.active.name, count: profiles.list.length }),
+    onPeople: () => navigator.open(people),
+    backup: () => backup.state,
+    wasLinked: () => account?.saved.linked === true,
+    onBackup: () => {
+      if (needsLink(backup.state)) navigator.open(pairing({ backupOnly: true }));
+      else void backup.start();
+    },
+    onAccount: () => navigator.open(pairing()),
+    onRemoveAccount: () => navigator.ask({
+      title: "Hesap silinsin mi?",
+      text: "TV’deki IPTV hesabı ve kanal listesi silinir. Favoriler ve profiller kalır.",
+      action: "Sil",
+      run: removeAccount,
+    }),
+    onErase: () => navigator.ask({
+      title: "Her şey silinsin mi?",
+      text: "TV’deki hesap, profiller ve bütün kayıtlar silinir. Sunucudaki yedek silinmez; onu telefondaki sayfadan silebilirsiniz.",
+      action: "Sil",
+      run: () => void eraseAll(),
+    }),
+  });
 
   const finder = searchScreen({
     channels: () => account?.library?.categories.flatMap(({ name, channels }) => channels.map((channel) => ({ channel, category: name }))) ?? [],
@@ -744,6 +772,8 @@ async function main(): Promise<void> {
         const { source, list } = await connect(mine.saved.source, tvFetch, Date.now());
         if (account !== mine) return;
         await keep(mine, { source });
+        // Beklerken hesap silinmiş ya da değişmiş olabilir; listesi kasaya yazılmaz.
+        if (account !== mine) return;
         mine.library = library(mine, list);
         await vault.write("liste", list).catch(() => {});
       }
@@ -829,7 +859,31 @@ async function main(): Promise<void> {
     start(saved, undefined, undefined, true);
   }
 
-  const pairing = (reason?: string) => pairingScreen({
+  /** Hesabın süren işleri biter; kayıtları kasadan kalkar. */
+  function removeAccount(): void {
+    account = undefined;
+    clearTimeout(retrying);
+    clearTimeout(archiving);
+    broadcast.forget();
+    film.close();
+    guide.clear();
+    void Promise.all([vault.remove("hesap"), vault.remove("liste"), vault.remove("arsiv")]).catch(() => {});
+    navigator.replace(pairing());
+  }
+
+  /** İlk kurulduğu hâline döner. Sayfa yeniden yüklenir: bellekte eski hesaptan bir şey ve süren iş kalmaz. */
+  async function eraseAll(): Promise<void> {
+    account = undefined;
+    broadcast.forget();
+    film.close();
+    backup.stop();
+    const leaving = serverFetch(`${SERVER}/tv/ayril`, { method: "POST", headers: { authorization: `Bearer ${deviceKey}` } }).catch(() => {});
+    await vault.clear().catch(() => {});
+    await Promise.race([leaving, wait(LEAVE_MS)]);
+    location.reload();
+  }
+
+  const pairing = ({ reason, backupOnly = false }: { reason?: string; backupOnly?: boolean } = {}) => pairingScreen({
     server: SERVER,
     deviceKey,
     model: platform.model(),
@@ -841,10 +895,18 @@ async function main(): Promise<void> {
     onHidden: () => (pairingOpen = false),
     ...(reason ? { reason } : {}),
     onAccount: (source) => accept({ source }),
-    onManual: () => navigator.open(manualScreen({
+    backupOnly,
+    onBackup: () => {
+      if (!account) return false;
+      void keep(account, { linked: true });
+      void backup.start();
+      if (backupOnly) navigator.back();
+      return backupOnly;
+    },
+    onOther: () => (backupOnly ? navigator.back() : navigator.open(manualScreen({
       // Depoya yazılamasa da yazılan hesap kullanılır.
       onAccount: (source: Source) => void accept({ source, linked: false }).catch(() => start({ source, linked: false })),
-    })),
+    }))),
   });
 
   // Açılış
@@ -859,8 +921,12 @@ async function main(): Promise<void> {
   });
 
   await vault.write("cihaz", deviceKey).catch(() => {});
-  if (known.saved) start(known.saved, known.list, known.archive);
-  else navigator.replace(pairing(vault.lost ? "Kayıtlı bilgiler açılamadı, hesabı yeniden gönderin." : undefined));
+  if (known.saved) {
+    start(known.saved, known.list, known.archive);
+    if (profiles.settings.ask && profiles.list.length > 1) navigator.open(people);
+  } else {
+    navigator.replace(pairing(vault.lost ? { reason: "Kayıtlı bilgiler açılamadı, hesabı yeniden gönderin." } : {}));
+  }
   setInterval(() => account && void refresh(account), REFRESH_MS);
 }
 

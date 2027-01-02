@@ -13,6 +13,7 @@ function memory(): Store & { all: Map<string, any> } {
     get: async (key) => structuredClone(all.get(key)),
     put: async (key, value) => void all.set(key, structuredClone(value)),
     delete: async (key) => void all.delete(key),
+    clear: async () => void all.clear(),
   };
 }
 
@@ -83,4 +84,15 @@ test("art arda yazışta sonuncusu kalır", async () => {
   const vault = await Vault.open(slow);
   await Promise.all([vault.write("cihaz", "bir"), vault.write("cihaz", "iki")]);
   expect(await vault.read("cihaz")).toBe("iki");
+});
+
+test("boşaltılan kasaya süren işler yazamaz", async () => {
+  const store = memory();
+  const vault = await Vault.open(store);
+  await vault.write("hesap", account);
+  const writing = vault.write("liste", list);
+  const clearing = vault.clear();
+  await Promise.all([writing, clearing, vault.write("cihaz", "x"), vault.remove("hesap")]);
+  await vault.write("hesap", account);
+  expect([...store.all.keys()]).toEqual([]);
 });

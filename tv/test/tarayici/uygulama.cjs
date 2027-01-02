@@ -2954,6 +2954,101 @@ async function run() {
     await one.close();
   }
 
+  /** Ayarlar'da `name` satırına iner. */
+  async function setting(one, name) {
+    await tab(one, "Ayarlar");
+    for (let i = 0; i < 12 && !(await one.focus())[0]?.startsWith(name); i++) await one.key("down");
+    await one.focused(name);
+  }
+  const storedKeys = (one) => one.page.evaluate(() => new Promise((resolve) => {
+    const opening = indexedDB.open("vitv");
+    opening.onsuccess = () => { opening.result.transaction("kayit").objectStore("kayit").getAllKeys().onsuccess = ({ target }) => { opening.result.close(); resolve(target.result); }; };
+  }));
+
+  /** Ayarlar: yedek, hesabı değiştirme ve silme, her şeyi silme. */
+  async function managing() {
+    await mobile.erase();
+    const one = await newTv(out, { backup: true });
+    const { page, key, sees, focused, later, shot, tv, text } = one;
+    await one.open();
+    await one.approve("kullanici");
+    await toLive(one);
+    await focused("TRT 1");
+    await key("yellow");
+    await saved(one, () => later(30_000));
+    await setting(one, "Yedek");
+    assert.match((await one.focus())[0], /^Yedek \d+ \S+ \d\d:\d\d$/);
+    assert.doesNotMatch(await text(), /Açılışta/); // tek profil
+    await key("ok");
+    await sees("Yedek güncel");
+    await shot("75-ayarlar-yedek");
+
+    // Kaldırılan TV: yeniden bağlanır, hesap değişmez
+    for (const { id } of await mobile.tvs()) await mobile.remove(id);
+    await key("ok");
+    await focused("Yedek Kaldırıldı");
+    await key("ok");
+    await sees("Yalnızca yedeği bağla");
+    await shot("76-yedegi-bagla");
+    assert.ok((await mobile.backupOnly(await one.code())).id);
+    await later(3_000);
+    await page.waitForFunction(() => /Yedek\s*\d+ \S+ \d\d:\d\d/.test(document.querySelector(".ayarlar")?.innerText ?? ""));
+    await focused("Yedek");
+
+    // Açılışta sorma
+    await toPeople(one);
+    await addPerson(one, "Ayşe");
+    await key("back");
+    await setting(one, "Açılışta kim izliyor diye sor");
+    await key("ok");
+    await page.waitForTimeout(200);
+    await one.open();
+    await sees("Kim izliyor?");
+    await focused("Profil 1");
+    await key("ok");
+    await sees("Favori kanallar");
+
+    // Hesabı sil: vazgeçilir, sonra silinir; favoriler kalır
+    await setting(one, "Hesabı sil");
+    await key("ok");
+    await sees("TV’deki IPTV hesabı ve kanal listesi silinir. Favoriler ve profiller kalır.");
+    await shot("77-hesabi-sil");
+    await key("back");
+    await focused("Hesabı sil");
+    await key("ok");
+    await key("right");
+    await key("ok");
+    await sees("Hesabı telefondan gönderin");
+    await page.waitForTimeout(200);
+    assert.deepEqual((await storedKeys(one)).filter((name) => ["hesap", "liste", "arsiv"].includes(name)), []);
+    await one.open();
+    await sees("Hesabı telefondan gönderin");
+    await one.approve("kullanici");
+    await sees("Favori kanallar");
+
+    // Her şeyi sil: süren yayın kapanır, kasada eski kayıt kalmaz; yedek durur
+    await toLive(one);
+    await key("ok");
+    await one.playing("/1.m3u8");
+    await key("back");
+    const before = (await mobile.tvs()).length;
+    await setting(one, "Her şeyi sil");
+    await key("ok");
+    await sees("Sunucudaki yedek silinmez");
+    await key("right");
+    await Promise.all([page.waitForNavigation(), key("ok")]);
+    await sees("Hesabı telefondan gönderin");
+    await page.waitForTimeout(300);
+    assert.deepEqual((await storedKeys(one)).sort(), ["acik", "anahtar", "cihaz", "ortak", "profiller"]);
+    assert.equal((await mobile.tvs()).length, before - 1);
+    assert.equal(await tv(() => window.tv.opened.length), 0);
+    await one.approve("kullanici");
+    await sees("Kim izliyor?");
+    await key("ok");
+    await sees("Favori kanallar");
+    await one.close();
+  }
+
   /** Yeni kurulan TV'de yedekten iki profil gelirse hangisi olduğu sorulur. */
   async function whoWatches() {
     await mobile.erase();
@@ -3054,7 +3149,7 @@ async function run() {
   queue.push(...mine);
   if (PART === PARTS) for (const trial of first) await timed(trial);
   // Yedek sunucuda tektir; bu denemeler başka TV yokken, sırayla koşar.
-  if (PART === 1) for (const trial of chosen(restoring, backupTroubles, whoWatches)) await timed(trial);
+  if (PART === 1) for (const trial of chosen(restoring, backupTroubles, whoWatches, managing)) await timed(trial);
   await Promise.all([1, 2, 3].map(async () => {
     for (let trial = queue.shift(); trial; trial = queue.shift()) await timed(trial);
   }));

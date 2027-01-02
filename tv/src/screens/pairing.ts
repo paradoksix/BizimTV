@@ -13,10 +13,16 @@ interface Deps {
   onShown(): void;
   onHidden(): void;
   onAccount(source: Source): Promise<void>;
-  onManual(): void;
+  /** TV yedeğe bağlandı, hesap gelmedi. `true`: ekranın işi bitti. */
+  onBackup(): boolean;
+  /** Hesap zaten var, yalnızca yedek bağlanacak. */
+  backupOnly?: boolean;
+  /** Alttaki düğme: kumandayla giriş ya da vazgeçme. */
+  onOther(): void;
 }
 
 const STEPS = ["1. Kareyi telefonunuzla okutun.", "2. Kurulum parolanızla girin.", "3. Kodu karşılaştırıp TV’ye gönderin."];
+const BACKUP_STEPS = ["1. Kareyi telefonunuzla okutun.", "2. Kurulum parolanızla girin.", "3. “Yalnızca yedeği bağla”yı seçip TV’ye gönderin."];
 const WAITING = {
   asking: "Kod isteniyor",
   offline: "Sunucuya ulaşılamıyor, yeniden deneniyor",
@@ -34,17 +40,17 @@ function drawing(modules: boolean[][]): SVGElement {
   return svg;
 }
 
-export function pairingScreen({ server, deviceKey, model, fetch, reason, onShown, onHidden, onAccount, onManual }: Deps): Screen {
+export function pairingScreen({ server, deviceKey, model, fetch, reason, onShown, onHidden, onAccount, onBackup, backupOnly = false, onOther }: Deps): Screen {
   const code = make("kod");
   const note = make("kod-notu");
   const square = make("kare");
   const el = make("ekran eslestirme", "",
     make("eslestirme-sol", "",
-      make("baslik", "Hesabı telefondan gönderin"),
+      make("baslik", backupOnly ? "Yedeği telefondan bağlayın" : "Hesabı telefondan gönderin"),
       ...(reason ? [make("neden", reason)] : []),
-      make("adimlar", "", ...STEPS.map((step) => make("adim", step))),
+      make("adimlar", "", ...(backupOnly ? BACKUP_STEPS : STEPS).map((step) => make("adim", step))),
       code, note,
-      make("dugme buyuk odak", "Kumandayla gir")),
+      make("dugme buyuk odak", backupOnly ? "Vazgeç" : "Kumandayla gir")),
     square);
 
   let shown: string | undefined;
@@ -66,11 +72,11 @@ export function pairingScreen({ server, deviceKey, model, fetch, reason, onShown
   };
   update({ step: "asking" });
 
-  const pairing = new Pairing({ server, deviceKey, model, fetch, onState: update, onAccount });
+  const pairing = new Pairing({ server, deviceKey, model, fetch, onState: update, onAccount, onBackup });
   return {
     el,
     press: (action) => {
-      if (action === "ok") onManual();
+      if (action === "ok") onOther();
       return action !== "back";
     },
     shown: () => {
