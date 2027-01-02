@@ -83,6 +83,11 @@ export class Broadcast {
     this.#player.shape(shape);
   }
 
+  /** Tutan biçim; M3U kanalında bilinmez. */
+  get format(): Format | undefined {
+    return this.#working?.format;
+  }
+
   facts(): StreamFacts {
     return this.#player.facts();
   }

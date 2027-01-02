@@ -5,8 +5,8 @@ import { Backup } from "./backup.ts";
 import { Broadcast } from "./broadcast.ts";
 import { reconnectingText, STALLED_TEXT } from "./messages.ts";
 import { Film } from "./film.ts";
-import { Guide } from "./guide.ts";
-import { Journal } from "./journal.ts";
+import { checkText, Guide } from "./guide.ts";
+import { Journal, type Where } from "./journal.ts";
 import { COLORS } from "./merge.ts";
 import { placed } from "./layout.ts";
 import { connect, Library, SECTIONS, streams, tvFetch } from "./library.ts";
@@ -18,6 +18,7 @@ import { Profiles } from "./profiles.ts";
 import type { Shape } from "./player.ts";
 import { aboutScreen } from "./screens/about.ts";
 import { categoryScreen } from "./screens/category.ts";
+import { diagnosisScreen, type LastStream } from "./screens/diagnosis.ts";
 import { groupsScreen } from "./screens/groups.ts";
 import { filmScreen } from "./screens/film.ts";
 import { homeScreen } from "./screens/home.ts";
@@ -53,6 +54,8 @@ const RESTORE_MS = 8_000;
 const REREAD_MS = 5 * 60_000;
 /** Her şey silinirken sunucudan ayrılma isteği en çok bu kadar beklenir. */
 const UNLINK_MS = 4_000;
+/** Oynamaya başlayan yayının teknik bilgisine bu kadar sonra bir kez daha bakılır. */
+const SAMPLE_MS = 5_000;
 /** Çıkarken son değişikliğin gitmesi en çok bu kadar beklenir. */
 const LEAVE_MS = 1_000;
 
@@ -92,6 +95,13 @@ async function main(): Promise<void> {
   const posterPictures = new Pictures(fetchPoster, ({ bitmap }) => bitmap.close());
   const light = new Light(document.getElementById("isiklar")!);
   const journal = new Journal(known.journal, { now: Date.now, save: (all) => void vault.write("gunluk", all).catch(() => {}) });
+  let diagnosis: ReturnType<typeof diagnosisScreen> | undefined;
+
+  /** Günlüğe düşer; tanılama açıksa orada da görünür. */
+  function trouble(where: Where, code: string): void {
+    journal.add(where, code);
+    if (diagnosis && !diagnosis.el.hidden) diagnosis.update();
+  }
 
   /** Kullanılan hesap. Yenisi gelince nesne de değişir; eskisinin geç biten işleri böyle ayrılır. */
   let account: { saved: SavedAccount; library?: Library; problem?: ErrorCode; busy: boolean; /** Film ve diziler okunuyor. */ reading?: boolean } | undefined;
@@ -139,7 +149,7 @@ async function main(): Promise<void> {
     }),
     onRemote: (theirs, more) => profiles.absorb(theirs, more),
     onState: (state) => {
-      if (state.kind === "refused") journal.add("yedek", state.code);
+      if (state.kind === "refused") trouble("yedek", state.code);
       showOptions();
     },
   });
@@ -233,7 +243,7 @@ async function main(): Promise<void> {
 
   // Yayın
 
-  const guide = new Guide({ fetch: tvFetch, now: Date.now, shiftMin: () => shiftMin(profiles.settings), onTrouble: (code) => journal.add("program", code) });
+  const guide = new Guide({ fetch: tvFetch, now: Date.now, shiftMin: () => shiftMin(profiles.settings), onTrouble: (code) => trouble("program", code) });
   let shifted = shiftMin(profiles.settings);
 
   /** Program saati değiştiyse eski saatler unutulur, açık ekran yeniden sorar. */
@@ -264,6 +274,7 @@ async function main(): Promise<void> {
     onState: (state) => {
       showPicture();
       if (state.kind === "playing" && !sounding) {
+        began(broadcast.format);
         const track = preferred(broadcast.audio(), profiles.settings.audio);
         if (track) broadcast.select(track);
       }
@@ -273,10 +284,27 @@ async function main(): Promise<void> {
     },
     onFormat: (format) => void (account && format !== account.saved.format && keep(account, { format })),
     onWatched: (channel) => viewer.watched(channel),
-    onTrouble: (code) => journal.add("canli", code),
+    onTrouble: (code) => trouble("canli", code),
   });
 
   broadcast.shape(profiles.settings.shape ?? "auto");
+
+  /** Tanılamada yazar. */
+  let lastStream: LastStream | undefined;
+  let sampling: ReturnType<typeof setTimeout> | undefined;
+
+  function sample(): void {
+    const facts = { ...broadcast.facts(), ...film.facts() };
+    if (lastStream) lastStream = { ...lastStream, ...facts };
+  }
+
+  /** Yeni bir yayın oynamaya başladı. Çözünürlük ilk karelerden sonra belli olabilir; bir kez daha bakılır. */
+  function began(format: string | undefined): void {
+    lastStream = format ? { format } : {};
+    sample();
+    clearTimeout(sampling);
+    sampling = setTimeout(sample, SAMPLE_MS);
+  }
 
   const onShape = (shape: Shape) => {
     broadcast.shape(shape);
@@ -297,7 +325,7 @@ async function main(): Promise<void> {
   }
 
   /** Yayın listenin arkasındayken söylenecek olan. */
-  function trouble(): string | undefined {
+  function lostText(): string | undefined {
     const { state } = broadcast;
     if (state.kind === "reconnecting") return reconnectingText(state.offline);
     if (state.kind === "playing" && state.stalled) return STALLED_TEXT;
@@ -407,6 +435,7 @@ async function main(): Promise<void> {
       showPicture();
       if (state.kind === "playing" && fresh) {
         fresh = false;
+        began(watching!.episode?.ext ?? watching!.title.ext ?? "mp4");
         speak();
       }
       theatre.state(state);
@@ -418,7 +447,7 @@ async function main(): Promise<void> {
       savePlace(ms, total);
     },
     onSubtitle: (text) => theatre.subtitle(text),
-    onTrouble: (code) => journal.add("film", code),
+    onTrouble: (code) => trouble("film", code),
   });
   film.shape(profiles.settings.shape ?? "auto");
 
@@ -800,7 +829,37 @@ async function main(): Promise<void> {
     }),
     version: VERSION,
     onAbout: () => navigator.open(aboutScreen({ version: VERSION, model: platform.model(), fonts: FONT_LICENSES }, () => navigator.back())),
+    onDiagnosis: () => navigator.open(diagnosis = diagnosisScreen({
+      light,
+      version: VERSION,
+      model: platform.model(),
+      firmware: platform.firmware(),
+      freeMemoryMb: platform.freeMemoryMb,
+      stream: () => {
+        sample();
+        return lastStream;
+      },
+      events: () => journal.all,
+      online: platform.online,
+      check: () => (checking ??= checkGuide().finally(() => (checking = undefined))),
+    })),
   });
+
+  /** Süren sınama; ekrandan çıkıp dönünce ikincisi başlamaz. */
+  let checking: Promise<string | undefined> | undefined;
+
+  /** Önce favoriler, sonra son izlenenler, sonra ilk kategori sorulur. */
+  async function checkGuide(): Promise<string | undefined> {
+    if (!account) return undefined;
+    const { source } = account.saved;
+    const listed = [...viewer.favorites, ...viewer.recent].flatMap(({ channel }) => channel ?? []);
+    const channels = new Map([...listed, ...(account.library?.categories[0]?.channels ?? [])].map((channel) => [channel.id, channel]));
+    const result = await guide.check(source, [...channels.values()]);
+    if (!result) return undefined;
+    // Hiçbirine ulaşılamadıysa sorun sağlayıcıda olmayabilir.
+    if (result.failed > 0 && result.failed === result.asked && !(await probe())) return "İnternet bağlantısı yok";
+    return checkText(result, source.kind);
+  }
 
   const finder = searchScreen({
     channels: () => account?.library?.categories.flatMap(({ name, channels }) => channels.map((channel) => ({ channel, category: name }))) ?? [],
@@ -824,7 +883,7 @@ async function main(): Promise<void> {
 
   function view(): LiveView {
     const { library, problem = library?.problem, busy = false } = account ?? {};
-    const lost = trouble();
+    const lost = lostText();
     return {
       ...(library ? { categories: library.categories } : {}),
       favorites: viewer.favorites,
@@ -904,7 +963,7 @@ async function main(): Promise<void> {
       showPlayer();
     },
     onRetry: () => {
-      if (trouble()) {
+      if (lostText()) {
         broadcast.retry();
         showPlayer();
       } else if (account) {
@@ -974,7 +1033,7 @@ async function main(): Promise<void> {
       mine.busy = false;
       if (account === mine) {
         const problem = mine.library?.problem ?? mine.problem;
-        if (problem) journal.add("liste", problem);
+        if (problem) trouble("liste", problem);
         refreshed();
         if (problem === "unreachable") retrying = setTimeout(() => account === mine && void refresh(mine), RETRY_MS);
       }
@@ -994,7 +1053,7 @@ async function main(): Promise<void> {
     showOptions();
     const unread = [...(library.archiveProblem("movie") ? ["film"] : []), ...(library.archiveProblem("series") ? ["dizi"] : [])];
     if (account !== mine || unread.length === 0) return;
-    journal.add("arsiv", `${unread.join("_")}_okunamadi`);
+    trouble("arsiv", `${unread.join("_")}_okunamadi`);
     archiving = setTimeout(() => void readArchive(mine), ARCHIVE_RETRY_MS);
   }
 

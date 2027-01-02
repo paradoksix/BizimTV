@@ -3699,7 +3699,7 @@ async function run() {
     const names = rows.map((row) => row.replace(/ (Açık|Kapalı|\d+ saniye|Kaydırma yok|Profil 1|Kaldırıldı|Bağlı değil|\d+ \S+ \d\d:\d\d)$/, ""));
     assert.deepEqual(names, [
       "Oynatma: Sonraki bölümü kendiliğinden aç", "Oynatma: Geri sayım", "Oynatma: Kopmaya karşı tampon", "Görünüm: Altyazı görünümü", "Görünüm: Kategoriler",
-      "Yayın listesi: Program saati", "Yayın listesi: Listeyi yenile", "Kişiler ve yedek: Profiller", "Kişiler ve yedek: Yedek", "Hesap: Hesabı değiştir", "Hesap: Hesabı sil", "Hesap: Her şeyi sil", `Hakkında: Hakkında ${/<widget [^>]*\sversion="([^"]+)"/.exec(readFileSync(join(out, "config.xml"), "utf8"))[1]}`,
+      "Yayın listesi: Program saati", "Yayın listesi: Listeyi yenile", "Kişiler ve yedek: Profiller", "Kişiler ve yedek: Yedek", "Hesap: Hesabı değiştir", "Hesap: Hesabı sil", "Hesap: Her şeyi sil", `Hakkında: Hakkında ${/<widget [^>]*\sversion="([^"]+)"/.exec(readFileSync(join(out, "config.xml"), "utf8"))[1]}`, "Hakkında: Tanılama",
     ]);
 
     // Tampon
@@ -3980,7 +3980,7 @@ async function run() {
   /** Ayarlar'da `name` satırına iner. */
   async function setting(one, name) {
     await tab(one, "Ayarlar");
-    for (let i = 0; i < 16 && !(await one.focus())[0]?.startsWith(name); i++) await one.key("down");
+    for (let i = 0; i < 18 && !(await one.focus())[0]?.startsWith(name); i++) await one.key("down");
     await one.focused(name);
   }
   const storedKeys = (one) => one.page.evaluate(() => new Promise((resolve) => {
@@ -4043,6 +4043,162 @@ async function run() {
     const rows = await journalled(one, "film PLAYER_ERROR_CONNECTION_FAILED", "liste unreachable", "arsiv film_dizi_okunamadi");
     assert.ok(rows.length <= 20);
     assert.doesNotMatch(JSON.stringify(await stored(one, "gunluk")), /TRT|localhost|:88|kullanici|parola|http:/);
+    await one.close();
+  }
+
+  /** Ayarlar > Tanılama: son yayın, program bilgisi sınaması, olaylar. */
+  async function diagnosis() {
+    const one = await newTv(out, { backup: true });
+    const { page, key, sees, focused, tv, playing, later, text, shot } = one;
+    const sent = [];
+    await page.route(`${SITE}/tv/yedek/**`, async (route) => {
+      if (route.request().method() === "PUT") sent.push(route.request().postData());
+      await route.fulfill({ json: { surum: 1, veri: null } });
+    });
+    /** Program istekleri ve yanıtı. */
+    const asked = [];
+    let listings = (now) => [{ title: Buffer.from("Ana Haber").toString("base64"), start_timestamp: String(now - 840), stop_timestamp: String(now + 2_760) }];
+    let hold;
+    await page.route(/get_short_epg|get_simple_data_table/, async (route) => {
+      const { searchParams } = new URL(route.request().url());
+      asked.push(`${searchParams.get("action") === "get_short_epg" ? "" : "tam "}${searchParams.get("stream_id")}`);
+      const now = Math.round((await page.evaluate(() => Date.now())) / 1000);
+      if (hold) await hold;
+      await (listings ? route.fulfill({ json: { epg_listings: listings(now) } }) : route.fulfill({ status: 500 })).catch(() => {});
+    });
+    const lines = () => page.evaluate(() => [...document.querySelectorAll(".tanilama:not([hidden]) .olay")].map((el) => el.textContent));
+    const facts = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll(".tanilama:not([hidden]) .tani-satiri")].map((el) => [...el.children].map((cell) => cell.textContent))));
+    const open = async () => {
+      await setting(one, "Tanılama");
+      await key("ok");
+      await focused("Program bilgisini sına");
+    };
+    await one.open();
+    await one.approve("kullanici");
+    await homeReady(one);
+    await archived(one);
+    const version = /<widget [^>]*\sversion="([^"]+)"/.exec(readFileSync(join(out, "config.xml"), "utf8"))[1];
+
+    // Hiçbir şey olmadan: kendiliğinden sınamaz
+    await open();
+    assert.deepEqual(await facts(), { "ViTV": version, "TV": "QE55U8000F · T-DENEME-1234.5", "Boş bellek": "500 MB", "Son yayın": "Bu açılışta yayın açılmadı" });
+    await sees("Kayıtlı sorun yok");
+    await key("down");
+    await focused("Program bilgisini sına");
+    await later(5_000);
+    assert.deepEqual(asked, []);
+    await shot("98-tanilama-bos");
+
+    // Sınama sürerken yeniden basmak ikinci istek atmaz; çıkılırsa sonucu yazmaz
+    let release;
+    hold = new Promise((resolve) => (release = resolve));
+    await key("ok");
+    await focused("Sınanıyor");
+    await key("ok");
+    await page.waitForTimeout(150);
+    assert.deepEqual(asked, ["1"]);
+    await key("back");
+    await focused("Tanılama");
+    release();
+    hold = undefined;
+    await page.waitForTimeout(200);
+    await key("ok");
+    await focused("Program bilgisini sına");
+    assert.doesNotMatch(await text(), /Program bilgisi geliyor/);
+    asked.length = 0;
+    await key("ok");
+    await sees("Program bilgisi geliyor.");
+    await focused("Program bilgisini sına");
+    assert.deepEqual(asked, ["1", "2", "3"]); // ilk kategori
+    listings = () => [];
+    await key("ok");
+    await sees("Sağlayıcınız sorulan 3 kanal için program bilgisi vermiyor.");
+    assert.doesNotMatch(await text(), /Program bilgisi geliyor/);
+
+    // İnternet yokken istek gitmez; geçit var ama internet yoksa da sağlayıcı suçlanmaz
+    asked.length = 0;
+    await tv(() => { window.tv.online = false; });
+    await key("ok");
+    await sees("İnternet bağlantısı yok");
+    assert.deepEqual(asked, []);
+    await tv(() => { window.tv.online = true; });
+    listings = undefined;
+    await page.route(`${SITE}/tv/yokla`, (route) => route.abort());
+    await key("ok");
+    await page.waitForFunction(() => document.querySelector(".tanilama:not([hidden]) .olay"));
+    await sees("İnternet bağlantısı yok");
+    await page.unroute(`${SITE}/tv/yokla`);
+    await key("ok");
+    await sees("Program bilgisi okunamadı. Nedeni olaylarda yazar.");
+    assert.match((await lines())[0], /^\d+ \S+ \d\d:\d\d · Program bilgisi · unreachable · 6 kez$/);
+    await shot("99-tanilama-sinama");
+    listings = (now) => [{ title: "QQ==", start_timestamp: String(now - 840), stop_timestamp: String(now + 2_760) }];
+
+    // Yayın koparılır, listeler okunamaz
+    await key("back");
+    await tab(one, "Canlı TV");
+    await focused("TRT 1");
+    await key("down");
+    await key("yellow"); // favori önce sorulur
+    await key("ok");
+    await playing("/2.m3u8");
+    await later(15_000);
+    await one.cutAndBack();
+    await one.cutAndBack();
+    await key("back");
+    await page.route(`${PANEL}/player_api.php*`, (route) => (/epg|simple_data/.test(route.request().url()) ? route.fallback() : route.abort()));
+    await setting(one, "Listeyi yenile");
+    await key("ok");
+    await sees("Sağlayıcı yanıt vermiyor");
+    await page.waitForTimeout(200);
+    await open();
+    // Arkada oynayan yayının bilgisi
+    assert.equal((await facts())["Son yayın"], "HLS · 1920×1080 · H264 · AACL 2 kanal");
+    asked.length = 0;
+    await key("ok");
+    await sees("Program bilgisi geliyor.");
+    assert.deepEqual(asked, ["2", "1", "3"]);
+    assert.deepEqual((await lines()).map((line) => line.replace(/^\d+ \S+ \d\d:\d\d · /, "")), [
+      "Film ve dizi listesi · film_dizi_okunamadi", "Yayın listesi · unreachable", "Canlı yayın · PLAYER_ERROR_CONNECTION_FAILED · 2 kez", "Program bilgisi · unreachable · 6 kez",
+    ]);
+    assert.doesNotMatch(await text(), /TRT|Deneme Kanalı|Logosuz|Ulusal|Ana Haber|Profil 1|https?:|localhost|:\d{4}|kullanici|parola|DUID/);
+    // Olaylar yukarı ve aşağıyla gezilir, tek odak kalır
+    for (const wanted of ["film_dizi_okunamadi", "unreachable", "CONNECTION_FAILED", "unreachable · 6 kez", "unreachable · 6 kez"]) {
+      await key("down");
+      await focused(wanted);
+    }
+    await shot("99-tanilama");
+    // Açıkken gelen olay görünür, odak kendi satırında kalır
+    await tv(() => window.tv.cut());
+    await page.waitForFunction(() => document.querySelector(".tanilama:not([hidden]) .olay").textContent.includes("CONNECTION_FAILED"));
+    await focused("unreachable · 6 kez");
+    for (let i = 0; i < 4; i++) await key("up");
+    await focused("CONNECTION_FAILED");
+    await key("up");
+    await focused("Program bilgisini sına");
+
+    // Kapanıp açılınca durur; yedeğe girmez
+    await later(31_000);
+    await page.waitForTimeout(200);
+    await page.unroute(`${PANEL}/player_api.php*`);
+    await one.open();
+    await homeReady(one);
+    await open();
+    assert.ok((await lines()).some((line) => line.includes("film_dizi_okunamadi")), await text());
+    assert.equal((await facts())["Son yayın"], "Bu açılışta yayın açılmadı");
+    assert.ok(sent.length > 0);
+    assert.doesNotMatch(sent.join("\n"), /gunluk|PLAYER_ERROR|okunamadi|unreachable/);
+
+    // Her şeyi sil onu da siler
+    await key("back");
+    await setting(one, "Her şeyi sil");
+    await key("ok");
+    await key("right");
+    await Promise.all([page.waitForNavigation(), key("ok")]);
+    await one.approve("kullanici");
+    await homeReady(one);
+    await open();
+    await sees("Kayıtlı sorun yok");
     await one.close();
   }
 
@@ -4225,7 +4381,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   const first = chosen(wholeWay, lostAnswer);
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people, ownCategories, hidingByKey, hidingPlayed, sortingByKey, hidingInBigList, groupSettings, adultCategories, manyGroups, tuning, about, journal, adultPlaying);
+  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people, ownCategories, hidingByKey, hidingPlayed, sortingByKey, hidingInBigList, groupSettings, adultCategories, manyGroups, tuning, about, journal, diagnosis, adultPlaying);
   const mine = queue.splice(0).filter((_, i) => i % PARTS === PART - 1);
   queue.push(...mine);
   if (PART === PARTS) for (const trial of first) await timed(trial);

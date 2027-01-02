@@ -462,7 +462,7 @@ test("teknik bilgi yalnızca oynarken vardır", async () => {
   av.info = { VIDEO: '{"fourCC":"H264","Width":"1920","Height":"1080"}' };
   expect(cast.facts()).toEqual({});
   await plays(A, 1);
-  expect(cast.facts()).toEqual({ width: 1920, height: 1080, video: "H264" });
+  expect([cast.facts(), cast.format]).toEqual([{ width: 1920, height: 1080, video: "H264" }, "m3u8"]);
   cast.close();
   expect(cast.facts()).toEqual({});
 });

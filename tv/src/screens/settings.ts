@@ -30,6 +30,7 @@ interface Deps {
   onErase(): void;
   version: string;
   onAbout(): void;
+  onDiagnosis(): void;
 }
 
 /** Yayın listesinin durumu. */
@@ -42,7 +43,7 @@ export interface ListState {
   unread: string[];
 }
 
-const moment = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+export const moment = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
 /** Bağlanması gereken TV. */
 export const needsLink = ({ kind }: BackupState): boolean => kind === "off" || kind === "removed";
@@ -152,6 +153,7 @@ export function settingsScreen(deps: Deps): Screen & { update(): void } {
       { label: "Her şeyi sil", note: "ViTV ilk kurulduğu hâline döner. Sunucudaki yedek durur.", act: deps.onErase },
     ]], ["Hakkında", [
       { label: "Hakkında", value: deps.version, note: "Sürüm, TV modeli ve yazı tiplerinin lisansı.", act: deps.onAbout },
+      { label: "Tanılama", note: "Bir sorun olduğunda bakılacak yer: son yayının bilgisi, program bilgisi sınaması ve son olaylar.", act: deps.onDiagnosis },
     ]]];
   }
 
