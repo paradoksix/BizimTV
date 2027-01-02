@@ -388,3 +388,14 @@ test("başka hesapta kalınan bölümün dosya numarası geçmez; sezon ve böl�
   bindAll();
   expect(viewer.progressOf(DIZI)!.episode!.id).toBe("99");
 });
+
+test("seçilen ses ve altyazı filmle birlikte saklanır; kapatılan altyazı da", () => {
+  bindAll();
+  viewer.saveProgress(FILMS[0]!, 5 * MIN, 100 * MIN, undefined, { audio: { order: 1, language: "tr" }, subtitle: null });
+  viewer.saveProgress(DIZI, 5 * MIN, 50 * MIN, EP, { subtitle: { order: 2 } });
+  start(saved);
+  bindAll();
+  expect(viewer.progressOf(FILMS[0]!)).toMatchObject({ audio: { order: 1, language: "tr" }, subtitle: null });
+  expect(viewer.progressOf(DIZI)).toMatchObject({ episode: EP, subtitle: { order: 2 } });
+  expect(viewer.progressOf(DIZI)).not.toHaveProperty("audio");
+});

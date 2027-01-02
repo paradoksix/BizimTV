@@ -101,11 +101,7 @@ export class Film {
   toggle(): void {
     if (this.#state.kind !== "playing") return;
     this.#paused = !this.#paused;
-    if (this.#dropped) {
-      this.#prepare();
-      this.#played = true;
-      return this.#comeback.start();
-    }
+    if (this.#dropped) return this.#reopen();
     // Bekleyen sarma önce gönderilir; duraklatma onun arkasından uygulanır.
     if (this.#gathering) this.#go();
     if (this.#paused) {
@@ -119,14 +115,22 @@ export class Film {
     this.#playing({ stalled: false });
   }
 
+  /** Art arda basışlar birleşir. Duraklamış film gidilen yerden sürer. */
   seekBy(ms: number): void {
     if (this.#state.kind !== "playing") return;
-    this.#ms = within(this.#ms + ms, this.#total);
+    this.#ms = within(this.#ms + Math.round(ms), this.#total);
+    this.#paused = false;
     clearTimeout(this.#gathering);
     this.#gathering = setTimeout(() => this.#go(), GATHER_MS);
     this.#comeback.still();
     this.#clear();
     this.#playing({ seeking: true, stalled: false });
+  }
+
+  /** Verilen konuma beklemeden gider. */
+  seekTo(ms: number): void {
+    this.seekBy(ms - this.#ms);
+    if (this.#gathering) this.#go();
   }
 
   retry(): void {
@@ -154,10 +158,10 @@ export class Film {
     this.#asleep = true;
   }
 
+  /** Kaldığı yerden sürer; çıkmadan duraklatılmışsa duraklamış kalır. */
   wake(): void {
     if (!this.#asleep || !this.#url) return;
     this.#prepare();
-    this.#paused = true;
     this.#comeback.wake();
   }
 
@@ -186,6 +190,13 @@ export class Film {
       this.#audio = track;
       this.#player.select(track);
     }
+  }
+
+  /** Duraklamışken kopan filmi son konumdan açar. */
+  #reopen(): void {
+    this.#prepare();
+    this.#played = true;
+    this.#comeback.start();
   }
 
   #prepare(): void {
@@ -268,8 +279,10 @@ export class Film {
   #go(): void {
     clearTimeout(this.#gathering);
     this.#gathering = undefined;
-    if (this.#dropped) return this.#playing({ seeking: false });
+    if (this.#dropped) return this.#reopen();
     this.#player.seek(this.#ms);
+    // Sarma bitince uygulanır.
+    this.#player.resume();
   }
 
   #sought(done: boolean): void {

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { languageOf, preferred, subtitleText, type Track, trackName, trackNames } from "../src/tracks.ts";
+import { choiceOf, languageOf, preferred, recall, subtitleText, type Track, trackName, trackNames } from "../src/tracks.ts";
 
 const audio = (index: number, raw?: string): Track => {
   const language = languageOf(raw);
@@ -30,4 +30,15 @@ test("altyazı metni: etiketler gider, satırlar kalır, uzunluğu sınırlıdı
   expect(subtitleText("2 < 3 > 1")).toBe("2 < 3 > 1");
   expect(subtitleText("  \r\n A \r\n\r\n B ")).toBe("A\nB");
   expect(subtitleText("a".repeat(100_000)).length).toBeLessThanOrEqual(500);
+});
+
+test("filmde seçilen iz geri gelir: aynı sıradaki, sırası değişmişse aynı dildeki", () => {
+  const all = [audio(1, "eng"), audio(2), audio(3), audio(4, "tur")];
+  expect(choiceOf(all, all[2]!)).toEqual({ order: 2 });
+  expect(choiceOf(all, all[3]!)).toEqual({ order: 3, language: "tr" });
+  expect(recall(all, { order: 2 }, "en")?.index).toBe(3);
+  expect(recall(all, { order: 0, language: "tr" }, "en")?.index).toBe(4);
+  // Seçim bulunamazsa genel dil tercihi geçerlidir
+  expect(recall(all, { order: 3 }, "en")?.index).toBe(1);
+  expect([recall(all, undefined, "tr")?.index, recall(all, { order: 9, language: "de" }, undefined)]).toEqual([4, undefined]);
 });

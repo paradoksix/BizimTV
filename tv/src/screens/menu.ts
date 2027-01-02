@@ -23,7 +23,7 @@ export interface Menu {
   tick(): void;
 }
 
-export type Tab = "home" | "live" | "movie" | "series" | "search";
+export type Tab = "home" | "live" | "movie" | "series" | "search" | "settings";
 
 /** Sekmeler arası geçiş. */
 export interface Tabs {
@@ -32,7 +32,7 @@ export interface Tabs {
   go(tab: Tab): void;
 }
 
-const TABS: [Tab, string][] = [["home", "Ana sayfa"], ["live", "Canlı TV"], ["movie", "Filmler"], ["series", "Diziler"], ["search", "Ara"]];
+const TABS: [Tab, string][] = [["home", "Ana sayfa"], ["live", "Canlı TV"], ["movie", "Filmler"], ["series", "Diziler"], ["search", "Ara"], ["settings", "Ayarlar"]];
 
 /** Üst menünün sekmeleri. Açık sekmede OK ekranın içine döner. */
 export const tabItems = (current: Tab, tabs: Tabs, enter: () => void): MenuItem[] =>

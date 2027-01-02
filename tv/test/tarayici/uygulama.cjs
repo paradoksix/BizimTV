@@ -154,8 +154,8 @@ async function run() {
   /** Üst menüden sekmeye geçer. Menüde değilse önce yukarı çıkar. */
   async function tab(one, name) {
     for (let i = 0; i < 12 && !(await one.page.evaluate(() => [...document.querySelectorAll(".menu .odak")].some((el) => el.checkVisibility()))); i++) await one.key("up");
-    for (let i = 0; i < 6; i++) await one.key("left");
-    for (let i = 0; i < 6 && !(await one.focus())[0]?.startsWith(name); i++) await one.key("right");
+    for (let i = 0; i < 7; i++) await one.key("left");
+    for (let i = 0; i < 7 && !(await one.focus())[0]?.startsWith(name); i++) await one.key("right");
     await one.focused(name);
     await one.key("ok");
   }
@@ -244,9 +244,10 @@ async function run() {
     await filming(one, "/101.mp4");
     // Biten bölümden sonra "devam et" sıradakini açar
     await forward(one, 6_200);
-    await tv(() => window.tv.end());
-    await sees("Sıradaki: 2. bölüm");
+    await sees("2. bölüm · The Man From Mars");
+    await later(5_000); // denetimler kapanır
     await key("back");
+    await tv(() => window.tv.end());
     await focused("Pioneer One");
     await key("up");
     assert.match(await hero(), /Sıradaki bölüm/);
@@ -341,7 +342,7 @@ async function run() {
     await page.waitForFunction(() => document.getElementById("app").innerText.includes("Filmler"));
     await key("up");
     await key("left");
-    for (const name of ["Ana sayfa", "Canlı TV", "Filmler", "Diziler", "Ara", "Ara"]) {
+    for (const name of ["Ana sayfa", "Canlı TV", "Filmler", "Diziler", "Ara", "Ayarlar", "Ayarlar"]) {
       await focused(name);
       await key("right");
     }
@@ -535,7 +536,7 @@ async function run() {
   /** Sağa basarak ileri sarar. */
   async function forward(one, seconds) {
     const count = await one.tv(() => window.tv.seeks.length);
-    for (let i = 0; i < seconds / 10; i++) await one.key("right", i > 0);
+    for (let i = 0; i < seconds / 10; i++) await one.key("right");
     await one.page.waitForFunction((before) => window.tv.seeks.length > before, count);
     await one.page.waitForFunction(() => !document.getElementById("app").innerText.includes("Yükleniyor"));
   }
@@ -582,7 +583,7 @@ async function run() {
 
     // Art arda Sağ tek sarmadır; denetimler gidilecek yeri gösterir
     await key("right");
-    for (let i = 1; i < 30; i++) await key("right", true);
+    for (let i = 1; i < 30; i++) await key("right");
     await focused("İlerleme");
     await sees("5:0");
     await page.waitForFunction(() => window.tv.seeks.length === 1);
@@ -591,8 +592,48 @@ async function run() {
     await page.waitForFunction(() => window.tv.seeks.length === 2);
     assert.ok(await tv(() => Math.abs(window.tv.seeks[1] - 290_000) < 4_000));
     await sees("-1:35:");
+    // Basılı tutunca hızlanır, bırakınca tek sarma gider
+    await page.waitForFunction(() => window.tv.seeks.length === 2 && !document.getElementById("app").innerText.includes("Yükleniyor"));
+    await key("right");
+    for (let i = 0; i < 20; i++) {
+      await page.waitForTimeout(100);
+      await key("right", true);
+    }
+    await page.waitForFunction(() => window.tv.seeks.length === 3);
+    assert.ok(await tv(() => window.tv.seeks[2] - window.tv.seeks[1] > 150_000), `${await tv(() => window.tv.seeks)}`);
+
+    // Zamana git: düğmeden ve sayı tuşundan; Geri vazgeçirir
+    await key("down");
+    for (let i = 0; i < 3; i++) await key("right");
+    await focused("Zamana git");
+    await key("ok");
+    await sees("Şu dakikaya git");
+    await focused("0");
+    for (const digit of "04500") await key(digit);
+    await shot("56-zamana-git");
+    await later(6_000); // yazarken denetimler kapanmaz
+    await sees("Şu dakikaya git");
+    await key("up");
+    await key("ok");
+    await page.waitForFunction(() => window.tv.seeks.at(-1) === 45 * 60_000 + 1_000);
+    await focused("İlerleme");
+    await key("back");
+    await blank(one);
+    await key("1");
+    await sees("Şu dakikaya git");
+    await focused("4"); // saat yazıldı, sıra dakikada
+    await key("back");
+    await blank(one);
+    assert.equal(await tv(() => window.tv.seeks.at(-1)), 45 * 60_000 + 1_000);
+    for (const digit of "00450") await key(digit);
+    await key("ok");
+    await page.waitForFunction(() => window.tv.seeks.at(-1) === 290_000);
+    await later(5_000);
+    await blank(one);
+    await key("up");
 
     // Ses ve altyazı düğmeleri; seçim hemen uygulanır
+    await focused("İlerleme");
     await key("down");
     await focused("Ses İngilizce");
     await key("ok");
@@ -636,6 +677,33 @@ async function run() {
     await focused("Türkçe");
     await key("red");
     await blank(one);
+
+    // Altyazının görünümü: seçeneklerin başında, değişiklik hemen görünür
+    await key("green");
+    await focused("Türkçe");
+    for (let i = 0; i < 4; i++) await key("up");
+    await focused("Görünüm");
+    await key("ok");
+    await focused("Boyut Orta");
+    await sees("Altyazı böyle görünür");
+    const size = () => page.evaluate(() => getComputedStyle(document.querySelector(".altyazi")).fontSize);
+    const normal = await size();
+    await key("right");
+    await focused("Boyut Büyük");
+    assert.ok(parseFloat(await size()) > parseFloat(normal));
+    await key("down");
+    await key("ok"); // OK de sonrakine geçer
+    await focused("Renk Sarı");
+    await key("down");
+    await key("right");
+    await focused("Zemin Yarı saydam");
+    await key("down");
+    await focused("Yer Altta");
+    await shot("57-altyazi-gorunumu");
+    await key("back"); // altyazı listesine döner
+    await focused("Görünüm");
+    await key("back");
+    await blank(one);
     await key("blue");
     await focused("Otomatik");
     await key("down");
@@ -643,24 +711,28 @@ async function run() {
     assert.equal(await tv(() => window.tv.shape), "PLAYER_DISPLAY_MODE_LETTER_BOX");
     await blank(one);
 
-    // Ana Ekran: dönünce aynı yerde duraklamış
+    // Ana Ekran: dönünce aynı yerden kendiliğinden sürer, seçimler durur
     const before = await tv(() => window.tv.time);
     await hide(tv, true);
     assert.equal(await tv(() => window.tv.state), "NONE");
     await hide(tv, false);
-    await page.waitForFunction(() => window.tv.state === "PAUSED");
-    assert.ok(await tv((ms) => Math.abs(window.tv.time - ms) < 1_500, before));
-    await focused("İlerleme");
-    assert.deepEqual(await tv(() => [window.tv.selected, window.tv.saver.at(-1)]), [{ AUDIO: 2, TEXT: 4 }, 1]);
+    await page.waitForFunction(() => window.tv.state === "PLAYING" && window.tv.selected.AUDIO === 2 && window.tv.selected.TEXT === 4);
+    assert.ok(await tv((ms) => Math.abs(window.tv.time - ms) < 2_500, before));
+    await blank(one);
+    // Duraklamış filmi sarmak sürdürür
     await key("ok");
+    assert.equal(await tv(() => window.tv.state), "PAUSED");
+    await key("left");
+    await page.waitForFunction(() => window.tv.state === "PLAYING");
     await later(5_000);
     await blank(one);
 
     // Kopunca kaldığı yerden
+    const cutAt = await tv(() => window.tv.time);
     await tv(() => window.tv.cut());
     await sees("Yeniden bağlanıyor");
     await filming(one, "/3.mkv");
-    assert.ok(await tv((ms) => Math.abs(window.tv.time - ms) < 4_000, before));
+    assert.ok(await tv((ms) => Math.abs(window.tv.time - ms) < 4_000, cutAt));
 
     // Geri önce denetimleri kapatır, sonra ayrıntıya döner ve filmi kapatır
     await key("up");
@@ -687,15 +759,40 @@ async function run() {
     await focused("Devam et 1 sa 35 dk kaldı");
     await key("ok");
     await filming(one, "/3.mkv");
-    assert.ok(await tv((ms) => Math.abs(window.tv.seeks[0] - ms) < 6_000, before));
-    // Seçilen diller kendiliğinden gelir
+    assert.ok(await tv((ms) => Math.abs(window.tv.seeks[0] - ms) < 18_000, before));
+    // Seçilen diller kendiliğinden gelir, altyazının görünümü de durur
     await page.waitForFunction(() => window.tv.selected.AUDIO === 2 && window.tv.selected.TEXT === 4);
+    assert.ok(parseFloat(await page.evaluate(() => getComputedStyle(document.querySelector(".altyazi")).fontSize)) > 50);
+    // Dili yazmayan altyazı da bu filmde hatırlanır: "Devam et" onunla açılır
+    await key("green");
+    await key("up");
+    await focused("Altyazı 1");
+    await key("ok");
+    await key("back");
+    await focused("Devam et");
+    await key("ok");
+    await filming(one, "/3.mkv");
+    await page.waitForFunction(() => window.tv.selected.TEXT === 3);
+    // Kapatılan altyazı da kapalı kalır
+    await key("green");
+    await key("up");
+    await focused("Kapalı");
+    await key("ok");
+    await key("back");
+    await focused("Devam et");
+    await key("ok");
+    await filming(one, "/3.mkv");
+    await key("up");
+    await sees("Kapalı");
+    assert.equal(await tv(() => window.tv.selected.TEXT), undefined);
+    await key("back");
     await key("back");
     await key("right");
     await focused("Baştan başlat");
+    const sought = await tv(() => window.tv.seeks.length);
     await key("ok");
     await filming(one, "/3.mkv");
-    assert.equal(await tv(() => window.tv.seeks.length), 1);
+    assert.equal(await tv(() => window.tv.seeks.length), sought);
 
     // Biten film izlendi olur ve ayrıntıya döner
     await forward(one, 6_200);
@@ -711,12 +808,12 @@ async function run() {
   /** Bölüm bitince sıradaki; son bölüm, vazgeçme, düğmeyle geçiş. */
   async function nextEpisodes() {
     const one = await linked("kullanici", withPosters);
-    const { page, key, sees, focused, tv, later, text, shot } = one;
+    const { page, key, sees, focus, focused, tv, later, text, shot } = one;
     const seen = () => page.evaluate(() => [...document.querySelectorAll(".bolum")].map((el) => [el.querySelector(".no").textContent, el.querySelectorAll(".izlendi").length, el.querySelectorAll(".ilerleme").length]));
-    /** Bölümün sonuna sarar, yayın biter. */
-    const finishIt = async () => {
+    /** Bölümün son saniyelerine sarar, denetimler kapanır. */
+    const nearEnd = async () => {
       await forward(one, 6_200);
-      await tv(() => window.tv.end());
+      await later(5_000);
     };
     await archived(one);
     await tab(one, "Diziler");
@@ -737,55 +834,56 @@ async function run() {
     await sees("Sonraki bölüm");
     await shot("47-bolum");
 
-    // Sayım sürerken Ana Ekran: bölüm açılmaz, ayrıntıya dönülür
-    await finishIt();
-    await sees("Sıradaki: 2. bölüm");
-    await sees("The Man From Mars");
-    await sees("8 saniye");
+    await key("back");
+
+    // Bitime az kala köşede kart çıkar, görüntü sürer; Geri vazgeçirir, bölüm sonuna kadar izlenir
+    await nearEnd();
+    await sees("Sıradaki bölüm");
+    await sees("2. bölüm · The Man From Mars");
     await focused("Şimdi aç");
+    assert.match(await page.evaluate(() => document.querySelector(".sonraki-sayi").textContent), /^[345]$/);
+    assert.deepEqual(await tv(() => [window.tv.state, document.body.classList.contains("oynuyor")]), ["PLAYING", true]);
     await shot("48-siradaki");
-    await later(3_000);
-    await sees("5 saniye");
-    await hide(tv, true);
-    await hide(tv, false);
-    await later(8_000);
+    await key("up"); // denetimler açılınca odak onlardadır
+    await focused("İlerleme");
+    await key("back");
+    await focused("Şimdi aç");
+    await key("back");
+    await blank(one);
+    await tv(() => window.tv.end());
     await focused("2 The Man From Mars");
     assert.deepEqual([await tv(() => window.tv.opened.length), await tv(() => window.tv.state), await seen()], [1, "NONE", [["1", 1, 0], ["2", 0, 0]]]);
 
-    // Geri vazgeçirir
+    // Kart varken Ana Ekran'a çıkılırsa kimse yokken açılmaz; dönünce kaldığı yerden sürer
     await key("up");
     await key("ok");
     await filming(one, "/101.mp4");
-    await finishIt();
-    await sees("Sıradaki: 2. bölüm");
-    await key("back");
-    await focused("2 The Man From Mars");
-    await later(8_000);
-    assert.equal(await tv(() => window.tv.opened.length), 2);
+    await nearEnd();
+    await focused("Şimdi aç");
+    await hide(tv, true);
+    await later(20_000);
+    assert.deepEqual(await tv(() => [window.tv.opened.length, window.tv.state]), [2, "NONE"]);
+    await hide(tv, false);
+    await filming(one, "/101.mp4");
+    await focused("Şimdi aç");
 
-    // Beklenince açılır; altyazı seçimi sürer. Son bölümden sonra ayrıntıya dönülür
-    await key("up");
-    await key("ok");
-    await filming(one, "/101.mp4");
-    await key("green");
-    await key("down");
-    await key("down");
-    await key("ok");
-    await finishIt();
-    await sees("Sıradaki: 2. bölüm");
-    await later(8_000);
+    // Sayım bitince, yani bölümün sonunda sıradaki hemen açılır; altyazı seçimi sürer. Son bölümden sonra ayrıntıya dönülür
+    await tv(() => window.tv.end());
     await filming(one, "/102.mp4");
     await page.waitForFunction(() => window.tv.selected.TEXT === 3);
     await key("up");
     await sees("1. sezon 2. bölüm");
     assert.doesNotMatch(await text(), /Sonraki bölüm/);
-    await finishIt();
+    await key("back");
+    await nearEnd();
+    await blank(one);
+    await tv(() => window.tv.end());
     await focused("2 The Man From Mars");
     assert.deepEqual(await seen(), [["1", 1, 0], ["2", 1, 0]]);
     await key("back");
     assert.doesNotMatch(await text(), /İzlemeye devam et/);
 
-    // Düğme beklemeden geçer, izlenen bölümün yeri durur; OK sayımı beklemez
+    // Düğme beklemeden geçer, izlenen bölümün yeri durur; kartta OK beklemez
     await key("ok");
     await key("up");
     await focused("1 Earthfall");
@@ -803,10 +901,67 @@ async function run() {
     await key("ok");
     await filming(one, "/101.mp4");
     assert.ok(await tv(() => Math.abs(window.tv.time - 300_000) < 8_000));
-    await finishIt();
+    await nearEnd();
     await focused("Şimdi aç");
     await key("ok");
     await filming(one, "/102.mp4");
+    await key("back");
+
+    // Ayarlar: süre değişir; kapatılınca kart çıkmaz, bölüm bitince ayrıntıda kalınır. Uygulama açılınca da durur
+    await key("back");
+    await tab(one, "Ayarlar");
+    await focused("Sonraki bölümü kendiliğinden aç Açık");
+    await key("down");
+    await focused("Geri sayım 10 saniye");
+    for (let i = 0; i < 3; i++) await key("right");
+    await focused("Geri sayım 30 saniye");
+    await shot("58-ayarlar");
+    await key("down");
+    await focused("Altyazı boyutu Orta");
+    await one.open();
+    await homeReady(one);
+    await archived(one);
+    await tab(one, "Diziler");
+    await key("right");
+    if (!(await focus())[0].includes("Pioneer")) await key("left");
+    await key("ok");
+    await key("up");
+    await focused("1 Earthfall");
+    await key("ok");
+    await filming(one, "/101.mp4");
+    for (const digit of "13920") await key(digit);
+    await key("up"); // 1:39:21
+    await key("ok");
+    await page.waitForFunction(() => window.tv.time > 5_961_000);
+    await later(5_000);
+    await blank(one);
+    for (const digit of "13935") await key(digit);
+    await key("ok");
+    await sees("Sıradaki bölüm");
+    await later(5_000);
+    assert.match(await page.evaluate(() => document.querySelector(".sonraki-sayi").textContent), /^2[2-5]$/);
+    await key("back");
+    await key("back");
+    await key("back");
+    await tab(one, "Ayarlar");
+    await focused("Sonraki bölümü kendiliğinden aç Açık");
+    await key("ok");
+    await focused("Sonraki bölümü kendiliğinden aç Kapalı");
+    await key("down");
+    await focused("Altyazı boyutu Orta"); // kapalıyken sayım sorulmaz
+    await tab(one, "Diziler");
+    await key("ok");
+    await key("up");
+    await focused("1 Earthfall");
+    await key("ok");
+    await filming(one, "/101.mp4");
+    await forward(one, 6_200);
+    await later(5_000);
+    await blank(one);
+    const count = await tv(() => window.tv.opened.length);
+    await tv(() => window.tv.end());
+    await focused("2 The Man From Mars");
+    assert.equal(await tv(() => window.tv.opened.length), count);
     await one.close();
   }
 

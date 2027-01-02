@@ -3,18 +3,26 @@ import { type Action, make } from "../navigation.ts";
 import type { Shape } from "../player.ts";
 import { type Track, trackNames } from "../tracks.ts";
 
+/** Listenin satırı: seçilir, sağ ve solla değeri değişir ya da başka bir liste açar. */
 export interface Choice {
   label: string;
   /** Şu an geçerli olan. */
-  chosen: boolean;
-  pick(): void;
+  chosen?: boolean;
+  pick?(): void;
+  /** Değiştirilen değerin yazısı. */
+  value?: string;
+  /** Uçta başa döner. */
+  change?(step: 1 | -1): void;
+  more?(): Choice[];
 }
 
 export interface Options {
   readonly el: HTMLElement;
   readonly isOpen: boolean;
+  /** Odaktaki satır. */
+  readonly current: Choice | undefined;
   /** `direct`: denetimlerden değil renkli tuşla açıldı; kapanınca denetimler de kapanır. */
-  open(choices: Choice[], direct: boolean): void;
+  open(choices: () => Choice[], direct: boolean): void;
   /** Kapandıysa ve doğrudan açılmışsa `true`. */
   press(action: Action): boolean;
   close(): boolean;
@@ -23,18 +31,50 @@ export interface Options {
 const ROW_HEIGHT = 78;
 const ROWS = 7;
 
-/** Oynatıcının seçenek listesi: görüntü, ses, altyazı. */
+export function choiceRow(className: string, { label, chosen, value, more }: Choice): HTMLElement {
+  const extra = value !== undefined ? [make("ayar-degeri", value)] : more ? [make("ok-isareti")] : [];
+  return make(chosen ? `${className} isaretli` : className, "", make("ad", label), ...extra);
+}
+
+/** Oynatıcının seçenek listesi: görüntü, ses, altyazı ve altyazının görünümü. */
 export function optionList(): Options {
   const el = make("secenekler");
   let list: LongList<Choice> | undefined;
   let direct = false;
+  /** Açık listeler; sonuncusu görünür. */
+  let levels: { choices: () => Choice[]; at: number }[] = [];
   el.hidden = true;
 
   function close(): boolean {
     el.hidden = true;
     el.replaceChildren();
     list = undefined;
+    levels = [];
     return direct;
+  }
+
+  function show(): void {
+    const { choices, at } = levels.at(-1)!;
+    const all = choices();
+    const rows = Math.min(ROWS, all.length);
+    const host = make("secenek-listesi");
+    host.style.height = `${rows * ROW_HEIGHT - 6}px`;
+    el.replaceChildren(host);
+    list = new LongList<Choice>(host, { rowHeight: ROW_HEIGHT, rows, draw: (choice) => choiceRow("secenek", choice) });
+    list.set(all, at);
+    list.activate(true);
+    el.hidden = false;
+  }
+
+  function enter(choices: () => Choice[]): void {
+    levels.push({ choices, at: Math.max(0, choices().findIndex(({ chosen }) => chosen)) });
+    show();
+  }
+
+  function change(step: 1 | -1): void {
+    list!.item!.change!(step);
+    levels.at(-1)!.at = list!.index;
+    show();
   }
 
   return {
@@ -42,23 +82,35 @@ export function optionList(): Options {
     get isOpen() {
       return list !== undefined;
     },
+    get current() {
+      return list?.item;
+    },
     close,
     open: (choices, fromKey) => {
       close();
       direct = fromKey;
-      const host = make("secenek-listesi");
-      const rows = Math.min(ROWS, choices.length);
-      host.style.height = `${rows * ROW_HEIGHT - 6}px`;
-      el.append(host);
-      list = new LongList<Choice>(host, { rowHeight: ROW_HEIGHT, rows, draw: ({ label, chosen }) => make(chosen ? "secenek isaretli" : "secenek", "", make("ad", label)) });
-      list.set(choices, Math.max(0, choices.findIndex(({ chosen }) => chosen)));
-      list.activate(true);
-      el.hidden = false;
+      enter(choices);
     },
     press: (action) => {
-      if (action === "up" || action === "down") list?.move(action === "down" ? 1 : -1);
-      if (action === "ok") list?.item?.pick();
-      return action === "ok" || action === "back" ? close() : false;
+      if (!list) return false;
+      const { item } = list;
+      if (action === "up" || action === "down") {
+        list.move(action === "down" ? 1 : -1);
+      } else if (action === "left" || action === "right") {
+        if (item?.change) change(action === "right" ? 1 : -1);
+      } else if (action === "ok" && item?.change) {
+        change(1);
+      } else if (action === "ok" && item?.more) {
+        levels.at(-1)!.at = list.index;
+        enter(item.more);
+      } else if (action === "back" && levels.length > 1) {
+        levels.pop();
+        show();
+      } else if (action === "ok" || action === "back") {
+        if (action === "ok") item?.pick?.();
+        return close();
+      }
+      return false;
     },
   };
 }
@@ -83,4 +135,13 @@ export function nameOfTrack(tracks: Track[], chosen: Track | undefined): string 
 export function trackChoices(tracks: Track[], chosen: Track | undefined, onPick: (track: Track) => void): Choice[] {
   const names = trackNames(tracks);
   return tracks.map((track, i) => ({ label: names[i]!, chosen: track.index === chosen?.index, pick: () => onPick(track) }));
+}
+
+/** Sırayla gezilen değerler. Bilinmeyen değer ilkidir. */
+export function cycle<T>(values: readonly (readonly [T, string])[], now: T, onChange: (value: T) => void): Required<Pick<Choice, "value" | "change">> {
+  const at = Math.max(0, values.findIndex(([value]) => value === now));
+  return {
+    value: values[at]![1],
+    change: (step) => onChange(values[(at + step + values.length) % values.length]![0]),
+  };
 }

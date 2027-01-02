@@ -300,21 +300,23 @@ test("süresi bilinmeyen filmin bitişi bitiştir", () => {
   expect(last()).toEqual({ kind: "ended" });
 });
 
-test("duraklamışken kopan film sürdürülene kadar açılmaz", async () => {
-  plays(10 * MIN);
-  film.toggle();
-  await cut();
-  await quiet(300);
-  expect([av.opened.length, av.state, last()]).toMatchObject([1, "NONE", { kind: "playing", paused: true, ms: 10 * MIN + 500 }]);
-  film.seekBy(10_000);
-  await quiet(1);
-  expect(last()).toMatchObject({ paused: true, seeking: false, ms: 10 * MIN + 10_500 });
-  film.toggle();
-  starts(10 * MIN + 10_500);
-  expect([av.seeks.at(-1), last()]).toMatchObject([10 * MIN + 10_500, { kind: "playing", paused: false }]);
+test("duraklamışken kopan film sürdürülene ya da sarılana kadar açılmaz", async () => {
+  for (const go of [() => film.toggle(), () => film.seekBy(0)]) {
+    plays(10 * MIN);
+    film.toggle();
+    const count = av.opened.length;
+    await cut();
+    await quiet(300);
+    expect([av.opened.length, av.state, last()]).toMatchObject([count, "NONE", { kind: "playing", paused: true, ms: 10 * MIN + 500 }]);
+    go();
+    await quiet(0.4);
+    starts(10 * MIN + 500);
+    expect([av.opened.length, av.seeks.at(-1), last()]).toMatchObject([count + 1, 10 * MIN + 500, { kind: "playing", paused: false }]);
+    film.close();
+  }
 });
 
-test("Ana Ekran: kapanır ve yeri yazılır, dönünce aynı yerde duraklamış açılır", async () => {
+test("Ana Ekran: kapanır ve yeri yazılır, dönünce aynı yerden kendiliğinden sürer", async () => {
   plays(10 * MIN);
   await runs(3);
   const at = clock;
@@ -325,9 +327,16 @@ test("Ana Ekran: kapanır ve yeri yazılır, dönünce aynı yerde duraklamış 
   film.wake();
   expect(last()).toEqual({ kind: "opening" });
   starts(at);
-  expect([last(), av.state, av.seeks.at(-1)]).toMatchObject([{ kind: "playing", paused: true }, "PAUSED", at]);
+  expect([last(), av.state, av.seeks.at(-1)]).toMatchObject([{ kind: "playing", paused: false }, "PLAYING", at]);
+});
+
+test("Ana Ekran: çıkmadan duraklatılmış film dönünce duraklamış kalır", () => {
+  plays(10 * MIN);
   film.toggle();
-  expect(last()).toMatchObject({ paused: false });
+  film.sleep();
+  film.wake();
+  starts(10 * MIN + 500);
+  expect([last(), av.state]).toMatchObject([{ kind: "playing", paused: true }, "PAUSED"]);
 });
 
 test("Ana Ekran: ağ geç gelirse beklenir; kapatılan ve biten film açılmaz", async () => {
@@ -339,11 +348,32 @@ test("Ana Ekran: ağ geç gelirse beklenir; kapatılan ve biten film açılmaz",
   net.gateway = true;
   await quiet(1);
   starts(10 * MIN + 500);
-  expect(last()).toMatchObject({ kind: "playing", paused: true });
+  expect(last()).toMatchObject({ kind: "playing", paused: false });
   film.close();
   film.sleep();
   film.wake();
   expect([av.opened.length, last()]).toEqual([2, { kind: "idle" }]);
+});
+
+test("duraklamış film sarılınca gidilen yerden sürer", async () => {
+  plays(10 * MIN);
+  film.toggle();
+  film.seekBy(10_000);
+  expect(last()).toMatchObject({ paused: false, seeking: true });
+  await quiet(0.4);
+  expect(av.state).toBe("PAUSED"); // sarma bitmeden komut verilmez
+  expect(since(() => av.sought())).toEqual(["play"]);
+  expect([last(), av.state]).toMatchObject([{ paused: false, seeking: false, ms: 10 * MIN + 10_500 }, "PLAYING"]);
+});
+
+test("verilen konuma hemen gider, sınırların dışına çıkmaz", () => {
+  plays(10 * MIN);
+  expect(since(() => film.seekTo(45 * MIN))).toEqual([`seekTo ${45 * MIN}`]);
+  av.sought();
+  expect(last()).toMatchObject({ ms: 45 * MIN, seeking: false, paused: false });
+  film.seekTo(TOTAL * 2);
+  av.sought();
+  expect(av.seeks.at(-1)).toBe(TOTAL - 5_000);
 });
 
 test("yer oynarken 30 saniyede bir yazılır; hiç oynamadan kapatılan filmin yeri yazılmaz", async () => {

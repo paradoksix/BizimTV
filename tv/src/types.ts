@@ -28,6 +28,19 @@ export interface Mark {
   gone?: true;
 }
 
+/** Filmde seçilen ses ya da altyazı. Dosyaların çoğunda dil yazmadığı için türündeki sırası da tutulur. */
+export interface TrackChoice {
+  /** Sıfırdan. */
+  order: number;
+  language?: string;
+}
+
+/** Bir filmde ya da dizide seçilenler. `subtitle: null`: altyazı bilerek kapatıldı. */
+export interface Picked {
+  audio?: TrackChoice;
+  subtitle?: TrackChoice | null;
+}
+
 export interface EpisodeRef {
   /** Dosyanın numarası. Kayıt başka hesaptansa boş verilir. */
   id: string;
@@ -37,7 +50,7 @@ export interface EpisodeRef {
 }
 
 /** Kalınan yer. Dizinin tek kaydı vardır: son izlenen bölüm. */
-export interface Progress extends Mark {
+export interface Progress extends Mark, Picked {
   ms: number;
   /** Bilinmiyorsa 0. */
   total: number;
@@ -55,6 +68,14 @@ export interface ViewerData {
   watched?: Mark[];
 }
 
+/** Altyazının görünümü; verilmeyen ilk değerdedir. */
+export interface SubtitleLook {
+  size?: "small" | "medium" | "large" | "huge";
+  color?: "white" | "yellow" | "green" | "blue";
+  ground?: "none" | "shade" | "black";
+  place?: "low" | "middle" | "high";
+}
+
 export interface TvSettings {
   /** Seçilen görüntü biçimi; ilk değer "auto". */
   shape?: Shape;
@@ -62,6 +83,11 @@ export interface TvSettings {
   audio?: string;
   /** Son seçilen altyazı dili; yoksa altyazı kapalı açılır. */
   subtitle?: string;
+  look?: SubtitleLook;
+  /** Bölüm bitince sıradaki açılsın mı; ilk değer `true`. */
+  auto?: boolean;
+  /** Sıradaki bölümün sayımı bitime kaç saniye kala başlar. */
+  lead?: number;
 }
 
 export interface SavedAccount {

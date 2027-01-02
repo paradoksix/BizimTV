@@ -1,3 +1,5 @@
+import type { TrackChoice } from "./types.ts";
+
 export interface Track {
   type: "AUDIO" | "TEXT";
   index: number;
@@ -38,6 +40,18 @@ export function trackNames(tracks: Track[]): string[] {
 }
 
 export const preferred = (tracks: Track[], language: string | undefined): Track | undefined => (language ? tracks.find((track) => track.language === language) : undefined);
+
+/** Seçilen izin saklanacak hâli. `tracks`: aynı türün izleri. */
+export function choiceOf(tracks: Track[], { index, language }: Track): TrackChoice {
+  return { order: tracks.findIndex((track) => track.index === index), ...(language ? { language } : {}) };
+}
+
+/** Saklanan seçim: aynı sıradaki iz, sıra değişmişse aynı dildeki. Yoksa genel dil tercihi. */
+export function recall(tracks: Track[], choice: TrackChoice | undefined, language: string | undefined): Track | undefined {
+  const same = choice && tracks[choice.order];
+  if (same && same.language === choice.language) return same;
+  return preferred(tracks, choice?.language) ?? preferred(tracks, language);
+}
 
 const MAX_TEXT = 500;
 

@@ -62,7 +62,7 @@ export function playerControls({ pictures, isFavorite, programmes, hasPrevious, 
   const sound = make("deger");
   const menu = optionList();
   const choose = (what: "shape" | "audio", fromKey: boolean) =>
-    menu.open(what === "shape" ? shapeChoices(shape(), onShape) : trackChoices(audio(), chosenAudio(), onAudio), fromKey);
+    menu.open(() => (what === "shape" ? shapeChoices(shape(), onShape) : trackChoices(audio(), chosenAudio(), onAudio)), fromKey);
   const buttons: { el: HTMLElement; shown(): boolean; run(): void }[] = [
     { el: make("dugme", "Kanallar"), shown: () => true, run: onList },
     { el: make("dugme", "Önceki kanal"), shown: hasPrevious, run: onPrevious },

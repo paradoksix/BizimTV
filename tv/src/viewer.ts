@@ -1,7 +1,7 @@
 import { fold, hash53 } from "../../src/core/text.ts";
 import type { Episode } from "../../src/core/library.ts";
 import type { Category, Channel, Kind, Shelf, Source, Title } from "../../src/core/types.ts";
-import type { EpisodeRef, Mark, Progress, ViewerData } from "./types.ts";
+import type { EpisodeRef, Mark, Picked, Progress, ViewerData } from "./types.ts";
 
 const GONE_MS = 90 * 86_400_000;
 const MAX_FAVORITES = 1_000;
@@ -192,11 +192,11 @@ export class Viewer {
   }
 
   /** Kalınan yeri yazar. Sonuna gelen film ve bölüm izlendi olur. */
-  saveProgress(title: Title, ms: number, total: number, episode?: EpisodeRef): void {
+  saveProgress(title: Title, ms: number, total: number, episode?: EpisodeRef, picked: Picked = {}): void {
     if (ms < BEGUN_MS) return;
     const { progress, watched } = this.#data;
     const rest = this.#without(progress, title);
-    const place: Progress = { ...this.#mark(title), ms, total, ...(episode ? { episode } : {}) };
+    const place: Progress = { ...this.#mark(title), ms, total, ...(episode ? { episode } : {}), ...picked };
     if (!isDone(place)) return this.#change({ progress: [...rest, place] });
     // Dizinin kaydı durur: sıradaki bölüm ondan bulunur.
     const done = episode ? place : { ...place, gone: true as const };

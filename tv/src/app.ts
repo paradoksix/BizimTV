@@ -19,12 +19,13 @@ import type { Tabs } from "./screens/menu.ts";
 import { pairingScreen } from "./screens/pairing.ts";
 import { playerScreen } from "./screens/player.ts";
 import { searchScreen } from "./screens/search.ts";
+import { leadMs, settingsScreen } from "./screens/settings.ts";
 import { listed, shelvesScreen } from "./screens/shelves.ts";
 import { POSTER, titleParts } from "./screens/poster.ts";
 import { episodeName, titleScreen } from "./screens/title.ts";
-import { preferred, type Track } from "./tracks.ts";
+import { choiceOf, preferred, recall, type Track } from "./tracks.ts";
 import { installTrial, listenTo } from "./trial.ts";
-import type { Archive, LiveList, SavedAccount, TvSettings } from "./types.ts";
+import type { Archive, LiveList, Picked, Progress, SavedAccount, TvSettings } from "./types.ts";
 import { indexedStore, type Store, Vault } from "./vault.ts";
 import { type Continued, findEpisode, isDone, type ListedTitle, nextEpisode, resumePoint, Viewer } from "./viewer.ts";
 import { Zap } from "./zap.ts";
@@ -247,8 +248,12 @@ async function main(): Promise<void> {
     episode?: Episode;
     /** Bölümler okunabildiyse sıradaki; son bölümde `undefined`. */
     next?: { episode: Episode | undefined };
-    /** Dili yazmayan izin türündeki sırası; sonraki bölümde aynı sıradaki seçilir. */
-    picked: Partial<Record<Track["type"], number>>;
+    /** Seçilen ses ve altyazı; kalınan yerle birlikte saklanır, sonraki bölümde de geçerlidir. */
+    picked: Picked;
+    /** Bilinmiyorsa 0. */
+    total: number;
+    /** Sıradaki bölümün kartı kapatıldı. */
+    dismissed?: boolean;
   } | undefined;
   /** Yeni açıldı; dil tercihi daha uygulanmadı. */
   let fresh = false;
@@ -269,8 +274,8 @@ async function main(): Promise<void> {
     },
     onPlace: (ms, total) => {
       if (!watching) return;
-      const { title, episode } = watching;
-      viewer.saveProgress(title, ms, total, episode && { id: episode.id, season: episode.season, episode: episode.episode, ext: episode.ext });
+      watching.total = total;
+      savePlace(ms, total);
     },
     onSubtitle: (text) => theatre.subtitle(text),
   });
@@ -278,22 +283,45 @@ async function main(): Promise<void> {
 
   const tracksOf = (type: Track["type"]) => film.tracks().filter((track) => track.type === type);
 
-  /** Hatırlanan ses ve altyazı dili. Önceki bölümde seçilen, dili yazmayan iz ondan önce gelir. */
+  function savePlace(ms: number, total: number): void {
+    const { title, episode, picked } = watching!;
+    viewer.saveProgress(title, ms, total, episode && { id: episode.id, season: episode.season, episode: episode.episode, ext: episode.ext }, picked);
+  }
+
+  /** Bu filmde seçilen ses ve altyazı, yoksa hatırlanan dil. */
   function speak(): void {
-    for (const [type, language] of [["AUDIO", settings.audio], ["TEXT", settings.subtitle]] as const) {
-      const all = tracksOf(type);
-      const same = all[watching?.picked[type] ?? -1];
-      const track = same && !same.language ? same : preferred(all, language);
-      if (track) film.select(track);
-    }
+    const { audio, subtitle } = watching!.picked;
+    const tracks = [recall(tracksOf("AUDIO"), audio, settings.audio), subtitle === null ? undefined : recall(tracksOf("TEXT"), subtitle, settings.subtitle)];
+    for (const track of tracks) if (track) film.select(track);
+  }
+
+  /** "6. bölüm · Adı"; sezon değişiyorsa o da yazar. */
+  function nextText(): string {
+    const { episode: now, next } = watching!;
+    const { season, episode, title } = next!.episode!;
+    return [`${season === now!.season ? "" : `${season}. sezon `}${episode}. bölüm`, title].filter(Boolean).join(" · ");
+  }
+
+  /** Bölümün bitmesine ayarlanan süre kala sıradaki bölüm. Duraklayınca ve geri sarınca sayım da durur ve geri gider. */
+  function upcoming(): { title: string; seconds: number } | undefined {
+    const { state } = film;
+    if (!(settings.auto ?? true) || !watching?.next?.episode || state.kind !== "playing" || state.total === 0) return undefined;
+    const left = state.total - state.ms;
+    if (left > leadMs(settings)) watching.dismissed = false;
+    return left > leadMs(settings) || watching.dismissed ? undefined : { title: nextText(), seconds: Math.max(0, Math.ceil(left / 1_000)) };
+  }
+
+  function playNext(): void {
+    const { title, next, picked } = watching ?? {};
+    if (title && next?.episode) play(title, 0, next.episode, picked);
   }
 
   function ended(): void {
-    const { title, episode, next } = watching ?? {};
+    const { title, episode, next, total, dismissed } = watching ?? {};
     if (episode && next?.episode) {
-      const { season, episode: no, title: name } = next.episode;
-      theatre.offer(`Sıradaki: ${season === episode.season ? "" : `${season}. sezon `}${no}. bölüm`, name);
-      return;
+      if (!(settings.auto ?? true) || dismissed) return navigator.back();
+      // Süresi bilinmeyen bölümde sayım önceden yapılamamıştır.
+      return total ? playNext() : theatre.offer(nextText(), leadMs(settings));
     }
     // Bölümler okunamadıysa son bölüm olduğu bilinmez; dizi "devam et"te kalır.
     if (title && episode && next) viewer.finish(title);
@@ -304,6 +332,7 @@ async function main(): Promise<void> {
     light,
     onToggle: () => film.toggle(),
     onSeek: (ms) => film.seekBy(ms),
+    onGo: (ms) => film.seekTo(ms),
     onRetry: () => film.retry(),
     onLeave: () => navigator.back(),
     onHidden: () => {
@@ -316,14 +345,22 @@ async function main(): Promise<void> {
     tracks: () => film.tracks(),
     chosen: (type) => film.chosen(type),
     hasNext: () => watching?.next?.episode !== undefined,
-    onNext: () => {
-      const { title, next, picked } = watching ?? {};
-      if (title && next?.episode) play(title, 0, next.episode, picked);
+    onNext: playNext,
+    upcoming,
+    onSkip: () => {
+      // Jeneriği geçilen bölüm izlenmiştir; uzun sayımda %95'e varmamış olabilir.
+      const { total } = watching!;
+      film.close();
+      savePlace(total, total);
+      playNext();
     },
+    onDismiss: () => (watching!.dismissed = true),
+    look: () => settings.look,
+    onLook: (look) => keepSettings({ look }),
     onTrack: (type, track) => {
       film.select(track);
-      if (track && !track.language) watching!.picked[type] = tracksOf(type).findIndex(({ index }) => index === track.index);
-      else delete watching!.picked[type];
+      const choice = track && choiceOf(tracksOf(type), track);
+      watching!.picked = { ...watching!.picked, ...(type === "TEXT" ? { subtitle: choice ?? null } : choice ? { audio: choice } : {}) };
       if (type === "AUDIO") {
         if (track?.language) keepSettings({ audio: track.language });
       } else if (!track) {
@@ -336,15 +373,17 @@ async function main(): Promise<void> {
     },
   });
 
+  const pickedIn = ({ audio, subtitle }: Partial<Progress> = {}): Picked => ({ ...(audio ? { audio } : {}), ...(subtitle !== undefined ? { subtitle } : {}) });
+
   /** Filmi ya da bölümü açar. Hesap tek bağlantılı olabilir; önce canlı yayın tam kapanır. */
-  function play(title: Title, from: number, episode?: Episode, picked: NonNullable<typeof watching>["picked"] = {}): void {
+  function play(title: Title, from: number, episode?: Episode, picked: Picked = pickedIn(viewer.progressOf(title))): void {
     const source = account?.saved.source;
     const library = account?.library;
     if (source?.kind !== "xtream" || !library) return;
     zap.cancel();
     broadcast.close();
     film.close();
-    const mine: NonNullable<typeof watching> = (watching = { title, picked, ...(episode ? { episode } : {}) });
+    const mine: NonNullable<typeof watching> = (watching = { title, picked, total: 0, ...(episode ? { episode } : {}) });
     if (episode) void library.info(title).then(({ episodes = [] }) => {
       const now = findEpisode(episodes, episode);
       // Bölüm listede yoksa son bölüm olduğu da bilinemez.
@@ -375,7 +414,7 @@ async function main(): Promise<void> {
     offered: (tab) => (tab === "movie" || tab === "series" ? (account?.library?.shelves(tab).length ?? 0) > 0 : tab === "home" || account?.library !== undefined),
     go: (tab) => {
       if (tab === "search") return search();
-      const screen = { home, live, movie: films, series }[tab];
+      const screen = { home, live, movie: films, series, settings: options }[tab];
       if (!navigator.returnTo(screen)) navigator.over(screen);
     },
   };
@@ -434,6 +473,8 @@ async function main(): Promise<void> {
   });
   const films = shelvesOf("movie");
   const series = shelvesOf("series");
+
+  const options = settingsScreen({ tabs, light, settings: () => settings, onChange: keepSettings });
 
   const finder = searchScreen({
     channels: () => account?.library?.categories.flatMap(({ name, channels }) => channels.map((channel) => ({ channel, category: name }))) ?? [],

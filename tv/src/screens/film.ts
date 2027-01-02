@@ -1,10 +1,14 @@
 import type { FilmState } from "../film.ts";
+import { Hold } from "../hold.ts";
 import { reconnectingText, SILENT_TEXT, STALLED_TEXT } from "../messages.ts";
 import { type Action, make, type Screen } from "../navigation.ts";
 import type { Light, Picture } from "../pictures.ts";
 import type { Shape } from "../player.ts";
+import { TimeEntry } from "../time-entry.ts";
 import type { Track } from "../tracks.ts";
+import type { SubtitleLook } from "../types.ts";
 import { type Choice, nameOfTrack, optionList, shapeChoices, shapeName, trackChoices } from "./options.ts";
+import { applyLook, lookChoices, SAMPLE_TEXT } from "./subtitle-look.ts";
 
 /** Oynayan filmin ya da bölümün ekranda görünen bilgisi. */
 export interface FilmView {
@@ -14,10 +18,19 @@ export interface FilmView {
   poster?: Promise<Picture | undefined>;
 }
 
+/** Bölüm biterken köşede görünen sıradaki bölüm. */
+export interface Upcoming {
+  /** "6. bölüm · Adı" */
+  title: string;
+  seconds: number;
+}
+
 interface Deps {
   light: Light;
   onToggle(): void;
   onSeek(ms: number): void;
+  /** Verilen konuma. */
+  onGo(ms: number): void;
   onRetry(): void;
   onLeave(): void;
   onHidden(): void;
@@ -32,6 +45,14 @@ interface Deps {
   /** Sıradaki bölüm biliniyor mu. */
   hasNext(): boolean;
   onNext(): void;
+  /** Sayım sürüyorsa sıradaki bölüm. */
+  upcoming(): Upcoming | undefined;
+  /** Karttan hemen geçildi. */
+  onSkip(): void;
+  /** Kart kapatıldı; bölüm sonuna kadar izlenecek. */
+  onDismiss(): void;
+  look(): SubtitleLook | undefined;
+  onLook(look: SubtitleLook): void;
 }
 
 export interface FilmScreen extends Screen {
@@ -39,17 +60,17 @@ export interface FilmScreen extends Screen {
   show(view: FilmView): void;
   state(state: FilmState): void;
   subtitle(text: string): void;
-  /** Bölüm bitti: sıradakini söyler, vazgeçilmezse birazdan açar. */
-  offer(label: string, title: string): void;
+  /** Süresi bilinmeyen bölüm bitti: sıradakini söyler, vazgeçilmezse `ms` sonra açar. */
+  offer(title: string, ms: number): void;
   /** Sayımı bırakır; sürüyorduysa `true`. */
   cancel(): boolean;
 }
 
 const OPEN_MS = 5_000;
-const STEP_MS = 10_000;
 const SILENT_MS = 8_000;
 const NOTICE_MS = 2_000;
-const NEXT_MS = 8_000;
+/** Seçenek listesi açıkken denetimler daha geç kapanır. */
+const CHOOSING_MS = 20_000;
 const clock = new Intl.DateTimeFormat("tr-TR", { hour: "2-digit", minute: "2-digit" });
 
 /** 1:05:09 ya da 5:09. */
@@ -70,6 +91,8 @@ export function filmScreen(deps: Deps): FilmScreen {
   let chosen: number | undefined;
   let failedChoice = 0;
   let closing: ReturnType<typeof setTimeout> | undefined;
+  /** Süre sayı tuşuyla sorulmaya başlandı. */
+  let typed = false;
   let quiet: ReturnType<typeof setTimeout> | undefined;
   let noticed: ReturnType<typeof setTimeout> | undefined;
 
@@ -82,9 +105,22 @@ export function filmScreen(deps: Deps): FilmScreen {
   const waiting = make("bekleniyor");
   const silent = make("sessiz", SILENT_TEXT);
   const notice = make("bildirim");
-  const subtitle = make("altyazi");
+  const spoken = make("");
+  const subtitle = make("altyazi", "", spoken);
+  /** Filmin söylediği altyazı; görünüm ayarlanırken yoksa örneği yazar. */
+  let said = "";
 
-  const nextLabel = make("baslik");
+  const soonTitle = make("sonraki-adi");
+  const soonCount = make("sonraki-sayi");
+  const soonButton = make("dugme", "Şimdi aç");
+  const soon = make("sonraki", "", make("sonraki-ust", "", make("", "Sıradaki bölüm"), soonCount), soonTitle, soonButton);
+
+  const entryDigits = make("haneler");
+  const entryBox = make("zamana-git", "", make("", "Şu dakikaya git"), entryDigits);
+  let entry: TimeEntry | undefined;
+  const hold = new Hold();
+
+  const nextLabel = make("baslik", "Sıradaki bölüm");
   const nextTitle = make("ust-not");
   const nextIn = make("sayim");
   const next = make("siradaki", "", nextLabel, nextTitle, nextIn, make("dugmeler", "", make("dugme buyuk odak", "Şimdi aç")));
@@ -112,17 +148,18 @@ export function filmScreen(deps: Deps): FilmScreen {
     if (what === "shape") return shapeChoices(deps.shape(), deps.onShape);
     if (what === "audio") return trackChoices(of("AUDIO"), deps.chosen("AUDIO"), (track) => deps.onTrack("AUDIO", track));
     const now = deps.chosen("TEXT");
-    return [{ label: "Kapalı", chosen: now === undefined, pick: () => deps.onTrack("TEXT", undefined) }, ...trackChoices(of("TEXT"), now, (track) => deps.onTrack("TEXT", track))];
+    return [{ label: "Görünüm", more: () => lookChoices(deps.look(), deps.onLook) }, { label: "Kapalı", chosen: now === undefined, pick: () => deps.onTrack("TEXT", undefined) }, ...trackChoices(of("TEXT"), now, (track) => deps.onTrack("TEXT", track))];
   }
   const button = (el: HTMLElement, shown: () => boolean, run: () => void) => ({ el, shown, run });
   const buttons = [
-    button(make("dugme", "", make("", "Ses"), sound), () => offers("audio"), () => menu.open(choicesOf("audio"), false)),
-    button(make("dugme", "", make("", "Altyazı"), caption), () => offers("subtitle"), () => menu.open(choicesOf("subtitle"), false)),
-    button(make("dugme", "", make("", "Görüntü"), shape), () => true, () => menu.open(choicesOf("shape"), false)),
+    button(make("dugme", "", make("", "Ses"), sound), () => offers("audio"), () => menu.open(() => choicesOf("audio"), false)),
+    button(make("dugme", "", make("", "Altyazı"), caption), () => offers("subtitle"), () => menu.open(() => choicesOf("subtitle"), false)),
+    button(make("dugme", "", make("", "Görüntü"), shape), () => true, () => menu.open(() => choicesOf("shape"), false)),
+    button(make("dugme", "Zamana git"), () => current.kind === "playing" && current.total > 0, ask),
     button(make("dugme", "Sonraki bölüm"), deps.hasNext, deps.onNext),
   ];
-  const controls = make("denetimler", "", time, make("denetim-ustu", "", title, episode, make("zaman", "", sign, passed, line, left)), make("dugmeler", "", ...buttons.map(({ el }) => el)), menu.el);
-  const el = make("ekran oynatici film", "", make("golge"), opening, foot, failed, next, subtitle, waiting, silent, controls, notice);
+  const controls = make("denetimler", "", time, make("denetim-ustu", "", title, episode, make("zaman", "", sign, passed, line, left)), make("dugmeler", "", ...buttons.map(({ el }) => el)), menu.el, entryBox);
+  const el = make("ekran oynatici film", "", make("golge"), opening, foot, failed, next, soon, subtitle, waiting, silent, controls, notice);
   notice.hidden = true;
 
   const offered = () => buttons.filter(({ shown }) => shown());
@@ -137,6 +174,23 @@ export function filmScreen(deps: Deps): FilmScreen {
     waiting.textContent = current.kind === "reconnecting" ? reconnectingText(current.offline) : STALLED_TEXT;
     controls.hidden = !open;
     el.classList.toggle("golgeli", open);
+
+    const upcoming = current.kind === "playing" && !menu.isOpen && !entry ? deps.upcoming() : undefined;
+    soon.hidden = !upcoming;
+    soonTitle.textContent = upcoming?.title ?? "";
+    soonCount.textContent = upcoming ? String(upcoming.seconds) : "";
+    // Denetimler açıkken odak onlardadır.
+    soonButton.classList.toggle("odak", !open);
+    el.classList.toggle("sonrakili", upcoming !== undefined);
+
+    applyLook(subtitle, deps.look());
+    spoken.textContent = said || (menu.current?.change ? SAMPLE_TEXT : "");
+    el.classList.toggle("secenekli", menu.isOpen || entry !== undefined);
+    entryBox.hidden = !entry;
+    entryDigits.replaceChildren(...(entry?.groups ?? []).flatMap((group, i) => [
+      ...(i > 0 ? [make("iki-nokta", ":")] : []),
+      ...group.map(({ digit, focused }) => make(focused ? "rakam odak" : "rakam", String(digit))),
+    ]));
     if (!open || current.kind !== "playing") return;
 
     const { ms, total, paused } = current;
@@ -150,16 +204,18 @@ export function filmScreen(deps: Deps): FilmScreen {
     shape.textContent = shapeName(deps.shape());
     const shown = offered();
     if (chosen !== undefined) chosen = Math.min(chosen, shown.length - 1);
-    line.classList.toggle("odak", !menu.isOpen && chosen === undefined);
+    const elsewhere = menu.isOpen || entry !== undefined;
+    line.classList.toggle("odak", !elsewhere && chosen === undefined);
     for (const one of buttons) {
       one.el.hidden = !shown.includes(one);
-      one.el.classList.toggle("odak", !menu.isOpen && chosen !== undefined && one === shown[chosen]);
+      one.el.classList.toggle("odak", !elsewhere && chosen !== undefined && one === shown[chosen]);
     }
   }
 
   function close(): void {
     clearTimeout(closing);
     menu.close();
+    entry = undefined;
     open = false;
     chosen = undefined;
     draw();
@@ -169,7 +225,30 @@ export function filmScreen(deps: Deps): FilmScreen {
   function touch(): void {
     open = true;
     clearTimeout(closing);
-    if (!(current.kind === "playing" && current.paused)) closing = setTimeout(close, OPEN_MS);
+    // Yazılan süre yarıda kaybolmasın.
+    if (!(current.kind === "playing" && current.paused) && !entry) closing = setTimeout(close, menu.isOpen ? CHOOSING_MS : OPEN_MS);
+  }
+
+  /** Gidilecek süreyi sorar. */
+  function ask(): void {
+    if (current.kind !== "playing" || current.total === 0) return;
+    entry = new TimeEntry(current.ms, current.total);
+    touch();
+  }
+
+  /** Süre yazılırken bütün tuşlar onundur. */
+  function enter(action: Action): void {
+    if (action === "left" || action === "right") entry!.move(action === "right" ? 1 : -1);
+    if (action === "up" || action === "down") entry!.change(action === "up" ? 1 : -1);
+    if (action.startsWith("digit")) entry!.type(Number(action.slice(5)));
+    if (action === "ok") deps.onGo(entry!.ms);
+    if (action === "ok" || action === "back") {
+      entry = undefined;
+      chosen = undefined;
+      // Sayı tuşuyla açıldıysa vazgeçince film olduğu gibi sürer.
+      if (action === "back" && typed) return close();
+      touch();
+    }
   }
 
   function tell(text: string): void {
@@ -187,7 +266,7 @@ export function filmScreen(deps: Deps): FilmScreen {
     return was;
   }
 
-  function press(action: Action): boolean {
+  function press(action: Action, held: boolean): boolean {
     if (counting.length > 0) {
       if (action === "ok") {
         cancel();
@@ -206,20 +285,37 @@ export function filmScreen(deps: Deps): FilmScreen {
     }
     if (current.kind !== "playing") return action !== "back";
 
+    if (entry) {
+      enter(action);
+      return true;
+    }
+    if (action.startsWith("digit") && !menu.isOpen && current.total > 0) {
+      typed = !open;
+      ask();
+      enter(action);
+      return true;
+    }
+    if (!open && deps.upcoming()) {
+      if (action === "ok" || action === "back") {
+        (action === "ok" ? deps.onSkip : deps.onDismiss)();
+        return true;
+      }
+    }
+
     const wanted: What | undefined = action === "red" ? "audio" : action === "green" ? "subtitle" : action === "blue" ? "shape" : undefined;
     if (wanted) {
       if (menu.isOpen) close();
       else if (offers(wanted)) {
         // Renkli tuşla açılan liste kapanınca denetimler de kapanır.
         const direct = !open;
+        menu.open(() => choicesOf(wanted), direct);
         touch();
-        menu.open(choicesOf(wanted), direct);
       }
       return true;
     }
     if (menu.isOpen) {
-      touch();
       if (menu.press(action)) close();
+      else touch();
       return true;
     }
     if (action === "back") {
@@ -231,11 +327,15 @@ export function filmScreen(deps: Deps): FilmScreen {
     if (action === "ok") {
       touch();
       if (onLine) deps.onToggle();
-      else offered()[chosen!]!.run();
+      else {
+        typed = false;
+        offered()[chosen!]!.run();
+        if (menu.isOpen) touch();
+      }
     } else if (action === "left" || action === "right") {
       const way = action === "right" ? 1 : -1;
       touch();
-      if (onLine) deps.onSeek(way * STEP_MS);
+      if (onLine) deps.onSeek(way * hold.step(performance.now(), held, current.total));
       else chosen = Math.max(0, Math.min(chosen! + way, offered().length - 1));
     } else if (action === "up" || action === "down") {
       // İlk basış yalnızca açar.
@@ -278,23 +378,25 @@ export function filmScreen(deps: Deps): FilmScreen {
       }
       draw();
     },
-    offer: (label, title) => {
+    offer: (title, ms) => {
       cancel();
-      nextLabel.textContent = label;
       nextTitle.textContent = title;
-      const until = performance.now() + NEXT_MS;
+      const until = performance.now() + ms;
       const tick = () => (nextIn.textContent = `${Math.max(1, Math.ceil((until - performance.now()) / 1_000))} saniye sonra açılır`);
       tick();
       next.hidden = false;
       counting = [setInterval(tick, 250), setTimeout(() => {
         cancel();
         deps.onNext();
-      }, NEXT_MS)];
+      }, ms)];
     },
     cancel,
-    subtitle: (text) => (subtitle.textContent = text),
-    press: (action) => {
-      const used = press(action);
+    subtitle: (text) => {
+      said = text;
+      draw();
+    },
+    press: (action, held) => {
+      const used = press(action, held);
       if (!el.hidden) draw();
       return used;
     },
