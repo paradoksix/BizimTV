@@ -199,6 +199,7 @@ Kopma sayılanlar: hata olayı, canlı yayında "bitti" olayı, oynatma süresin
 |---|---|---|
 | Yayın koptu | Hemen, sonra 2, 5, 10, 20 saniye arayla açar | Hepsi başarısızsa durur: "Kanal açılmıyor", hata kodu, "Yeniden dene" |
 | Açılan yayın 30 saniye dolmadan yine kesildi | Art arda en çok 2 kez geri açar | Üçüncüde durur: "Hesap başka bir cihazda açılmış olabilir", "Yeniden dene" |
+| Tek bağlantılı hesapta yayın 5 dakika içinde üçüncü kez kesildi | Arada ne kadar oynadığına bakmaz (TV'de döngü görüldü, 2027-01-02) | Durur, üstteki ileti |
 | İnternet yok | Deneme saymaz, "İnternet bağlantısı yok" yazar | Bağlantı gelince açar |
 | Uzayan sorun | 10 dakikada 15 açılış | Durur, ilk satırdaki iletiyi gösterir |
 

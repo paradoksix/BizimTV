@@ -147,6 +147,21 @@ test("art arda erken kesilen yayın iki kez açılır, sonra başka cihaz denir"
   expect([av.opened.length, last()]).toEqual([3, { kind: "stopped", channel: A, code: CUT, text: "Hesap başka bir cihazda açılmış olabilir." }]);
 });
 
+test("öteki cihaz her seferinde bir dakika sonra dönse de döngüye girilmez", async () => {
+  net.single = true;
+  await plays(A, 120);
+  for (const seconds of [0, 2]) {
+    await cut();
+    await quiet(seconds);
+    starts();
+    await runs(70);
+  }
+  await cut();
+  expect([av.opened.length, last()]).toEqual([3, { kind: "stopped", channel: A, code: CUT, text: "Hesap başka bir cihazda açılmış olabilir." }]);
+  await quiet(1_800);
+  expect(av.opened.length).toBe(3);
+});
+
 test("öteki cihaz tampon dolarken keserse de en çok iki kez açılır", async () => {
   const kicked = async () => {
     av.fill(40);

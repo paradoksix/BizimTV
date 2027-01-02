@@ -13,6 +13,11 @@ const SHORT_MS = 30_000;
 const STEADY_MS = 60_000;
 /** Başka cihazla birbirini kesmemek için. */
 const MAX_TAKEN = 2;
+/**
+ * Tek bağlantılı hesapta kesilmeler bu kadar sıksa öteki cihaz da geri dönüyordur. Her seferinde bir dakikadan
+ * uzun oynamış olabilir. Gerçek hesapta ağdan gelen üç kopma 6 dakikaya yayılmıştı.
+ */
+const FIGHT_MS = 5 * 60_000;
 const WINDOW_MS = 10 * 60_000;
 const MAX_OPENINGS = 15;
 
@@ -27,6 +32,8 @@ export class Watchdog {
   #retries = 0;
   /** Art arda kısa süren açılışlar. Uzun süren yayının kesilmesi sırayı başlatır. */
   #short = 0;
+  /** Kurulmuş bağlantının kesildiği anlar; uzun oynamak bunları silmez. */
+  #cuts: number[] = [];
 
   constructor(now: () => number) {
     this.#now = now;
@@ -35,6 +42,7 @@ export class Watchdog {
   /** Kullanıcı kanal seçti ya da "Yeniden dene" dedi. */
   reset(): void {
     this.#openings = [];
+    this.#cuts = [];
     this.#played = false;
     this.#playingSince = undefined;
     this.#retries = this.#short = 0;
@@ -50,8 +58,11 @@ export class Watchdog {
     this.#playingSince = this.#now();
   }
 
-  /** Yayın açılmadı, koptu ya da dondu. `reached`: oynamadan kesildi ama veri gelmişti, yani bağlantı kurulmuştu. */
-  failed(offline: boolean, reached = false): Verdict {
+  /**
+   * Yayın açılmadı, koptu ya da dondu. `single`: hesap aynı anda tek yayına izin veriyor.
+   * `reached`: oynamadan kesildi ama veri gelmişti, yani bağlantı kurulmuştu.
+   */
+  failed(offline: boolean, { single = false, reached = false } = {}): Verdict {
     const now = this.#now();
     const lasted = this.#playingSince === undefined ? undefined : now - this.#playingSince;
     this.#playingSince = undefined;
@@ -59,8 +70,10 @@ export class Watchdog {
     if (offline) return { kind: "wait" };
 
     // Öteki cihaz yayını daha tampon dolarken de kesebilir.
-    const played = lasted ?? (reached && this.#played ? 0 : undefined);
+    const played = lasted ?? (single && reached && this.#played ? 0 : undefined);
     if (played !== undefined) {
+      this.#cuts = [...this.#cuts.filter((at) => now - at < FIGHT_MS), now];
+      if (single && this.#cuts.length > MAX_TAKEN) return { kind: "stop", reason: "taken" };
       if (played >= SHORT_MS) this.#short = Math.max(this.#short, 1);
       else if (this.#short >= MAX_TAKEN) return { kind: "stop", reason: "taken" };
       else this.#short++;

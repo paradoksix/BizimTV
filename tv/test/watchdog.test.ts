@@ -118,13 +118,43 @@ test("veri gelip oynamadan kesilen açılış da kısa sayılır", () => {
   expect(dog.failed(false)).toEqual(retry(0));
   const cutWhileFilling = () => {
     dog.opening();
-    return dog.failed(false, true);
+    return dog.failed(false, { single: true, reached: true });
   };
   expect(cutWhileFilling()).toEqual(retry(2));
   expect(cutWhileFilling()).toEqual(taken);
   // Hiç oynamamış kanalda kural değişmez
   dog.reset();
   expect([cutWhileFilling(), cutWhileFilling()]).toEqual([retry(2), closed]);
+});
+
+test.each([3, 16, 40, 46, 90, 120])("tek bağlantılı hesapta öteki cihaz %i saniyede geri dönerse de en çok iki kez açılır", (seconds) => {
+  plays(3_600);
+  // TV, atıldığını tamponu bitip yayın donunca anlar; o süre de oynamış sayılır.
+  const verdicts = [dog.failed(false, { single: true })];
+  while (verdicts.at(-1)!.kind === "retry" && verdicts.length < 10) {
+    plays(seconds + 15);
+    verdicts.push(dog.failed(false, { single: true }));
+  }
+  expect(verdicts.map(({ kind }) => kind)).toEqual(["retry", "retry", "stop"]);
+  expect(verdicts.at(-1)).toEqual(taken);
+});
+
+test("tek bağlantılı hesapta seyrek kopmalar başka cihaz sayılmaz; kullanıcı yeniden deneyince sayım baştan başlar", () => {
+  // TV'de gerçek hesapla ölçülen: 14., 15,5. ve 20. dakika
+  for (const seconds of [840, 90, 270, 400]) {
+    plays(seconds);
+    expect(dog.failed(false, { single: true }).kind).toBe("retry");
+  }
+  dog.reset();
+  for (let i = 0; i < 2; i++) {
+    plays(70);
+    expect(dog.failed(false, { single: true }).kind).toBe("retry");
+  }
+  // İnternet yokken kesilen sayılmaz
+  plays(70);
+  expect(dog.failed(true, { single: true })).toEqual({ kind: "wait" });
+  plays(70);
+  expect(dog.failed(false, { single: true })).toEqual(taken);
 });
 
 test("hiç oynamamış yayın bir kez daha denenir, sonra durur", () => {
