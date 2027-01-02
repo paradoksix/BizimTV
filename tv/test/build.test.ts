@@ -48,7 +48,7 @@ test("sürüm config.xml'den, yazı tiplerinin lisansı paketteki metinlerden ge
   build({ server: "https://sunucu.example", out });
   const code = readFileSync(join(out, "app.js"), "utf8");
   const version = /<widget [^>]*\sversion="([^"]+)"/.exec(config)![1]!;
-  expect(version).toBe("0.4.0");
+  expect(version).toBe("0.5.0");
   expect(code).toContain(`"${version}"`);
   const inPackage = [...readFileSync(join(out, "yazi/LISANS.txt"), "utf8").matchAll(/^== (.+)$/gm)].map(([, name]) => name!);
   const named = fontLicenses();

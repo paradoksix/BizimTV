@@ -119,7 +119,7 @@ Her yeni sürüm kurulumunda TV yeni bir cihaz olarak bağlanır. En çok 10 TV 
 - Yedek açılışta, ana sayfaya ve uygulamaya dönünce okunur; son okumadan 5 dakika geçmediyse yinelenmez. Film ya da yayın sürerken gelen değişiklik oynatma bitince uygulanır.
 - Yazarken TV, bildiği sürüm numarasını gönderir. Sunucudaki daha yeniyse yazma geri çevrilir; TV okur, birleştirir, yeniden yazar.
 - Birden çok TV aynı yedeği paylaşır; profiller ve favoriler ikisinde de aynı olur **(öneri)**.
-- Birleştirme öğe öğedir, son değişen kazanır. Silinen öğe 90 gün "silindi" izi bırakır; yoksa öteki kopyadan geri gelirdi.
+- Birleştirme öğe öğedir, son değişen kazanır. Silinen öğe 90 gün "silindi" izi bırakır; yoksa öteki kopyadan geri gelirdi. Yeniden gösterilen kategorinin gizleme izi de 90 gün sonra düşer.
 - Değişiklikten 30 saniye sonra toplu yazılır. Kalınan yer cihaza 30 saniyede bir, sunucuya duraklatınca, çıkınca ve 5 dakikada bir gider.
 - Sunucuya ulaşılamazsa uygulama aynen çalışır, sonra yazar. Ayarlar son yedeğin zamanını gösterir.
 
@@ -137,6 +137,7 @@ Her yeni sürüm kurulumunda TV yeni bir cihaz olarak bağlanır. En çok 10 TV 
 - Açılışta son iyi liste hemen gösterilir, arkada yenisi okunur; odak yerinden oynamadan değişir. Uygulama açık kaldıkça 12 saatte bir ve Ayarlar'dan yenilenir.
 - Yenileme başarısızsa eski liste kalır, nedeni küçük bir satırda yazar. Canlı, film ve dizi ayrı değerlendirilir; biri okunamazsa ötekiler yenilenir.
 - Xtream yanıt vermezse eklentinin yaptığı gibi M3U'ya düşülmez: kanal numaraları değişir, favoriler boşa düşerdi.
+- Kasaya yazılan kanal listesi de, film ve dizi listeleri gibi yaklaşık 10 milyon karakterle sınırlıdır: önce logolar, sonra sondaki kanallar düşer. O açılışta kanalların hepsi görünür.
 - M3U kaynağında yalnızca kanallar vardır; Filmler ve Diziler menüde görünmez.
 - Kanal numarası, sağlayıcının tam listesindeki sıradır; kategori gizlenince değişmez **(öneri)**.
 - Logo ve afişler aynı anda en çok 4 indirmeyle, kaydırma durunca yüklenir; gösterileceği boyda çözülür, en çok 80'i bellekte kalır.
@@ -155,7 +156,9 @@ Görünüm kuralları yol haritasının 4. bölümündedir; ekranların taslakla
 | Ara | Üstte yazı alanı (TV'nin klavyesi), altta Kanallar, Filmler, Diziler |
 | Oynatıcı | Onaylanan taslak. Kanal listesi solda yayının üstünde açılır |
 | Profiller | Ad ve renk; en çok 5. Tek profil varken açılışta çıkmaz |
-| Ayarlar | Tek liste; satırlar bölümlere göre dizilir, bölümün adı sağdaki açıklamanın üstünde yazar: Oynatma (sıradaki bölüm, geri sayım, tampon), Görünüm (altyazı, kategoriler), Yayın listesi (program saati, listeyi yenile), Kişiler ve yedek, Hesap, Hakkında (sürüm, TV modeli, yazı tipi lisansı). Tanılama 5. dilimde eklenir (kullanıcı, 2027-01-02) |
+| Ayarlar | Tek liste; satırlar bölümlere göre dizilir, bölümün adı sağdaki açıklamanın üstünde yazar: Oynatma (sıradaki bölüm, geri sayım, tampon), Görünüm (altyazı, kategoriler), Yayın listesi (program saati, listeyi yenile), Kişiler ve yedek, Hesap, Hakkında (sürüm, TV modeli, yazı tipi lisansı; altında Tanılama) (kullanıcı, 2027-01-02) |
+| Tanılama | Ayarlar'da "Hakkında"nın altında ayrı bir satırdır. Üstte ViTV sürümü, TV modeli ve yazılımı, boş bellek, son yayın; ortada "Program bilgisini sına"; altta son 20 olay (kullanıcı, 2027-01-02) |
+| Beklenmeyen hata | "ViTV bir sorunla karşılaştı", hata kodu, "Yeniden başlat". Yeniden başlayınca bir dakika içinde yine çıkarsa "Kayıtları sil ve yeniden başlat" da görünür ve onay ister (kullanıcı, 2027-01-02) |
 | Kategoriler | Ayarlar'dan ve yeşil tuşun listesinden açılır. Bölüm, yetişkin kategorileri, sıra, "Hepsini gizle" ve "Hepsini göster" (ikisi de geri alınabilir), sonra kategoriler. Sağ ve Sol gizler ya da gösterir; OK "Taşı", "En başa al", "En sona al" seçeneklerini açar |
 | Eşleştirme | Kod, QR, üç kısa adım, "Kumandayla gir" |
 
@@ -180,12 +183,12 @@ Denetimler açıkken OK seçili düğmeyi kullanır; film denetimlerinde ilk oda
 - CH, o an gezilen listede (kategori, favoriler) ilerler ve uçta başa döner. Art arda basışta ad ve numara hemen değişir, yayın son basıştan 0,35 saniye sonra açılır.
 - Renkli tuşlar kapsam belgesindeki tablodur. Hepsi Ayarlar > Kategoriler'den de yapılır.
 - **Gizle (kırmızı):** odaktaki kategori kalkar, odak komşusuna geçer. Altta "“Spor” gizlendi · Geri al" 8 saniye durur ve odak ondadır: OK geri alır; yön tuşu ya da Geri şeridi kapatır ve olağan işini yapar (kullanıcı, 2027-01-02).
-- **Sırala (yeşil):** sağlayıcının sırası, ada göre, elle dizildiyse elle; seçili kategoriyi yukarı ya da aşağı taşı; bütün kategoriler. Taşırken liste açık kalır. Kategoriler sıralanır, kanallar değil; elle dizilen sıra, kip değişince silinmez. Sağlayıcının sonradan eklediği ya da adını değiştirdiği kategori, sırada kendinden önceki tanıdık kategorinin ardına girer ve görünür (kullanıcı, 2027-01-02).
+- **Sırala (yeşil):** sağlayıcının sırası, ada göre, elle dizildiyse elle; seçili kategoriyi yukarı ya da aşağı taşı; bütün kategoriler. Taşırken liste açık kalır. Kategoriler sıralanır, kanallar değil; elle dizilen sıra, kip değişince silinmez. Sağlayıcının sonradan eklediği ya da adını değiştirdiği kategori, sırada kendinden önceki tanıdık kategorinin ardına girer ve görünür (kullanıcı, 2027-01-02). Sağlayıcının bir süre göndermediği kategori, o sırada başkası taşınsa da dönünce yerini bulur.
 - Bütün kategoriler gizliyse Canlı TV, Filmler ve Diziler bunu yazar ve "Kategorileri aç" düğmesi gösterir; sekmeler ve favoriler kalır.
 - Listelerde odak uçta durur, başa dönmez. Uzun listede kaydırma göstergesi vardır.
 - Desteklenmeyen tuş hiçbir şey yapmaz. Tuşlar tek tek ve yalnızca TV destekliyorsa kaydedilir.
 
-**Yetişkin kategorileri:** Ayarlar > Kategoriler'de "Yetişkin kategorilerini göster". Açarken, profillerin şifresi olmadığı ve evdeki herkesin açabileceği yazılır. Yalnızca o profilde geçerlidir. Kapalı yetişkin kategorisindeki öğe ana sayfada, aramada, favorilerde, son izlenenlerde ve CH ile geçişte çıkmaz. Kullanıcının gizlediği öteki kategorilerde favoriler ve yarım kalanlar görünmeye devam eder; listelerde, aramada, son izlenenlerde ve yeni filmlerde çıkmazlar (kullanıcı, 2027-01-02).
+**Yetişkin kategorileri:** Ayarlar > Kategoriler'de "Yetişkin kategorilerini göster". Açarken, profillerin şifresi olmadığı ve evdeki herkesin açabileceği yazılır. Yalnızca o profilde geçerlidir. Kapalı yetişkin kategorisindeki öğe ana sayfada, aramada, favorilerde, son izlenenlerde ve CH ile geçişte çıkmaz. Öteki TV'den kapatılınca açık ayrıntı, kategori sayfası ve arama da kapanır, ana sayfaya dönülür. Kullanıcının gizlediği öteki kategorilerde favoriler ve yarım kalanlar görünmeye devam eder; listelerde, aramada, son izlenenlerde ve yeni filmlerde çıkmazlar (kullanıcı, 2027-01-02).
 
 ## Oynatma
 
@@ -194,7 +197,7 @@ Denetimler açıkken OK seçili düğmeyi kullanır; film denetimlerinde ilk oda
 - Açılış tamponu 4 saniyedir. Ayarlar'daki "Kopmaya karşı tampon" (4, 6, 10, 15 saniye; ilk değer 6) yeniden bağlanırken kullanılır **(öneri)**. Yükseğinin dönüşü uzattığı yanında yazar.
 - Ses ve altyazı dili profilin tercihine göre seçilir; altyazıyı uygulama çizer. Bir filmde seçilen ses ve altyazı o filmin kalınan yeriyle saklanır ve "Devam et"te geri gelir; kapatılan altyazı da kapalı kalır. Altyazının görünümü kullanıcınındır: boyut, yazı tipi, kalınlık, renk, opaklık, kenar ve rengi, zemin rengi ve opaklığı, konum, satırların hizası, satır ve harf aralığı; altyazı listesinden ve Ayarlar'dan, filmdeki gerçek boyunda denenerek değişir (kullanıcı, 2027-01-02). Renk, 32 renklik bir tablodan seçilir. Konum dört yöne ok tuşlarıyla ayarlanır; yönü ve yüzdesi o sırada ekranda yazar. Bu pencerelerde OK bitirir, Geri eskisine döndürür.
 - Altyazının yazı tipleri pakettedir: en bilinenlerden dağıtımı serbest olanlar (`tv/yazi-tipleri.mjs`). Arial, Helvetica, Verdana ve Netflix Sans'ın lisansı dağıtmaya izin vermez; yerlerinde eş ya da benzer serbest yazı tipleri vardır. Lisanslar `yazi/LISANS.txt` ile pakete girer.
-- Film 60 saniyeden sonra "devam et"e girer, %95'te izlenmiş sayılır. Bölümün bitmesine ayarlanan süre kala (ilk değer 10 saniye) sıradaki bölüm sağ altta saydam bir kartta görünür ve sayım başlar; bölüm bitince açılır. OK beklemeden açar, Geri kartı kapatır ve bölümden sonra sıradaki açılmaz. Süre ve kendiliğinden açılması Ayarlar'dadır (kullanıcı, 2027-01-02).
+- Film 60 saniyeden sonra "devam et"e girer, %95'te izlenmiş sayılır. Son bölümü biten dizi listeden çıkar; sağlayıcı onu sonradan yenilerse döner, yeni bölümü yoksa açılıp bakılınca yine çıkar. Bölümün bitmesine ayarlanan süre kala (ilk değer 10 saniye) sıradaki bölüm sağ altta saydam bir kartta görünür ve sayım başlar; bölüm bitince açılır. OK beklemeden açar, Geri kartı kapatır ve bölümden sonra sıradaki açılmaz. Süre ve kendiliğinden açılması Ayarlar'dadır (kullanıcı, 2027-01-02).
 - Video oynarken ekran koruyucu kapalıdır; duraklayınca, durunca ve hatada açılır.
 - Arka plana geçince canlı yayın kapanır, dönünce baştan açılır. Film de kapanır, dönünce kaldığı yerden kendiliğinden sürer; çıkmadan duraklatılmışsa duraklamış açılır (kullanıcı, 2027-01-02).
 
@@ -231,7 +234,14 @@ Her ileti ne olduğunu ve ne yapılacağını söyler; adres, kullanıcı adı v
 | Favori yok | "Bir kanalda sarı tuşa basın ya da denetimlerden Favori'yi seçin" |
 | Arama sonucu yok | "Bulunamadı"; gizli kategorilerde aranmadığı yazar |
 
-Tanılama: uygulama sürümü, TV modeli ve yazılımı, son yayının biçimi, çözünürlüğü, codec'i, son 20 olayın kodu ve saati. Kanal adı, adres ve DUID yoktur.
+**Tanılama ve olaylar** (kullanıcı, 2027-01-02)
+
+- Ters giden her iş günlüğe yeri, kodu ve saatiyle düşer: canlı yayın, film, yayın listesi, film ve dizi listesi, program bilgisi, yedek, uygulama. Kanal adı, adres, kullanıcı adı ve DUID yoktur; kod yalnızca harf, rakam ve çizgiden oluşur, tanınmayan biçim "BILINMIYOR" olur.
+- En çok 20 satır durur. Art arda aynı olay tek satırda sayılır; yer gerekince önce yinelenen olayların eskisi düşer. Kasada durur, yedeğe girmez, "Her şeyi sil" onu da siler.
+- "Program bilgisini sına" kendiliğinden çalışmaz. En çok 5 kanalı sorar: önce favoriler, sonra son izlenenler, sonra ilk kategori. Sonucu bir cümleyle yazar: geliyor, saatleri tutmuyor, sağlayıcı vermiyor ya da okunamadı. İnternet yoksa sağlayıcı suçlanmaz.
+- ViTV kısa rehberi (`get_short_epg`) ister; o boşsa tam rehbere (`get_simple_data_table`) de bakar.
+
+**Beklenmeyen hata.** Yakalanmamış hata yalnızca günlüğe düşer, uygulama sürer. Açılış tamamlanamazsa, 20 saniyede bitmezse ya da ekranda hiç odak kalmazsa yayın kapanır ve hata ekranı gelir. "Kayıtları sil" sunucudaki yedeğe dokunmaz.
 
 ## Başarım hedefleri
 

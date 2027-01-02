@@ -57,13 +57,20 @@ Gizlenen kategorilerin yedekten geri gelmesi sonraki kurulumda görülecek; tara
 
 **1–4. dilimin kodu `main`'dedir** (2027-01-02, PR 23, birleştirme commit'i; eklentinin yayını başarılı). Yukarıdaki "`main`'e alınmadı" notları o günün durumudur. Kurulum sayfasındaki ViTV bağlantısı da bununla yayına çıktı.
 
-**Sıradaki iş:** 5. dilim, dayanıklılık ve tanılama (`docs/superpowers/plans/2027-01-02-vitv-dayaniklilik-ve-tanilama.md`). Kullanıcı planı onayladı (2027-01-02), kodu yazılmadı; **yeni oturum 1. görevden başlar**. Kod ve belgeler `claude/friendly-fermat-9r52s5` dalındadır.
+**5. dilim (dayanıklılık ve tanılama): kodu yazıldı, TV'ye kurulmadı** (2027-01-02, `docs/superpowers/plans/2027-01-02-vitv-dayaniklilik-ve-tanilama.md`). Görev 1–7 bitti, sürüm 0.5.0. Yapılanlar: olay günlüğü, Ayarlar > Tanılama, "Program bilgisini sına", beklenmeyen hata ekranı, kanal listesi kaydının sınırı ve ertelenmiş yedi küçük kusur. Kararları tasarım belgesindedir.
 
-**4. dilimin 2. bölümünün denetimlerinden ertelenenler:** geçici olarak listeden kalkan kategori, o sırada başka biri taşınırsa elle sıradaki yerini kaybeder; yedekten iki profil gelip hangisi olduğu seçilmeden kategori sayfasında kırmızı tuşa basılırsa gizlenmediği hâlde "gizlendi" yazar; yetişkinler öteki TV'den kapatılınca bu TV'de o an açık olan arama sonucu ya da ayrıntı kendiliğinden kapanmaz; gizleme kayıtları süresiz durur (yaklaşık 18.000 kategoriden sonra yedek sınırı aşılır).
+- **Program bilgisi:** kısa rehberi boş veren sağlayıcının tam rehberine de bakılıyor; önceden bakılmıyordu. Kullanıcının hiç program bilgisi görmemesinin nedeni bu olabilir. TV'deki sınama ne yazarsa neden odur: "vermiyor" sağlayıcıdandır; "okunamadı" ise olaylardaki kod (`program_bicimi`: geldi ama saatleri tanınmadı, `too_large`: yanıt çok büyük, `unreachable`: 4 saniyede yanıt gelmedi) nereye bakılacağını söyler.
+- **Uzun kullanım:** deneme gerçek bir sızıntı buldu. Resmi gelmemiş satırlar gizli ekranda tutuluyordu; bir akşamlık kullanımda sayfadaki öğe 1.272'den 6.456'ya çıkıyordu, düzeltildikten sonra 800'den 816'ya (`tv/src/awaiting.ts`, deneme: `longEvening`).
+
+**TV'de bakılacaklar:** "Program bilgisini sına"nın yazdığı cümle; bir akşam izledikten sonra olaylar ve boş bellek; modemi kapatıp açınca yayının dönmesi ve olayın yazılması; Ana Ekran'dan dönüş; gizlenen kategorilerin yedekten geri gelmesi (4. dilimden kalan). Kurmadan önce kullanıcıya sorulur ve Ayarlar > Yedek'te tarih ve saat göründüğüne baktırılır.
+
+**Sıradaki iş:** 5. dilimin TV denemesi (planın 8. görevi, 2–4. adım), sonra 5. aşama (kabul): kullanıcı birkaç gün gerçek hesabıyla kullanır.
+
+**4. dilimin 2. bölümünün denetimlerinden ertelenenler:** hepsi 5. dilimde kapandı.
 
 TV'deki eski "ViTV" ve "ViTV Deneme" ile `bizimtv-prova` şimdilik kalır; kaldırmak ayrıca sorulur. `--deneme`den sonra ürün derlemesi alınmalı, yoksa `index.html` depoda değişik kalır (`npm run check` bunu yakalar).
 
-**3. dilimin denetimlerinden ertelenenler:** son bölümü biten dizi, yeni bölüm gelince "devam et"e kendiliğinden dönmez; bölümleri boş gelen dizi 20 dakika boş görünür; süresi bilinmeyen film izlendi olmaz; hiç sarılamayan dosyada eski yer bir dakika sonra silinir ve bu söylenmez; kanal listesi kaydının toplam boyu sınırsızdır (film kaydınınki sınırlı); ilk bağlantı sürerken hesap değişirse eski liste kısa süre yazılabilir; görsel adresleri süzülmez (ev ağındaki bir adrese istek gidebilir).
+**3. dilimin denetimlerinden ertelenenler** (ötekiler 5. dilimde kapandı): süresi bilinmeyen film izlendi olmaz; hiç sarılamayan dosyada eski yer bir dakika sonra silinir ve bu söylenmez; ilk bağlantı sürerken hesap değişirse eski liste kısa süre yazılabilir; görsel adresleri süzülmez (ev ağındaki bir adrese istek gidebilir).
 
 **2. dilimin denetimleri** (2027-01-01, iki bağımsız denetçi): kritik bulgu yok; önemli bulgular ve güvenlik bulgularının biri dışında hepsi düzeltildi. Ertelenenler: logolar tarayıcının disk önbelleğine düz yazılır (`no-store` her açılışta logoları yeniden indirir; TV'de hızına bakıp karar verilir); listenin arkasında kopan kanal, zeminin ışığını kısa süre kendi rengine çevirebilir.
 
