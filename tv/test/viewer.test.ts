@@ -1,7 +1,8 @@
 import { beforeEach, expect, test } from "vitest";
 import type { Episode } from "../../src/core/library.ts";
 import type { Category, Channel, Shelf, Source, Title, XtreamSource } from "../../src/core/types.ts";
-import type { Mark, ViewerData } from "../src/types.ts";
+import { emptyProfile, mergeProfile } from "../src/merge.ts";
+import type { Mark, ProfilePart, ViewerData } from "../src/types.ts";
 import { accountTag, nextEpisode, resumePoint, Viewer } from "../src/viewer.ts";
 
 const DAY = 86_400_000;
@@ -427,4 +428,30 @@ test("başka profilin kayıtları yüklenince liste ona göre kurulur", () => {
   expect([viewer.favorites, viewer.isFavorite(HABER[0]!)]).toEqual([[], false]);
   viewer.load(first);
   expect([viewer.favorites.length, viewer.isFavorite(HABER[0]!)]).toEqual([1, true]);
+});
+
+test("numarası değişen kaydın eskisi iz bırakır; öteki kopyadan ikinci kez gelmez", () => {
+  const FILM: Title = { id: "f1", name: "Film Bir", added: 1 };
+  const shelf = (...titles: Title[]): Shelf[] => [{ id: "k1", name: "k1", titles } as Shelf];
+  viewer.bindTitles(shelf(FILM), []);
+  viewer.saveProgress(FILM, 600_000, 6_000_000);
+  const old = { ...emptyProfile(), ...structuredClone(saved!) } as ProfilePart;
+  now += DAY;
+  viewer.bindTitles(shelf({ ...FILM, id: "f7" }), []);
+  viewer.saveProgress({ ...FILM, id: "f7" }, 1_200_000, 6_000_000);
+  expect(viewer.continuing.map(({ progress }) => progress.ms)).toEqual([1_200_000]);
+  const back = mergeProfile({ ...emptyProfile(), ...structuredClone(saved!) } as ProfilePart, old, now);
+  viewer.load(back);
+  expect(viewer.continuing.map(({ progress }) => progress.ms)).toEqual([1_200_000]);
+});
+
+test("saati geri TV'de yeniden eklenen favori eski silme izinden yenidir", () => {
+  bindAll();
+  viewer.toggle(HABER[0]!);
+  viewer.toggle(HABER[0]!);
+  const trace = saved!.favorites[0]!.at;
+  now -= 3_600_000;
+  viewer.toggle(HABER[0]!);
+  expect(saved!.favorites).toMatchObject([{ id: "x1", at: trace + 1 }]);
+  expect(saved!.favorites[0]).not.toHaveProperty("gone");
 });

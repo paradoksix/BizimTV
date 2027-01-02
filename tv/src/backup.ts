@@ -1,5 +1,5 @@
 import type { Fetch } from "../../src/core/types.ts";
-import { digest, fit, isEmpty, readProfile, readShared } from "./merge.ts";
+import { digest, fit, isEmpty, readProfile, readShared, VERSION } from "./merge.ts";
 import type { ProfilePart, SharedPart } from "./types.ts";
 
 export type BackupState =
@@ -22,6 +22,8 @@ interface Deps {
   fetch: Fetch;
   now(): number;
   local(): { shared: SharedPart; profiles: Parts };
+  /** Hiçbir şey oynamıyorken çözülür: izlerken açık profil değişmesin. */
+  idle(): Promise<void>;
   /** Sunucudan okunanlar yereldekilerle birleştirilir. Çakışmada yalnızca yeniden okunan gelir. */
   onRemote(shared: SharedPart | undefined, parts: Parts): void;
   onState(state: BackupState): void;
@@ -38,7 +40,17 @@ const MAX_BYTES = 1_048_576;
 const SMALL_BYTES = 512 * 1024;
 
 const SHARED = "ortak";
+const isNewer = (raw: unknown): boolean => typeof raw === "object" && raw !== null && "v" in raw && Number(raw.v) > VERSION;
+/** Yalnızca kendiliğinden oluşmuş boş profil var. */
+const isUntouched = (shared: SharedPart, parts: Parts): boolean => shared.profiles.every(({ auto }) => auto) && Object.values(parts).every(isEmpty);
 const partOf = (id: string): string => `profil-${id}`;
+
+interface Known {
+  version: number;
+  text: string;
+  /** Daha yeni bir uygulama yazmış; biçimi bilinmediği için üstüne yazılmaz. */
+  newer: boolean;
+}
 
 /** İşi yarıda kesen sorun; `state` kullanıcıya gösterilir. */
 class Halt extends Error {
@@ -57,7 +69,7 @@ export class Backup {
   readonly #deps: Deps;
   #state: BackupState = { kind: "off" };
   /** Sunucudaki hâli bilinen parçalar; yalnızca bunlar yazılabilir. */
-  readonly #known = new Map<string, { version: number; text: string }>();
+  readonly #known = new Map<string, Known>();
   /** Artar; eski işin geç gelen yanıtı uygulanmaz. */
   #run = 0;
   #abort = new AbortController();
@@ -158,10 +170,11 @@ export class Backup {
         this.#set({ kind: "ok", ...(this.#at === undefined ? {} : { at: this.#at }) });
       } catch (error) {
         if (run !== this.#run) return;
-        if (!(error instanceof Halt)) throw error;
+        // Beklenmeyen hata da yedeği kilitlemez, sonra yeniden denenir.
+        const state: BackupState = error instanceof Halt ? error.state : { kind: "refused", code: "beklenmeyen" };
         this.#cancel();
-        this.#set(error.state);
-        if (error.state.kind === "removed") return;
+        this.#set(state);
+        if (state.kind === "removed") return;
         this.#dirty = true;
         this.#schedule(RETRY_MS[Math.min(this.#failures++, RETRY_MS.length - 1)]!);
       }
@@ -182,31 +195,35 @@ export class Backup {
 
   /** Bilinmeyen parçaları okur. Hepsi okunmadan hiçbiri uygulanmaz. */
   async #read(run: number): Promise<void> {
-    const { now, local, onRemote } = this.#deps;
-    const found = new Map<string, { version: number; text: string }>();
+    const { now, local, idle, onRemote } = this.#deps;
+    const found = new Map<string, Known>();
     const fetch = async (part: string): Promise<unknown> => {
       const { surum, veri, zaman } = await this.#call<{ surum: number; veri: unknown; zaman?: number }>("GET", part);
       if (!Number.isSafeInteger(surum)) throw new Halt({ kind: "refused", code: "bicim" });
-      found.set(part, { version: surum, text: digest(veri ?? null) });
+      found.set(part, { version: surum, text: digest(veri ?? null), newer: isNewer(veri) });
       if (zaman !== undefined) this.#at = Math.max(this.#at ?? 0, zaman);
       return veri ?? null;
     };
     const shared = this.#known.has(SHARED) ? undefined : readShared(await fetch(SHARED), now());
     if (run !== this.#run) return;
     const marks = [...(shared?.profiles ?? []), ...local().shared.profiles];
-    const gone = new Set(marks.filter((mark) => mark.gone).map(({ id }) => id));
     const wanted = [...new Set(marks.map(({ id }) => id))].filter((id) => !this.#known.has(partOf(id)));
     const read = await Promise.all(wanted.map(async (id) => [id, await fetch(partOf(id))] as const));
     if (run !== this.#run) return;
-    for (const [part, state] of found) this.#known.set(part, state);
-    const parts = Object.fromEntries(read.flatMap(([id, raw]) => (raw === null || gone.has(id) ? [] : [[id, readProfile(raw, now())]])));
-    if (!shared && Object.keys(parts).length === 0) return;
-    this.#absorbing = true;
-    try {
-      onRemote(shared, parts);
-    } finally {
-      this.#absorbing = false;
+    // Silinmiş profilinki de verilir: hangi tarafın yeni olduğu birleşince belli olur.
+    const parts = Object.fromEntries(read.flatMap(([id, raw]) => (raw === null ? [] : [[id, readProfile(raw, now())]])));
+    if (shared || Object.keys(parts).length > 0) {
+      await idle();
+      if (run !== this.#run) return;
+      this.#absorbing = true;
+      try {
+        onRemote(shared, parts);
+      } finally {
+        this.#absorbing = false;
+      }
     }
+    // Birleşmeden yazılabilir sayılmaz.
+    for (const [part, state] of found) this.#known.set(part, state);
   }
 
   /** Sunucudakinden farklı parçaları yazar. Bu arada başka TV yazmışsa `true`. */
@@ -223,7 +240,13 @@ export class Backup {
         clashed = true;
         continue;
       }
+      if (known.newer) {
+        if (digest(value) !== known.text) refused = new Halt({ kind: "refused", code: "yeni_surum" });
+        continue;
+      }
       if (value === null && known.version === 0) continue;
+      // Sunucu parçayı çözemiyor: geçici olabilir, kullanılmamış TV üstüne yazmaz.
+      if (part === SHARED && known.version > 0 && known.text === "null" && isUntouched(shared, profiles)) return false;
       const wrote = await this.#put(part, known, value && "favorites" in value ? fit(value, MAX_BYTES) : value).catch((error: unknown) => {
         // Sunucunun almadığı parça ötekileri durdurmaz.
         if (!(error instanceof Halt) || error.state.kind !== "refused") throw error;
@@ -231,26 +254,28 @@ export class Backup {
         return true;
       });
       if (run !== this.#run) return false;
-      if (!wrote) clashed = true;
+      // Profil listesi yeniden okunmadan ötekiler yazılmaz; eski listeye göre yaşayan bir profil silinebilirdi.
+      if (!wrote) return true;
     }
     if (refused) throw refused;
     return clashed;
   }
 
-  async #put(part: string, known: { version: number; text: string }, value: SharedPart | ProfilePart | null, last = false): Promise<boolean> {
+  async #put(part: string, known: Known, value: SharedPart | ProfilePart | null, last = false): Promise<boolean> {
     const text = digest(value);
     if (text === known.text || (known.text === "null" && value && "favorites" in value && isEmpty(value))) return true;
     const run = this.#run;
     try {
       const { surum } = await this.#call<{ surum: number }>("PUT", part, { surum: known.version, veri: value });
       if (run !== this.#run) return true;
-      this.#known.set(part, { version: surum, text });
+      this.#known.set(part, { version: surum, text, newer: false });
       this.#at = this.#deps.now();
       return true;
     } catch (error) {
       if (run !== this.#run || !(error instanceof Halt) || error.state.kind !== "refused") throw error;
       if (error.state.code === "eski") {
-        this.#known.delete(part);
+        // Başka TV yazmış; öteki parçalara da dokunmuş olabilir, hepsi yeniden okunur.
+        this.#known.clear();
         return false;
       }
       if (error.state.code === "cok_buyuk" && !last && value && "favorites" in value) return this.#put(part, known, fit(value, SMALL_BYTES), true);

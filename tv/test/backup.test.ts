@@ -43,6 +43,8 @@ interface Tv {
   states: BackupState[];
 }
 let tvs: Tv[];
+/** Bir şey oynarken bekletir. */
+let idle: () => Promise<void>;
 let ids: number;
 function tv(saved: ConstructorParameters<typeof Profiles>[0] = {}): Tv {
   const states: BackupState[] = [];
@@ -53,6 +55,7 @@ function tv(saved: ConstructorParameters<typeof Profiles>[0] = {}): Tv {
     fetch: server,
     now: Date.now,
     local: () => profiles.parts,
+    idle: () => idle(),
     onRemote: (shared, more) => profiles.absorb(shared, more),
     onState: (state) => states.push(state),
   });
@@ -66,6 +69,7 @@ beforeEach(() => {
   [parts, version, log, bodies, headers, tvs, ids] = [new Map(), 0, [], [], [], [], 0];
   down = () => undefined;
   before = () => {};
+  idle = async () => {};
 });
 afterEach(() => {
   for (const { backup } of tvs) backup.stop();
@@ -294,7 +298,7 @@ test("başlangıçta en çok verilen süre beklenir; geç gelen yedek yine uygul
   let open = () => {};
   const gate = new Promise<void>((resolve) => (open = resolve));
   const slow: Fetch = async (url, init) => gate.then(() => server(url, init));
-  const backup = new Backup({ server: "https://sunucu.example", deviceKey: KEY, fetch: slow, now: Date.now, local: () => second.profiles.parts, onRemote: (shared, more) => second.profiles.absorb(shared, more), onState: () => {} });
+  const backup = new Backup({ server: "https://sunucu.example", deviceKey: KEY, fetch: slow, now: Date.now, local: () => second.profiles.parts, idle: async () => {}, onRemote: (shared, more) => second.profiles.absorb(shared, more), onState: () => {} });
   let done = false;
   void backup.start(8_000).then(() => (done = true));
   await sleep(7_999);
@@ -346,4 +350,132 @@ test("yeniden başlatılınca bekleyen değişiklik de gider", async () => {
   one.backup.changed();
   await one.backup.start();
   expect([stored("profil-p1").favorites.length, one.states.slice(-2).map(({ kind }) => kind)]).toEqual([1, ["reading", "ok"]]);
+});
+
+/** İki TV aynı iki profille; ilki "p2"yi sunucu yokken siler, sonra ikincisi yeniden adlandırır. */
+async function revived(): Promise<{ one: Tv; second: Tv }> {
+  const one = tv();
+  const extra = one.profiles.add("Ayşe", "red")!;
+  one.profiles.open(extra.id);
+  one.profiles.keep(data("x1", "x2", "x3"));
+  await one.backup.start();
+  const second = tv();
+  await second.backup.start();
+  one.backup.stop();
+  one.profiles.remove(extra.id);
+  await sleep(1_000);
+  second.profiles.edit(extra.id, "Ayşe Anne", "pink");
+  return { one, second };
+}
+
+test("eskiden silinen ama sonra başka TV'de düzenlenen profil kayıtlarıyla geri gelir", async () => {
+  const { one, second } = await revived();
+  await second.backup.start();
+  await one.backup.start();
+  expect([one.profiles.list.length, stored("profil-p2").favorites.length, one.profiles.parts.profiles.p2!.favorites.length]).toEqual([2, 3, 3]);
+});
+
+test("ortak parça çakışırsa profil parçaları eski listeye göre silinmez", async () => {
+  const { one, second } = await revived();
+  await one.backup.start(); // silme gider
+  one.backup.stop();
+  second.backup.changed();
+  await second.backup.flush();
+  expect([second.profiles.list.some(({ id }) => id === "p2"), stored("profil-p2").favorites.length]).toEqual([true, 3]);
+  // Silen TV yazarken ötekinin yeni adı gelir
+  const third = tv();
+  await third.backup.start();
+  third.profiles.remove("p2");
+  before = (method, part) => {
+    if (method !== "PUT" || part !== "ortak") return;
+    before = () => {};
+    const shared = stored("ortak");
+    shared.profiles.find(({ id }: { id: string }) => id === "p2").at = Date.now() + 5_000;
+    parts.set("ortak", { version: ++version, text: JSON.stringify(shared), at: Date.now() });
+  };
+  await third.backup.flush();
+  expect([third.profiles.list.some(({ id }) => id === "p2"), stored("profil-p2").favorites.length]).toEqual([true, 3]);
+});
+
+test("birleştirirken beklenmeyen hata yedeği kilitlemez; birleşmeyen parça yazılmaz", async () => {
+  await filled("x1");
+  const second = tv();
+  const { profiles } = second;
+  const absorb = profiles.absorb.bind(profiles);
+  let broken = true;
+  profiles.absorb = (...given) => {
+    if (broken) throw new TypeError("bozuk");
+    absorb(...given);
+  };
+  await second.backup.start();
+  second.profiles.keep(data("x2"));
+  second.backup.changed();
+  await second.backup.flush();
+  expect([last(second), puts()]).toEqual([{ kind: "refused", code: "beklenmeyen" }, []]);
+  broken = false;
+  await sleep(15 * 60_000);
+  expect([last(second)!.kind, favorites(second)]).toEqual(["ok", ["x1", "x2"]]);
+});
+
+test("elle yazılmış 'constructor' kimliği uygulamayı ve yedeği bozmaz", async () => {
+  await filled("x1");
+  const shared = stored("ortak");
+  shared.profiles.push({ ...shared.profiles[0], id: "constructor", name: "Tuhaf" });
+  parts.set("ortak", { version: ++version, text: JSON.stringify(shared), at: 1 });
+  const second = tv();
+  await second.backup.start();
+  second.profiles.open("constructor");
+  second.profiles.keep(data("x5"));
+  second.backup.changed();
+  await second.backup.flush();
+  expect([last(second)!.kind, stored("profil-constructor").favorites.length, stored("profil-p1").favorites.length]).toEqual(["ok", 1, 1]);
+});
+
+test("daha yeni sürümün yazdığı parça okunur ama üstüne yazılmaz", async () => {
+  await filled("x1");
+  parts.set("profil-p1", { version: ++version, text: JSON.stringify({ ...stored("profil-p1"), v: 2, favorites: [{ yeni: "biçim" }] }), at: 1 });
+  const second = tv();
+  await second.backup.start();
+  second.profiles.keep(data("x2"));
+  second.backup.changed();
+  await second.backup.flush();
+  expect([puts(), last(second)]).toEqual([[], { kind: "refused", code: "yeni_surum" }]);
+});
+
+test("okunamayan ortak parçanın üstüne boş TV yazmaz, kullanılan TV yazar", async () => {
+  await filled("x1");
+  parts.set("ortak", { ...parts.get("ortak")!, text: null });
+  const second = tv();
+  await second.backup.start();
+  expect([puts(), last(second)!.kind]).toEqual([[], "ok"]);
+  second.profiles.keep(data("x2"));
+  second.backup.changed();
+  await second.backup.flush();
+  expect(puts()).toEqual(["PUT ortak", "PUT profil-p2"]);
+});
+
+test("film oynarken gelen yedek bitince uygulanır", async () => {
+  await filled("x1");
+  const second = tv();
+  let end = () => {};
+  const film = new Promise<void>((resolve) => (end = resolve));
+  idle = () => film;
+  void second.backup.start();
+  await sleep(60_000);
+  expect([second.profiles.active.id, favorites(second)]).toEqual(["p2", []]);
+  second.profiles.keep(data("x2"));
+  end();
+  await sleep(0);
+  expect([second.profiles.active.id, favorites(second), stored("profil-p1").favorites.length]).toEqual(["p1", ["x1", "x2"], 2]);
+});
+
+test("profil parçası çakışınca profil listesi de yeniden okunur", async () => {
+  const one = await filled("x1");
+  await one.backup.start();
+  parts.set("profil-p1", { ...parts.get("profil-p1")!, version: ++version });
+  one.profiles.keep(data("x1", "x2"));
+  one.backup.changed();
+  log = [];
+  await one.backup.flush();
+  expect(log).toEqual(["PUT profil-p1", "GET ortak", "GET profil-p1", "PUT profil-p1"]);
 });

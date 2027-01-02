@@ -111,3 +111,9 @@ test("alanların sırası farklı iki eş kopya aynı sayılır", () => {
   expect(canon({ b: [{ y: 1, x: undefined, z: null }], a: 2 })).toBe(canon({ a: 2, b: [{ z: null, y: 1 }] }));
   expect(canon({ a: 1 })).not.toBe(canon({ a: 2 }));
 });
+
+test("yedekteki profil kaydı sayısı sınırlıdır: en yeni 30'u okunur", () => {
+  const profiles = Array.from({ length: 10_000 }, (_, i) => ({ id: `p${i}`, name: "x", color: "red", made: i, at: i }));
+  const read = readShared({ v: 1, profiles }, NOW).profiles;
+  expect([read.length, read[0]!.id, read.at(-1)!.id]).toEqual([30, "p9970", "p9999"]);
+});

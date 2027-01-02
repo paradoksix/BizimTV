@@ -1,5 +1,7 @@
 import type { Mark, Picked, ProfileColor, ProfileMark, ProfilePart, ProfileSettings, Progress, SharedPart, SharedSettings, Timed } from "./types.ts";
 
+/** Bu uygulamanın bildiği parça biçimi. Yeni alan eklemek onu artırmaz, kaydın biçimi değişirse artar. */
+export const VERSION = 1;
 /** Silindi izi bu kadar durur; yoksa silinen öteki kopyadan geri gelirdi. */
 const GONE_MS = 90 * 86_400_000;
 export const LIMITS = { favorites: 1_000, recent: 50, progress: 300, watched: 3_000 } as const;
@@ -112,6 +114,8 @@ export function readProfile(raw: unknown, now: number): ProfilePart {
   };
 }
 
+/** Yedekteki profil kaydı, silinmişlerle birlikte en çok bu kadar okunur. Her biri ayrı istek demektir. */
+const MAX_MARKS = 30;
 export const PROFILE_ID = /^[a-z0-9]{1,16}$/;
 
 export function readShared(raw: unknown, now: number): SharedPart {
@@ -132,7 +136,8 @@ export function readShared(raw: unknown, now: number): SharedPart {
       ...(auto === true ? { auto } : {}),
     };
   });
-  return { ...part, v: versionOf(part), profiles, settings: readPrefs(part.settings, SHARED_CHECKS, now) as SharedPart["settings"] };
+  const newest = new Set(profiles.toSorted((a, b) => b.at - a.at).slice(0, MAX_MARKS));
+  return { ...part, v: versionOf(part), profiles: profiles.filter((mark) => newest.has(mark)), settings: readPrefs(part.settings, SHARED_CHECKS, now) as SharedPart["settings"] };
 }
 
 // Birleştirme: öğe öğedir, son değişen kazanır. Sıra önemli değildir ve yinelenince sonuç değişmez.

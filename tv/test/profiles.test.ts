@@ -83,14 +83,14 @@ test("silinen profilin verisi kalkar, izi kalır; açık profil silinince ilkine
 });
 
 test("yedek gelince boş ve kendiliğinden oluşan profil atılır, tek profil açılır", () => {
-  one.absorb(remote(["a1", "Ufuk"]), { a1: withMarks("f9") });
-  expect([names(), one.active.id, favorites(), one.needsChoice]).toEqual([["Ufuk"], "a1", ["f9"], false]);
+  one.absorb(remote(["a1", "Deniz"]), { a1: withMarks("f9") });
+  expect([names(), one.active.id, favorites(), one.needsChoice]).toEqual([["Deniz"], "a1", ["f9"], false]);
   expect(Object.keys(kept.parts!)).toEqual(["a1"]);
 });
 
 test("yedekte birden çok profil varsa hangisi olduğu sorulur", () => {
-  one.absorb(remote(["a1", "Ufuk"], ["a2", "Ayşe"]), { a1: withMarks("f9"), a2: withMarks("f8") });
-  expect([names(), one.needsChoice]).toEqual([["Ufuk", "Ayşe"], true]);
+  one.absorb(remote(["a1", "Deniz"], ["a2", "Ayşe"]), { a1: withMarks("f9"), a2: withMarks("f8") });
+  expect([names(), one.needsChoice]).toEqual([["Deniz", "Ayşe"], true]);
   one.open("a2");
   expect([favorites(), one.needsChoice]).toEqual([["f8"], false]);
 });
@@ -98,20 +98,20 @@ test("yedekte birden çok profil varsa hangisi olduğu sorulur", () => {
 test("yedekten önce yapılanlar yedekteki tek profile katılır", () => {
   one.keep(data("x1"));
   one.setting({ audio: "tr" });
-  one.absorb(remote(["a1", "Ufuk"]), { a1: withMarks("f9") });
-  expect([names(), favorites().sort(), one.settings.audio, one.needsChoice]).toEqual([["Ufuk"], ["f9", "x1"], "tr", false]);
+  one.absorb(remote(["a1", "Deniz"]), { a1: withMarks("f9") });
+  expect([names(), favorites().sort(), one.settings.audio, one.needsChoice]).toEqual([["Deniz"], ["f9", "x1"], "tr", false]);
 });
 
 test("yedekte birden çok profil varsa dolu profil ayrı kalır ve açık kalır", () => {
   one.keep(data("x1"));
-  one.absorb(remote(["a1", "Ufuk"], ["a2", "Ayşe"]), { a1: withMarks("f9") });
-  expect([names().sort(), favorites(), one.needsChoice]).toEqual([["Ayşe", "Profil 1", "Ufuk"], ["x1"], false]);
+  one.absorb(remote(["a1", "Deniz"], ["a2", "Ayşe"]), { a1: withMarks("f9") });
+  expect([names().sort(), favorites(), one.needsChoice]).toEqual([["Ayşe", "Deniz", "Profil 1"], ["x1"], false]);
 });
 
 test("düzenlenen profil boş da olsa atılmaz", () => {
   one.edit(one.active.id, "Ev", "green");
-  one.absorb(remote(["a1", "Ufuk"]), {});
-  expect(names().sort()).toEqual(["Ev", "Ufuk"]);
+  one.absorb(remote(["a1", "Deniz"]), {});
+  expect(names().sort()).toEqual(["Deniz", "Ev"]);
 });
 
 test("aynı profilin iki kopyası birleşir; burada silinen geri gelmez, orada silinen kalkar", () => {
@@ -134,4 +134,28 @@ test("yalnızca profilin parçası gelirse o birleşir, tanınmayan parça alın
   one.absorb(undefined, { [first]: withMarks("x7"), zzz: withMarks("x8") });
   expect([favorites(), Object.keys(one.parts.profiles)]).toEqual([["x7"], [first]]);
   expect(changes).toBeGreaterThan(0);
+});
+
+test("silinen profilin adı izde kalmaz", () => {
+  const { id } = one.add("Ali", "red")!;
+  one.remove(id);
+  expect(JSON.stringify(kept)).not.toContain("Ali");
+});
+
+test("seçim yapılmadan kimsenin diline ya da kaydına yazılmaz; ortak ayar yazılır", () => {
+  one.absorb(remote(["a1", "Deniz"], ["a2", "Ayşe"]), { a1: withMarks("f9") });
+  one.setting({ audio: "en", lead: 30 });
+  one.keep(data("x1"));
+  expect([one.parts.profiles.a1!.prefs, one.settings.lead, favorites()]).toEqual([{}, 30, ["f9"]]);
+});
+
+test("yanlış parçada duran ayar geçerli sayılmaz", () => {
+  const odd = { ...emptyProfile(), prefs: { shape: { value: "bozuk", at: 9 }, audio: { value: "tr", at: 9 } } } as ProfilePart;
+  one.absorb(undefined, { [one.active.id]: odd });
+  expect(one.settings).toEqual({ audio: "tr" });
+});
+
+test("profil listesi kaybolsa da kayıtlar kaybolmaz", () => {
+  start({ parts: { abc: withMarks("x1"), def: withMarks("x2") }, active: "def" });
+  expect([names(), one.active.id, favorites(), Object.keys(kept.parts!)]).toEqual([["Profil 1", "Profil 2"], "def", ["x2"], ["abc", "def"]]);
 });

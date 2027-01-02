@@ -154,7 +154,7 @@ export class Viewer {
   #toggle(item: Item): boolean {
     const { favorites } = this.#data;
     const on = !this.#favorites.has(item.id);
-    this.#change({ favorites: on ? [...this.#without(favorites, item), this.#mark(item)] : this.#erase(favorites, (mark) => this.#is(mark, item)) });
+    this.#change({ favorites: on ? [...this.#without(favorites, item), this.#mark(item, favorites)] : this.#erase(favorites, (mark) => this.#is(mark, item)) });
     return on;
   }
 
@@ -176,7 +176,7 @@ export class Viewer {
 
   /** Kanal geçerken uğranmadı, izlendi. */
   watched(channel: Channel): void {
-    this.#change({ recent: [...this.#without(this.#data.recent, channel), this.#mark(channel)] });
+    this.#change({ recent: [...this.#without(this.#data.recent, channel), this.#mark(channel, this.#data.recent)] });
   }
 
   /** Eklenme sırasıyla. */
@@ -199,7 +199,7 @@ export class Viewer {
     if (ms < BEGUN_MS) return;
     const { progress, watched } = this.#data;
     const rest = this.#without(progress, title);
-    const place: Progress = { ...this.#mark(title), ms, total, ...(episode ? { episode } : {}), ...picked };
+    const place: Progress = { ...this.#mark(title, this.#data.progress), ms, total, ...(episode ? { episode } : {}), ...picked };
     if (!isDone(place)) return this.#change({ progress: [...rest, place] });
     // Dizinin kaydı durur: sıradaki bölüm ondan bulunur.
     const done = episode ? place : { ...place, gone: true as const };
@@ -208,7 +208,7 @@ export class Viewer {
 
   /** Dizinin son bölümü bitti. */
   finish(title: Title): void {
-    this.#change({ progress: this.#data.progress.map((mark) => (this.#is(mark, title) ? { ...mark, over: true, at: this.#deps.now() } : mark)) });
+    this.#change({ progress: this.#data.progress.map((mark) => (this.#is(mark, title) ? { ...mark, over: true, at: this.#after(mark) } : mark)) });
   }
 
   progressOf(title: Title): Progress | undefined {
@@ -248,7 +248,7 @@ export class Viewer {
   }
 
   #withWatched(watched: Mark[], id: string, name: string): Mark[] {
-    return [...watched.filter((mark) => this.#idOf(mark) !== id), this.#mark({ id, name })];
+    return [...this.#replaced(watched, id, (mark) => this.#idOf(mark) === id), this.#mark({ id, name }, watched)];
   }
 
   /** Gizli kategorideki kanal görünmez; kaydı durur. */
@@ -283,22 +283,33 @@ export class Viewer {
   }
 
   #without<M extends Mark>(marks: M[], item: Item): M[] {
-    return marks.filter((mark) => !this.#is(mark, item));
+    return this.#replaced(marks, item.id, (mark) => this.#is(mark, item));
   }
 
-  /** Silindi izi bırakır. */
-  /** İz, TV'nin saati geri kalsa da silinen kayıttan yenidir; yoksa yedekten geri gelirdi. */
+  /** Yerine yenisi yazılacak kayıtlar çıkar. Numarası ya da hesabı başka olan iz bırakır; yoksa yedekten ikinci bir kayıt olarak dönerdi. */
+  #replaced<M extends Mark>(marks: M[], id: string, which: (mark: M) => boolean): M[] {
+    const others = marks.filter((mark) => !(mark.account === this.#account && mark.id === id));
+    return this.#erase(others, which);
+  }
+
+  /** Silindi izi bırakır. İz, TV'nin saati geri kalsa da silinen kayıttan yenidir; yoksa yedekten geri gelirdi. */
   #erase<M extends Mark>(marks: M[], which: (mark: M) => boolean): M[] {
-    const now = this.#deps.now();
-    return marks.map((mark) => (!mark.gone && which(mark) ? { ...mark, at: Math.max(now, mark.at + 1), gone: true } : mark));
+    return marks.map((mark) => (!mark.gone && which(mark) ? { ...mark, at: this.#after(mark), gone: true } : mark));
+  }
+
+  #after({ at }: Mark): number {
+    return Math.max(this.#deps.now(), at + 1);
   }
 
   #index(id: string): Index<Channel> | Index<Title> {
     return kindOf(id) ? this.#titles : this.#channels;
   }
 
-  #mark({ id, name }: Item): Mark {
-    return { account: this.#account, id, name, category: this.#index(id).numbered(id)?.group ?? "", at: this.#deps.now() };
+  /** `marks`: yerine geçeceği kaydın bulunduğu liste; saat geri kalmışsa da ondan yeni olur. */
+  #mark({ id, name }: Item, marks: Mark[]): Mark {
+    const now = this.#deps.now();
+    const known = marks.find((mark) => mark.account === this.#account && mark.id === id);
+    return { account: this.#account, id, name, category: this.#index(id).numbered(id)?.group ?? "", at: known && known.at > now ? known.at + 1 : now };
   }
 
   /** Önce numara ve ad birlikte, sonra aynı kategorideki tek adaş, sonra yalnızca numara (ad değişmiştir). */

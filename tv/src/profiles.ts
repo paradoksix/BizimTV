@@ -1,5 +1,5 @@
-import { canon, COLORS, emptyProfile, isEmpty, mergeProfile, mergeShared, profileName } from "./merge.ts";
-import type { Prefs, ProfileColor, ProfileMark, ProfilePart, SharedPart, SharedSettings, TvSettings, ViewerData } from "./types.ts";
+import { canon, COLORS, emptyProfile, isEmpty, mergeProfile, mergeShared, PROFILE_ID, profileName } from "./merge.ts";
+import type { Prefs, ProfileColor, ProfileMark, ProfilePart, ProfileSettings, SharedPart, SharedSettings, TvSettings, ViewerData } from "./types.ts";
 
 export const MAX_PROFILES = 5;
 
@@ -23,7 +23,8 @@ interface Deps {
   onChange(): void;
 }
 
-const SHARED: Record<keyof SharedSettings, true> = { shape: true, auto: true, lead: true, ask: true };
+const SHARED: readonly string[] = ["shape", "auto", "lead", "ask"] satisfies (keyof SharedSettings)[];
+const OWN: readonly string[] = ["audio", "subtitle", "look"] satisfies (keyof ProfileSettings)[];
 
 const isLive = ({ gone }: ProfileMark): boolean => !gone;
 
@@ -40,7 +41,13 @@ export class Profiles {
     this.#parts = parts ?? {};
     this.#active = active ?? "";
     if (this.list.length > 0) return;
-    this.#begin();
+    // Liste bozulmuş ama kayıtlar duruyor: profiller yeniden adlandırılır.
+    const left = Object.keys(this.#parts).filter((id) => PROFILE_ID.test(id));
+    left.forEach((id, i) => {
+      const now = deps.now();
+      this.#shared = { ...this.#shared, profiles: [...this.#shared.profiles, { id, name: this.#numbered(), color: COLORS[i % COLORS.length]!, made: now + i, at: now }] };
+    });
+    if (left.length === 0) this.#begin();
     if (viewer) this.#parts[this.#active] = { ...this.part, ...viewer };
     if (settings) this.setting(settings);
     this.#save();
@@ -66,15 +73,16 @@ export class Profiles {
   }
 
   get part(): ProfilePart {
-    return this.#parts[this.active.id] ?? emptyProfile();
+    return this.#partOf(this.active.id);
   }
 
   get parts(): { shared: SharedPart; profiles: Parts } {
-    return { shared: this.#shared, profiles: Object.fromEntries(this.list.map(({ id }) => [id, this.#parts[id] ?? emptyProfile()])) };
+    return { shared: this.#shared, profiles: Object.fromEntries(this.list.map(({ id }) => [id, this.#partOf(id)])) };
   }
 
   get settings(): TvSettings {
-    const all = Object.entries({ ...this.#shared.settings, ...this.part.prefs });
+    const own = <T extends object>(prefs: T, keys: readonly string[]) => Object.entries(prefs).filter(([key]) => keys.includes(key));
+    const all = [...own(this.#shared.settings, SHARED), ...own(this.part.prefs, OWN)];
     return Object.fromEntries(all.flatMap(([key, { value }]) => (value === null ? [] : [[key, value]]))) as TvSettings;
   }
 
@@ -83,7 +91,9 @@ export class Profiles {
     const { part } = this;
     const [shared, prefs]: [Prefs<Record<string, unknown>>, Prefs<Record<string, unknown>>] = [{ ...this.#shared.settings }, { ...part.prefs }];
     for (const [key, value] of Object.entries(change)) {
-      const place = Object.hasOwn(SHARED, key) ? shared : prefs;
+      const common = SHARED.includes(key);
+      if (!common && this.needsChoice) continue;
+      const place = common ? shared : prefs;
       place[key] = { value: value ?? null, at: this.#after(place[key]) };
     }
     this.#shared = { ...this.#shared, settings: shared as SharedPart["settings"] };
@@ -116,7 +126,7 @@ export class Profiles {
   /** Son profil silinemez. Silinenin kayıtları kalkar, izi kalır: yedekten geri gelmesin. */
   remove(id: string): boolean {
     if (this.list.length < 2 || !this.#find(id)) return false;
-    this.#mark(id, (mark) => ({ ...mark, gone: true }));
+    this.#mark(id, (mark) => ({ ...mark, name: "", gone: true }));
     if (this.#active === id) this.#active = this.list[0]!.id;
     this.#changed();
     return true;
@@ -132,7 +142,7 @@ export class Profiles {
   absorb(shared: SharedPart | undefined, parts: Parts): void {
     const now = this.#deps.now();
     const before = canon([this.parts, this.#active]);
-    const merge = (id: string, part: ProfilePart) => (this.#parts = { ...this.#parts, [id]: mergeProfile(this.#parts[id] ?? emptyProfile(), part, now) });
+    const merge = (id: string, part: ProfilePart) => (this.#parts = { ...this.#parts, [id]: mergeProfile(this.#partOf(id), part, now) });
     if (shared) {
       const theirs = shared.profiles.filter(isLive);
       const known = new Set(shared.profiles.map(({ id }) => id));
@@ -140,7 +150,7 @@ export class Profiles {
       const strays = theirs.length === 0 ? [] : this.list.filter(({ id, auto }) => auto && !known.has(id));
       const [only, another] = theirs;
       const left = strays.filter(({ id }) => {
-        const part = this.#parts[id] ?? emptyProfile();
+        const part = this.#partOf(id);
         if (!another) {
           merge(only!.id, part);
           if (this.#active === id) this.#active = only!.id;
@@ -164,6 +174,11 @@ export class Profiles {
     this.#shared = { ...this.#shared, profiles: [...this.#shared.profiles, { id, name: this.#numbered(), color: COLORS[0]!, made: now, at: now, auto: true }] };
     this.#parts = { ...this.#parts, [id]: emptyProfile() };
     this.#active = id;
+  }
+
+  /** Yedekten gelen kimlik `constructor` gibi bir ad da olabilir. */
+  #partOf(id: string): ProfilePart {
+    return Object.hasOwn(this.#parts, id) ? this.#parts[id]! : emptyProfile();
   }
 
   #find(id: string): ProfileMark | undefined {

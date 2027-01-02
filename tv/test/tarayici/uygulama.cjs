@@ -2775,6 +2775,13 @@ async function run() {
     await first.focused("Oynat");
     await first.key("ok");
     await filming(first, "/3.mkv");
+    await first.key("blue");
+    await first.sees("Doldur");
+    for (let i = 0; i < 3 && !(await first.focus())[0]?.startsWith("Doldur"); i++) await first.key("down");
+    await first.key("ok");
+    const shape = await first.tv(() => window.tv.shape);
+    assert.match(shape, /FULL_SCREEN/);
+    await first.later(5_000);
     await forward(first, 600);
     await first.later(5_000); // denetimler kapanır
     await saved(first, () => first.key("back")); // filmden çıkınca beklemeden gider
@@ -2802,6 +2809,7 @@ async function run() {
     await one.key("ok");
     await filming(one, "/3.mkv");
     assert.ok(await one.tv(() => Math.abs(window.tv.seeks.at(-1) - 600_000) < 8_000));
+    assert.equal(await one.tv(() => window.tv.shape), shape); // görüntü biçimi yeniden açmadan geçerli
     await one.key("back");
     await one.page.waitForSelector(".ana:not([hidden])");
     await tab(one, "Ayarlar");
@@ -2952,6 +2960,64 @@ async function run() {
     await homeReady(one);
     await focused("Devam et");
     await one.close();
+  }
+
+  /** İki TV: açık duran TV ötekinde değişeni dönünce görür; film oynarken gelen yedek bitince uygulanır. */
+  async function twoTvs() {
+    await mobile.erase();
+    const one = await newTv(out, { backup: true });
+    await one.open();
+    await one.approve("kullanici");
+    await homeReady(one);
+    const other = await newTv(out, { backup: true });
+    await other.open();
+    await other.approve("kullanici");
+    await toLive(other);
+    await other.focused("TRT 1");
+    await other.key("yellow");
+    await saved(other, () => other.later(30_000));
+    await hide(one.tv, true);
+    await one.later(10 * 60_000);
+    await hide(one.tv, false);
+    await one.sees("Favori kanallar");
+    await one.close();
+    await toPeople(other);
+    await addPerson(other, "Ayşe");
+    await saved(other, () => other.key("ok"), "ortak");
+    await other.close();
+
+    // Sunucu yavaş: ana sayfa yedeksiz açılır, film başlar, yedek o sırada gelir
+    const late = await newTv(out, { backup: true });
+    let open;
+    const gate = new Promise((resolve) => (open = resolve));
+    await late.page.route(`${SITE}/tv/yedek/**`, async (route) => {
+      await gate;
+      await route.continue();
+    });
+    await late.open();
+    await late.approve("kullanici");
+    await late.sees("Favorileriniz ve kaldığınız yerler geliyor");
+    await late.later(8_000);
+    await homeReady(late);
+    await archived(late);
+    await tab(late, "Filmler");
+    await late.key("down");
+    await late.key("ok");
+    await late.focused("Oynat");
+    await late.key("ok");
+    await filming(late, ".mp4");
+    open();
+    await late.page.waitForTimeout(300);
+    await forward(late, 600);
+    await late.later(5_000);
+    assert.equal(await late.tv(() => window.tv.state), "PLAYING");
+    await late.key("back");
+    await late.key("back");
+    await tab(late, "Ana sayfa");
+    await late.focused("Devam et"); // kalınan yer kaybolmadı
+    await toPeople(late);
+    await late.sees("Ayşe");
+    await late.close();
   }
 
   /** Ayarlar'da `name` satırına iner. */
@@ -3149,7 +3215,7 @@ async function run() {
   queue.push(...mine);
   if (PART === PARTS) for (const trial of first) await timed(trial);
   // Yedek sunucuda tektir; bu denemeler başka TV yokken, sırayla koşar.
-  if (PART === 1) for (const trial of chosen(restoring, backupTroubles, whoWatches, managing)) await timed(trial);
+  if (PART === 1) for (const trial of chosen(restoring, backupTroubles, whoWatches, twoTvs, managing)) await timed(trial);
   await Promise.all([1, 2, 3].map(async () => {
     for (let trial = queue.shift(); trial; trial = queue.shift()) await timed(trial);
   }));

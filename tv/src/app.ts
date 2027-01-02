@@ -44,6 +44,10 @@ const ARCHIVE_RETRY_MS = 10 * 60_000;
 const PROBE_TIMEOUT_MS = 5_000;
 /** Yeni gelen hesapta ana sayfa yedeği en çok bu kadar bekler. */
 const RESTORE_MS = 8_000;
+/** Ana sayfaya ya da uygulamaya dönünce yedek en sık bu aralıkla yeniden okunur. */
+const REREAD_MS = 5 * 60_000;
+/** Her şey silinirken sunucudan ayrılma isteği en çok bu kadar beklenir. */
+const UNLINK_MS = 4_000;
 /** Çıkarken son değişikliğin gitmesi en çok bu kadar beklenir. */
 const LEAVE_MS = 1_000;
 
@@ -100,6 +104,22 @@ async function main(): Promise<void> {
   let placing = false;
   /** Yeni gelen hesabın yedeği bekleniyor. */
   let restoring = false;
+  let holding: ReturnType<typeof setTimeout> | undefined;
+
+  /** Oynatma bitene kadar bekletilen işler. */
+  let waiting: (() => void)[] = [];
+  /** Yedeğin son okunduğu an. */
+  let readAt = 0;
+  const isIdle = () => film.state.kind === "idle" && broadcast.state.kind === "idle";
+  /** Film kapanırken kalınan yer yazılır; iş ondan sonra sürer. */
+  function settleWaiting(): void {
+    queueMicrotask(() => {
+      if (!isIdle()) return;
+      const all = waiting;
+      waiting = [];
+      for (const go of all) go();
+    });
+  }
 
   const backup: Backup = new Backup({
     server: SERVER,
@@ -107,6 +127,10 @@ async function main(): Promise<void> {
     fetch: serverFetch,
     now: Date.now,
     local: () => profiles.parts,
+    idle: () => new Promise((resolve) => {
+      waiting = [...waiting, resolve];
+      settleWaiting();
+    }),
     onRemote: (theirs, more) => profiles.absorb(theirs, more),
     onState: () => {
       if (!options.el.hidden && options.el.isConnected) options.update();
@@ -128,11 +152,18 @@ async function main(): Promise<void> {
     },
     onChange: () => {
       viewer.load(profiles.part);
+      // Yedekten başka bir görüntü biçimi gelmiş olabilir.
+      const { shape = "auto" } = profiles.settings;
+      broadcast.shape(shape);
+      film.shape(shape);
       refreshed();
       askWho();
     },
   });
-  if (oldViewer || oldSettings) void Promise.all([vault.remove("izleyen"), vault.remove("ayarlar")]).catch(() => {});
+  // Eski kayıtlar ancak yenileri yazılınca silinir.
+  if (oldViewer || oldSettings) void Promise.all([vault.write("ortak", profiles.parts.shared), vault.write("profiller", profiles.parts.profiles)])
+    .then(() => Promise.all([vault.remove("izleyen"), vault.remove("ayarlar")]))
+    .catch(() => {});
 
   const viewer = new Viewer(profiles.part, {
     now: Date.now,
@@ -140,10 +171,18 @@ async function main(): Promise<void> {
     onChange: refreshed,
   });
 
+  /** Öteki TV'de izlenenler görünsün. Oynarken okunmaz; son okuma yeniyse yinelenmez. */
+  function reread(): void {
+    if (!account || needsLink(backup.state) || !isIdle() || Date.now() - readAt < REREAD_MS) return;
+    readAt = Date.now();
+    void backup.start();
+  }
+
   /** Listeler, favoriler ya da kalınan yerler değişti. Açık olmayan raflar gösterilirken yenilenir. */
   function refreshed(): void {
     live.update();
     for (const screen of [home, films, series]) if (!screen.el.hidden && screen.el.isConnected) screen.update();
+    if (!people.el.hidden && people.el.isConnected) people.update();
     for (const screen of [detail, category]) if (screen && !screen.el.hidden) screen.update();
   }
 
@@ -152,7 +191,7 @@ async function main(): Promise<void> {
   const navigator = new Navigator(root, () => {
     broadcast.close();
     film.close();
-    void Promise.race([backup.flush(), wait(LEAVE_MS)]).then(() => platform.exit());
+    void Promise.race([backup.flush(), wait(LEAVE_MS)]).finally(() => platform.exit());
   });
 
   // Yayın
@@ -199,6 +238,7 @@ async function main(): Promise<void> {
    * sabit yazı kalır; ekran koruyucu açılsın. İki oynatıcıya birlikte bakılır: biri kapanırken öteki oynuyor olabilir.
    */
   function showPicture(): void {
+    settleWaiting();
     const states = [broadcast.state, film.state];
     document.body.classList.toggle("oynuyor", states.some(({ kind }) => kind === "playing"));
     const awake = states.some((state) => state.kind === "opening" || (state.kind === "playing" && !("paused" in state && state.paused)) || (state.kind === "reconnecting" && !state.offline));
@@ -274,6 +314,7 @@ async function main(): Promise<void> {
     if (!document.hidden) {
       broadcast.wake();
       film.wake();
+      reread();
       return;
     }
     zap.cancel();
@@ -493,7 +534,7 @@ async function main(): Promise<void> {
       color: COLORS.find((color) => !profiles.list.some((one) => one.color === color)) ?? COLORS[0]!,
       onSave: (name, color) => {
         if (mark) profiles.edit(mark.id, name, color);
-        else people.select(profiles.add(name, color)!.id);
+        else people.select(profiles.add(name, color)?.id ?? profiles.active.id);
         navigator.back();
       },
       onRemove: () => {
@@ -678,6 +719,7 @@ async function main(): Promise<void> {
       broadcast.close();
       // Ekran daha açılırken değiştirilemez.
       queueMicrotask(askWho);
+      reread();
     },
     onTitle: openTitle,
     onContinue: resume,
@@ -801,7 +843,8 @@ async function main(): Promise<void> {
   /** Yeni gelen hesapta ana sayfa yedeği bekler. */
   function hold(): void {
     restoring = true;
-    setTimeout(release, RESTORE_MS);
+    clearTimeout(holding);
+    holding = setTimeout(release, RESTORE_MS);
   }
 
   function release(): void {
@@ -815,6 +858,7 @@ async function main(): Promise<void> {
   async function connectBackup(mine: NonNullable<typeof account>): Promise<void> {
     await link(mine);
     if (account !== mine) return;
+    readAt = Date.now();
     await backup.start();
     release();
   }
@@ -879,7 +923,7 @@ async function main(): Promise<void> {
     backup.stop();
     const leaving = serverFetch(`${SERVER}/tv/ayril`, { method: "POST", headers: { authorization: `Bearer ${deviceKey}` } }).catch(() => {});
     await vault.clear().catch(() => {});
-    await Promise.race([leaving, wait(LEAVE_MS)]);
+    await Promise.race([leaving, wait(UNLINK_MS)]);
     location.reload();
   }
 

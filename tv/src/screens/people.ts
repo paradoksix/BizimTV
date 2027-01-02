@@ -26,17 +26,20 @@ interface Deps {
 }
 
 /** "Kim izliyor?" Seçili profilin altında "Düzenle" durur. */
-export function peopleScreen({ list, active, full, light, onPick, onEdit }: Deps): Screen & { select(id: string): void } {
+export function peopleScreen({ list, active, full, light, onPick, onEdit }: Deps): Screen & { select(id: string): void; update(): void } {
   let index = 0;
   let editing = false;
   /** Düzenlenmeye gidilen profil; silindiyse odak "Düzenle"de kalmaz. */
   let edited: string | undefined;
   let returning = false;
+  /** Ekranda görünen profiller; liste altından değişirse seçim kimliğiyle korunur. */
+  let shown: string[] = [];
   const row = make("kisiler");
   const el = make("ekran kim", "", make("baslik", "Kim izliyor?"), row);
 
   function draw(): void {
     const marks = list();
+    shown = marks.map(({ id }) => id);
     const tiles = [
       ...marks.map((mark) => ({ tile: make("kisi", "", avatar(mark), make("ad", mark.name)), label: mark.name })),
       ...(full() ? [] : [{ tile: make("kisi", "", make("daire ekle", "+"), make("ad", "Profil ekle")), label: "Profil ekle" }]),
@@ -53,6 +56,12 @@ export function peopleScreen({ list, active, full, light, onPick, onEdit }: Deps
 
   return {
     el,
+    update: () => {
+      const at = list().findIndex(({ id }) => id === shown[index]);
+      if (at >= 0) index = at;
+      else editing = false;
+      draw();
+    },
     select: (id) => (index = list().findIndex((mark) => mark.id === id)),
     press: (action) => {
       if (action === "back") return false;

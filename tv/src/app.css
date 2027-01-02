@@ -335,7 +335,7 @@ body.oynuyor { background: transparent; }
 .renk-purple { background: #b394ff; }
 .renk-pink { background: #ff8fc2; }
 .kim .baslik { position: absolute; left: 0; right: 0; top: 200px; margin: 0; text-align: center; }
-.kisiler { position: absolute; left: 0; right: 0; top: 430px; display: flex; justify-content: center; gap: 36px; }
+.kisiler { position: absolute; left: 0; right: 0; top: 430px; display: flex; flex-wrap: wrap; justify-content: center; gap: 36px; }
 .kisi { display: flex; flex-direction: column; align-items: center; width: 250px; }
 .kisi .daire { width: 200px; height: 200px; font-size: 92px; }
 .kisi .daire.ekle { background: rgb(255 255 255 / .14); color: #fff; font-weight: 400; }
