@@ -1,8 +1,8 @@
 import type { Channel, Format } from "../../src/core/types.ts";
+import { Comeback } from "./comeback.ts";
 import { playerText, stopText } from "./messages.ts";
 import type { AvPlay } from "./platform.ts";
 import { Player, type PlayerState, type Shape } from "./player.ts";
-import { type Verdict, Watchdog } from "./watchdog.ts";
 
 export type BroadcastState =
   | { kind: "idle" }
@@ -29,22 +29,14 @@ interface Deps {
 }
 
 /** Kopan yayın yeniden açılırken daha çok biriktirilir; yeniden kopma olasılığı azalır. */
-const REOPEN_BUFFER_SEC = 6;
-const STALLED_MS = 1_500;
-/** Sağlayıcı bağlantıyı kapatmadan susabilir; o zaman hata olayı gelmez (yol haritası, D3). */
-const FROZEN_MS = 8_000;
+export const REOPEN_BUFFER_SEC = 6;
 const WATCHED_MS = 15_000;
-const STEADY_MS = 60_000;
-const GATEWAY_MS = 1_000;
-const PROBE_MS = 15_000;
-
-type Timer = ReturnType<typeof setTimeout>;
 
 /** Tek yayını yönetir: açar, kopunca geri getirir, Ana Ekran'a çıkınca kapatır. */
 export class Broadcast {
   readonly #deps: Deps;
   readonly #player: Player;
-  readonly #dog = new Watchdog(() => performance.now());
+  readonly #comeback: Comeback;
   #state: BroadcastState = { kind: "idle" };
   #channel: Channel | undefined;
   /** Son oynayan kanal ve ondan önceki. */
@@ -55,18 +47,23 @@ export class Broadcast {
   #working: { url: string; format?: Format } | undefined;
   #watched = false;
   #asleep = false;
-  /** Yayın sağlam oynamadan yaşanan kopuşlar. */
-  #cuts = 0;
-  #playingSince: number | undefined;
   #time: number | undefined;
-  /** Bekleyen işler. Vazgeçilince ikisi de yenilenir; eski işler bir daha yayın açamaz. */
-  #timers: Timer[] = [];
-  #turn = {};
-  #stalling: Timer[] = [];
 
   constructor(deps: Deps) {
     this.#deps = deps;
     this.#player = new Player(deps.av, (state) => this.#heard(state), (ms) => this.#progress(ms));
+    this.#comeback = new Comeback({
+      online: deps.online,
+      probe: deps.probe,
+      single: deps.single,
+      reached: () => this.#player.reached,
+      open: () => this.#start(),
+      close: () => this.#player.close(),
+      onTrying: () => this.#trying(),
+      onOffline: () => this.#set({ kind: "reconnecting", channel: this.#channel!, offline: true }),
+      onStalled: () => this.#state.kind === "playing" && this.#set({ ...this.#state, stalled: true }),
+      onStop: (code, reason) => this.#stop(code, reason),
+    });
   }
 
   get state(): BroadcastState {
@@ -84,7 +81,7 @@ export class Broadcast {
 
   open(channel: Channel): void {
     this.#prepare(channel);
-    this.#start();
+    this.#comeback.start();
   }
 
   retry(): void {
@@ -93,7 +90,7 @@ export class Broadcast {
 
   close(): void {
     this.#asleep = false;
-    this.#cancel();
+    this.#comeback.cancel();
     this.#player.close();
     this.#set({ kind: "idle" });
   }
@@ -114,27 +111,20 @@ export class Broadcast {
   wake(): void {
     if (!this.#asleep || !this.#channel) return;
     this.#prepare(this.#channel);
-    // TV uyanınca ağ hemen gelmeyebilir.
-    if (this.#deps.online()) this.#start();
-    else this.#await("gateway");
+    this.#comeback.wake();
   }
 
   #prepare(channel: Channel): void {
     this.#asleep = false;
-    this.#cancel();
+    this.#comeback.reset();
     this.#channel = channel;
     this.#urls = this.#deps.urls(channel);
-    this.#working = this.#playingSince = undefined;
+    this.#working = undefined;
     this.#watched = false;
-    this.#cuts = 0;
-    this.#dog.reset();
   }
 
   #start(): void {
-    this.#cancel();
-    this.#trying();
-    this.#dog.opening();
-    if (this.#working) this.#player.open([this.#working.url], REOPEN_BUFFER_SEC);
+    if (this.#working) this.#player.open([this.#working.url], { bufferSec: REOPEN_BUFFER_SEC });
     else this.#player.open(this.#urls.map(({ url }) => url));
   }
 
@@ -148,15 +138,14 @@ export class Broadcast {
   }
 
   #heard(state: PlayerState): void {
-    if (state.kind === "failed") void this.#lost(state.code);
+    if (state.kind === "failed") void this.#comeback.lost(state.code);
     if (state.kind !== "playing") return;
     const channel = this.#channel!;
     this.#working ??= this.#urls[state.index]!;
     if (this.#played?.id !== channel.id) this.#before = this.#played;
     this.#played = channel;
-    this.#playingSince = performance.now();
-    this.#dog.playing();
-    if (!this.#watched) this.#later(WATCHED_MS, () => {
+    this.#comeback.playing();
+    if (!this.#watched) this.#comeback.later(WATCHED_MS, () => {
       this.#watched = true;
       this.#deps.onWatched(channel);
     });
@@ -171,76 +160,12 @@ export class Broadcast {
     if (state.kind !== "playing" || time === this.#time) return;
     this.#time = time;
     if (state.stalled) this.#set({ ...state, stalled: false });
-    this.#stalling.forEach(clearTimeout);
-    this.#stalling = [
-      setTimeout(() => this.#set({ ...state, stalled: true }), STALLED_MS),
-      setTimeout(() => void this.#lost("STALLED"), FROZEN_MS),
-    ];
-  }
-
-  async #lost(code: string): Promise<void> {
-    this.#cancel();
-    const turn = this.#turn;
-    this.#player.close();
-    if (this.#playingSince !== undefined && performance.now() - this.#playingSince >= STEADY_MS) this.#cuts = 0;
-    this.#playingSince = undefined;
-    this.#cuts++;
-    if (code === "NO_ADDRESS") return this.#stop(code, "closed");
-
-    this.#trying();
-    let offline = !this.#deps.online();
-    let missing: "gateway" | "server" = "gateway";
-    // İlk kopuşta yoklama beklenmez; yayın çoğunlukla hemen geri gelir.
-    if (!offline && this.#cuts > 1) {
-      offline = !(await this.#deps.probe());
-      if (turn !== this.#turn) return;
-      missing = "server";
-    }
-    const verdict: Verdict = this.#dog.failed(offline, this.#deps.single() && this.#player.reached);
-    if (verdict.kind === "wait") this.#await(missing);
-    else if (verdict.kind === "stop") this.#stop(code, verdict.reason);
-    else if (verdict.afterMs === 0) this.#start();
-    else this.#later(verdict.afterMs, () => this.#start());
-  }
-
-  /** İnternet gelene kadar bekler. Ağ geçidine her saniye, sunucuya arada bir bakılır. */
-  #await(missing: "gateway" | "server"): void {
-    // Dönüşte ilk deneme de tutmazsa hemen yoklansın.
-    this.#cuts = Math.max(this.#cuts, 1);
-    this.#set({ kind: "reconnecting", channel: this.#channel!, offline: true });
-    const turn = this.#turn;
-    let asked = performance.now();
-    const look = async () => {
-      if (!this.#deps.online()) {
-        missing = "gateway";
-      } else if (missing === "gateway") {
-        return this.#start();
-      } else if (performance.now() - asked >= PROBE_MS) {
-        asked = performance.now();
-        const found = await this.#deps.probe();
-        if (turn !== this.#turn) return;
-        if (found) return this.#start();
-      }
-      this.#later(GATEWAY_MS, () => void look());
-    };
-    this.#later(GATEWAY_MS, () => void look());
+    this.#comeback.moving();
   }
 
   #stop(code: string, reason: "closed" | "taken"): void {
     const single = this.#deps.single();
     this.#set({ kind: "stopped", channel: this.#channel!, code, text: this.#working ? stopText(reason, single) : playerText(code, single) });
-  }
-
-  #later(ms: number, work: () => void): void {
-    this.#timers.push(setTimeout(work, ms));
-  }
-
-  #cancel(): void {
-    this.#timers.forEach(clearTimeout);
-    this.#stalling.forEach(clearTimeout);
-    this.#timers = [];
-    this.#stalling = [];
-    this.#turn = {};
   }
 
   #set(state: BroadcastState): void {

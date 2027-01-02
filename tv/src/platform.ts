@@ -7,6 +7,15 @@ export interface AvListener {
   onstreamcompleted(): void;
   onerror(code: string): void;
   onbufferingprogress(percent: number): void;
+  /** `duration`: ekranda kalacağı milisaniye. `type`: "0" yazı, "1" resim. */
+  onsubtitlechange(duration: string, text: string, type: string): void;
+}
+
+/** `extra_info` JSON metnidir; dili sesin `language`, altyazının `track_lang` alanında yazar. */
+export interface AvTrack {
+  index: number;
+  type: "VIDEO" | "AUDIO" | "TEXT";
+  extra_info: string;
 }
 
 export interface AvPlay {
@@ -18,9 +27,17 @@ export interface AvPlay {
   setDisplayMethod(mode: "PLAYER_DISPLAY_MODE_LETTER_BOX" | "PLAYER_DISPLAY_MODE_FULL_SCREEN" | "PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO"): void;
   prepareAsync(done: () => void, failed: (error: unknown) => void): void;
   play(): void;
+  pause(): void;
+  /** Yanıtı gelene kadar başka komut verilmez; yanıt hiç gelmeyebilir. */
+  seekTo(ms: number, done: () => void, failed: (error: unknown) => void): void;
+  getDuration(): number;
   stop(): void;
   close(): void;
-  getTotalTrackInfo(): { index: number; type: "VIDEO" | "AUDIO" | "TEXT"; extra_info: string }[];
+  getTotalTrackInfo(): AvTrack[];
+  /** Şu an çalan izler. */
+  getCurrentStreamInfo(): AvTrack[];
+  /** Ses yalnızca oynarken değişir. */
+  setSelectTrack(type: "AUDIO" | "TEXT", index: number): void;
 }
 
 export interface Platform {

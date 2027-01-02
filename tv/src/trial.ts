@@ -95,7 +95,12 @@ export function listenTo(platform: Platform): Platform {
       heard.on = false;
       av.close();
     },
+    pause: () => av.pause(),
+    seekTo: (ms, done, failed) => av.seekTo(ms, done, failed),
+    getDuration: () => av.getDuration(),
     getTotalTrackInfo: () => av.getTotalTrackInfo(),
+    getCurrentStreamInfo: () => av.getCurrentStreamInfo(),
+    setSelectTrack: (type, index) => av.setSelectTrack(type, index),
   };
   return { ...platform, av: spy };
 }
