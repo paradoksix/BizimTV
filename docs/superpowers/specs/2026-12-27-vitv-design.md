@@ -199,11 +199,10 @@ Kopma sayılanlar: hata olayı, canlı yayında "bitti" olayı, oynatma süresin
 |---|---|---|
 | Yayın koptu | Hemen, sonra 2, 5, 10, 20 saniye arayla açar | Hepsi başarısızsa durur: "Kanal açılmıyor", hata kodu, "Yeniden dene" |
 | Açılan yayın 30 saniye dolmadan yine kesildi | Art arda en çok 2 kez geri açar | Üçüncüde durur: "Hesap başka bir cihazda açılmış olabilir", "Yeniden dene" |
-| Tek bağlantılı hesapta yayın 5 dakika içinde üçüncü kez kesildi | Arada ne kadar oynadığına bakmaz (TV'de döngü görüldü, 2027-01-02) | Durur, üstteki ileti |
 | İnternet yok | Deneme saymaz, "İnternet bağlantısı yok" yazar | Bağlantı gelince açar |
 | Uzayan sorun | 10 dakikada 15 açılış | Durur, ilk satırdaki iletiyi gösterir |
 
-- Yayın 60 saniye kesintisiz sürünce ilk iki satırın sayaçları sıfırlanır.
+- Yayın 60 saniye kesintisiz sürünce ilk iki satırın sayaçları sıfırlanır. Öteki cihaz bağlantıyı bundan geç geri alırsa iki cihaz sırayla birbirini kesebilir; kullanıcı bunu kabul etti (2027-01-02).
 - "İnternet yok" kararı: ağ geçidi yoksa kesindir. Geçit var ama sağlayıcı yanıt vermiyorsa ViTV'nin sunucusu yoklanır; ona da ulaşılamıyorsa internet yok sayılır ve 15 saniyede bir bakılır. Kumandayla girilmiş, sunucusuz kurulumda da yoklama çalışır.
 - Hesap tek bağlantılıysa ilk satırdaki ileti de başka cihaz olasılığını anar.
 - Film kopunca aynı kurallar geçerlidir ve kaldığı yerden sürer.

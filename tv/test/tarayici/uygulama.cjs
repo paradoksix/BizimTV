@@ -309,7 +309,7 @@ async function run() {
     assert.equal(await tv(() => window.tv.state), "PLAYING");
     await focused("Deneme Kanalı");
     // Üst satırdayken dönerse odak orada kalır; o anda basılan OK kanal açmaz
-    await one.later(301_000);
+    await one.later(61_000);
     await tv(() => { window.tv.delay = 1_500; window.tv.cut(); });
     await key("up");
     await key("up");
@@ -1078,7 +1078,7 @@ async function run() {
     await playing("/1.m3u8");
 
     // Sunucu hata verse de internet vardır: beklenmez, aralıklarla denenir
-    await later(301_000);
+    await later(61_000);
     await page.route(`${SITE}/tv/yokla`, (route) => route.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" } }));
     await tv(() => { window.tv.refuse = "/live/"; window.tv.cut(); });
     await page.waitForTimeout(300);

@@ -196,7 +196,7 @@ export class Broadcast {
       if (turn !== this.#turn) return;
       missing = "server";
     }
-    const verdict: Verdict = this.#dog.failed(offline, { single: this.#deps.single(), reached: this.#player.reached });
+    const verdict: Verdict = this.#dog.failed(offline, this.#deps.single() && this.#player.reached);
     if (verdict.kind === "wait") this.#await(missing);
     else if (verdict.kind === "stop") this.#stop(code, verdict.reason);
     else if (verdict.afterMs === 0) this.#start();
