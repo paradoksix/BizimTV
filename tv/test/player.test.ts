@@ -191,3 +191,29 @@ test("hata metinleri", () => {
   }
   expect(playerText("TIMEOUT", true)).toBe("Kanal açılmıyor.");
 });
+
+test("iki oynatıcı tek TV'yi paylaşır: eskisinin geç yanıtı yenisinin yayınını kapatmaz", async () => {
+  const other = new Player(av, () => {});
+  player.open(["kanal"]);
+  const late = av.lateAnswer();
+  player.close();
+  other.open(["film"]);
+  late();
+  expect([av.opened, av.state]).toEqual([["kanal", "film"], "IDLE"]);
+  av.ready();
+  expect(av.state).toBe("PLAYING");
+  player.close(); // artık onun değil
+  expect(av.state).toBe("PLAYING");
+});
+
+test("iki oynatıcı: TV eskisini kapatmayı dinlemezse yenisi bekler, sonra yalnızca yenisi açılır", async () => {
+  const other = new Player(av, () => {});
+  av.stubborn = true;
+  player.open(["kanal"]);
+  player.close();
+  other.open(["film"]);
+  expect(av.opened).toEqual(["kanal"]);
+  av.stubborn = false;
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect([av.opened, av.state, av.log.filter((line) => line === "close").length]).toEqual([["kanal", "film"], "IDLE", 1]);
+});

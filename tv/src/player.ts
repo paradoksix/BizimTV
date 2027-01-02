@@ -50,6 +50,9 @@ function codeOf(error: unknown): string {
   return typeof name === "string" && /^\w{1,60}$/.test(name) ? name : "UNKNOWN";
 }
 
+/** TV'nin tek oynatıcısını en son açan. Canlı yayın ve film onu sırayla kullanır; biri ötekinin yayınını kapatmaz. */
+const owners = new WeakMap<AvPlay, Player>();
+
 /**
  * Tek yayın açar. Eskisi tam kapanmadan yenisi açılmaz: hesap tek bağlantılı olabilir.
  * En son istek kazanır; eski yayının geç gelen yanıtları yok sayılır.
@@ -96,6 +99,7 @@ export class Player {
       this.#fail("NO_ADDRESS");
       return;
     }
+    owners.set(this.#av, this);
     this.#wanted = urls;
     this.#bufferSec = bufferSec;
     this.#from = from;
@@ -256,6 +260,7 @@ export class Player {
     this.#index = index;
     clearTimeout(this.#timer);
     clearTimeout(this.#seekTimer);
+    if (owners.get(this.#av) !== this) return;
     if (this.#state() !== "NONE") {
       try {
         this.#av.stop();

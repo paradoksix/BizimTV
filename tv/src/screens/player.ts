@@ -6,6 +6,7 @@ import { type Action, make, type Screen } from "../navigation.ts";
 import type { Light, Pictures } from "../pictures.ts";
 import type { Zap } from "../zap.ts";
 import type { Shape } from "../player.ts";
+import type { Track } from "../tracks.ts";
 import { playerControls } from "./controls.ts";
 import { drawLogo } from "./logo.ts";
 
@@ -21,6 +22,9 @@ interface Deps {
   onPrevious(): void;
   shape(): Shape;
   onShape(shape: Shape): void;
+  audio(): Track[];
+  chosenAudio(): Track | undefined;
+  onAudio(track: Track): void;
   /** Kanal listesi istendi. */
   onList(): void;
   onRetry(): void;
@@ -181,7 +185,9 @@ export function playerScreen(deps: Deps): PlayerScreen {
     } else if (action === "right") {
       if (deps.hasPrevious()) onPrevious();
     } else if (current.kind === "playing" && !previewed) {
-      controls.open(current.channel, action === "blue");
+      // Tek sesi olan kanalda kırmızı tuş bir şey yapmaz.
+      if (action === "red" && deps.audio().length > 1) controls.open(current.channel, "audio");
+      else if (action !== "red" && action !== "green") controls.open(current.channel, action === "blue" ? "shape" : undefined);
     }
     return true;
   }

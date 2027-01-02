@@ -3,6 +3,7 @@ import { Comeback } from "./comeback.ts";
 import { playerText, stopText } from "./messages.ts";
 import type { AvPlay } from "./platform.ts";
 import { Player, type PlayerState, type Shape } from "./player.ts";
+import type { Track } from "./tracks.ts";
 
 export type BroadcastState =
   | { kind: "idle" }
@@ -77,6 +78,20 @@ export class Broadcast {
 
   shape(shape: Shape): void {
     this.#player.shape(shape);
+  }
+
+  /** Oynayan kanalın ses izleri. */
+  audio(): Track[] {
+    return this.#state.kind === "playing" ? this.#player.tracks().filter(({ type }) => type === "AUDIO") : [];
+  }
+
+  chosenAudio(): Track | undefined {
+    const index = this.#player.current("AUDIO");
+    return this.audio().find((track) => track.index === index);
+  }
+
+  select(track: Track): void {
+    if (this.chosenAudio()?.index !== track.index) this.#player.select(track);
   }
 
   open(channel: Channel): void {

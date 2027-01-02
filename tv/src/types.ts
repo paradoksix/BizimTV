@@ -58,6 +58,10 @@ export interface ViewerData {
 export interface TvSettings {
   /** Seçilen görüntü biçimi; ilk değer "auto". */
   shape?: Shape;
+  /** Son seçilen ses dili. */
+  audio?: string;
+  /** Son seçilen altyazı dili; yoksa altyazı kapalı açılır. */
+  subtitle?: string;
 }
 
 export interface SavedAccount {

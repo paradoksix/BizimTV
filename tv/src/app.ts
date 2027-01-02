@@ -1,13 +1,17 @@
 import { type ErrorCode, SourceError } from "../../src/core/errors.ts";
 import type { Channel, Fetch, Kind, Source, Title } from "../../src/core/types.ts";
+import { fileUrl, type Episode } from "../../src/core/library.ts";
 import { Broadcast } from "./broadcast.ts";
 import { reconnectingText, STALLED_TEXT } from "./messages.ts";
+import { Film } from "./film.ts";
 import { Guide } from "./guide.ts";
 import { connect, Library, streams, tvFetch } from "./library.ts";
 import { actionOf, inField, KEYS, Navigator } from "./navigation.ts";
 import { acknowledge, newDeviceKey } from "./pairing.ts";
 import { fetchPicture, fetchPoster, Light, Pictures } from "./pictures.ts";
 import { samsung } from "./platform.ts";
+import type { Shape } from "./player.ts";
+import { filmScreen } from "./screens/film.ts";
 import { liveScreen } from "./screens/live.ts";
 import { manualScreen } from "./screens/manual.ts";
 import type { Tabs } from "./screens/menu.ts";
@@ -15,9 +19,11 @@ import { pairingScreen } from "./screens/pairing.ts";
 import { playerScreen } from "./screens/player.ts";
 import { searchScreen } from "./screens/search.ts";
 import { shelvesScreen } from "./screens/shelves.ts";
+import { POSTER, titleParts } from "./screens/poster.ts";
 import { titleScreen } from "./screens/title.ts";
+import { preferred, type Track } from "./tracks.ts";
 import { installTrial, listenTo } from "./trial.ts";
-import type { Archive, LiveList, SavedAccount } from "./types.ts";
+import type { Archive, LiveList, SavedAccount, TvSettings } from "./types.ts";
 import { indexedStore, type Store, Vault } from "./vault.ts";
 import { type ListedTitle, Viewer } from "./viewer.ts";
 import { Zap } from "./zap.ts";
@@ -30,6 +36,7 @@ const RETRY_MS = 60_000;
 const ARCHIVE_RETRY_MS = 10 * 60_000;
 const PROBE_TIMEOUT_MS = 5_000;
 
+const episodeText = ({ season, episode, title }: Episode): string => [season > 0 ? `${season}. sezon ${episode}. bölüm` : `Özel bölüm ${episode}`, title].filter(Boolean).join(" · ");
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const serverFetch: Fetch = (url, init) => fetch(url, init);
 /** Hata da olsa yanıt internetin olduğunu gösterir. Sağlayıcı yanıt vermeyince internetin olup olmadığı buradan anlaşılır. */
@@ -92,6 +99,7 @@ async function main(): Promise<void> {
 
   const navigator = new Navigator(root, () => {
     broadcast.close();
+    film.close();
     platform.exit();
   });
 
@@ -99,6 +107,9 @@ async function main(): Promise<void> {
 
   const guide = new Guide({ fetch: tvFetch, now: Date.now });
   const programmes = async (channel: Channel) => (account ? guide.of(account.saved.source, channel) : []);
+
+  /** Oynayan kanala dil tercihi uygulandı. */
+  let sounding = false;
 
   const broadcast: Broadcast = new Broadcast({
     av: platform.av,
@@ -111,9 +122,12 @@ async function main(): Promise<void> {
     single,
     onState: (state) => {
       document.body.classList.toggle("oynuyor", state.kind === "playing");
-      // İnternet beklenirken ve yayın durunca ekranda sabit yazı kalır; ekran koruyucu açılsın.
-      const awake = state.kind === "opening" || state.kind === "playing" || (state.kind === "reconnecting" && !state.offline);
-      if (awake !== saverOff) platform.screenSaver(!(saverOff = awake));
+      awake(state.kind === "opening" || state.kind === "playing" || (state.kind === "reconnecting" && !state.offline));
+      if (state.kind === "playing" && !sounding) {
+        const track = preferred(broadcast.audio(), settings.audio);
+        if (track) broadcast.select(track);
+      }
+      sounding = state.kind === "playing";
       full.state(state);
       live.status();
     },
@@ -122,6 +136,22 @@ async function main(): Promise<void> {
   });
 
   broadcast.shape(settings.shape ?? "auto");
+
+  function keepSettings(change: Partial<TvSettings>): void {
+    settings = { ...settings, ...change };
+    void vault.write("ayarlar", settings).catch(() => {});
+  }
+
+  const onShape = (shape: Shape) => {
+    broadcast.shape(shape);
+    film.shape(shape);
+    keepSettings({ shape });
+  };
+
+  /** İnternet beklenirken, duraklayınca ve durunca ekranda sabit yazı kalır; ekran koruyucu açılsın. */
+  function awake(on: boolean): void {
+    if (on !== saverOff) platform.screenSaver(!(saverOff = on));
+  }
 
   /** Yayın listenin arkasındayken söylenecek olan. */
   function trouble(): string | undefined {
@@ -133,6 +163,7 @@ async function main(): Promise<void> {
 
   /** Oynayan kanal yeniden açılmaz. */
   function watch(channel: Channel): void {
+    film.close();
     const { state } = broadcast;
     if (!(state.kind === "playing" && state.channel.id === channel.id)) broadcast.open(channel);
   }
@@ -163,10 +194,12 @@ async function main(): Promise<void> {
       if (broadcast.previous) watch(broadcast.previous);
     },
     shape: () => settings.shape ?? "auto",
-    onShape: (shape) => {
-      settings = { ...settings, shape };
-      broadcast.shape(shape);
-      void vault.write("ayarlar", settings).catch(() => {});
+    onShape,
+    audio: () => broadcast.audio(),
+    chosenAudio: () => broadcast.chosenAudio(),
+    onAudio: (track) => {
+      broadcast.select(track);
+      if (track.language) keepSettings({ audio: track.language });
     },
     // Yayın sürerken liste onun üstünde açılır ve Geri yayına döner; yoksa listeye dönülür.
     onList: () => {
@@ -185,10 +218,98 @@ async function main(): Promise<void> {
   });
 
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) return broadcast.wake();
+    if (!document.hidden) {
+      broadcast.wake();
+      film.wake();
+      return;
+    }
     zap.cancel();
     broadcast.sleep();
+    film.sleep();
   });
+
+  // Film
+
+  /** Oynayan film ya da bölüm. */
+  let watching: { title: Title; episode?: Episode } | undefined;
+  /** Yeni açıldı; dil tercihi daha uygulanmadı. */
+  let fresh = false;
+
+  const film: Film = new Film({
+    av: platform.av,
+    online: platform.online,
+    probe,
+    single,
+    onState: (state) => {
+      document.body.classList.toggle("oynuyor", state.kind === "playing");
+      awake(state.kind === "opening" || (state.kind === "playing" && !state.paused) || (state.kind === "reconnecting" && !state.offline));
+      if (state.kind === "playing" && fresh) {
+        fresh = false;
+        speak();
+      }
+      theatre.state(state);
+      if (state.kind === "ended") navigator.back();
+    },
+    onPlace: (ms, total) => {
+      if (!watching) return;
+      const { title, episode } = watching;
+      viewer.saveProgress(title, ms, total, episode && { id: episode.id, season: episode.season, episode: episode.episode, ext: episode.ext });
+    },
+    onSubtitle: (text) => theatre.subtitle(text),
+  });
+  film.shape(settings.shape ?? "auto");
+
+  const tracksOf = (type: Track["type"]) => film.tracks().filter((track) => track.type === type);
+
+  /** Hatırlanan ses ve altyazı dili. */
+  function speak(): void {
+    for (const track of [preferred(tracksOf("AUDIO"), settings.audio), preferred(tracksOf("TEXT"), settings.subtitle)]) if (track) film.select(track);
+  }
+
+  const theatre = filmScreen({
+    light,
+    onToggle: () => film.toggle(),
+    onSeek: (ms) => film.seekBy(ms),
+    onRetry: () => film.retry(),
+    onLeave: () => navigator.back(),
+    onHidden: () => film.close(),
+    onFavorite: () => viewer.toggleTitle(watching!.title),
+    shape: () => settings.shape ?? "auto",
+    onShape,
+    tracks: () => film.tracks(),
+    chosen: (type) => film.chosen(type),
+    onTrack: (type, track) => {
+      film.select(track);
+      if (type === "AUDIO") {
+        if (track?.language) keepSettings({ audio: track.language });
+      } else if (!track) {
+        const { subtitle: _, ...rest } = settings;
+        settings = rest;
+        keepSettings({});
+      } else if (track.language) {
+        keepSettings({ subtitle: track.language });
+      }
+    },
+  });
+
+  /** Filmi ya da bölümü açar. Hesap tek bağlantılı olabilir; önce canlı yayın tam kapanır. */
+  function play(title: Title, from: number, episode?: Episode): void {
+    const source = account?.saved.source;
+    if (source?.kind !== "xtream") return;
+    zap.cancel();
+    broadcast.close();
+    film.close();
+    watching = { title, ...(episode ? { episode } : {}) };
+    fresh = true;
+    const { name } = titleParts({ name: title.name, title, kind: episode ? "series" : "movie" });
+    theatre.show({
+      name,
+      ...(episode ? { episode: episodeText(episode) } : {}),
+      ...(title.poster ? { poster: posterPictures.want(title.poster, POSTER.width, POSTER.height) } : {}),
+    });
+    navigator.open(theatre);
+    film.open(episode ? fileUrl(source, `${title.id}-${episode.id}`, episode.ext) : fileUrl(source, title.id, title.ext ?? "mp4"), from);
+  }
 
   // Hesap
 
@@ -221,7 +342,7 @@ async function main(): Promise<void> {
       title,
       kind,
       info: () => library.info(title),
-      onPlay: () => {},
+      onPlay: (from, episode) => play(title, from, episode),
       progress: () => viewer.progressOf(title),
       isFavorite: () => viewer.isFavoriteTitle(title),
       onFavorite: () => void viewer.toggleTitle(title),
@@ -393,6 +514,7 @@ async function main(): Promise<void> {
 
   function start(saved: SavedAccount, list?: LiveList, archive?: Archive): void {
     broadcast.forget();
+    film.close();
     guide.clear();
     const mine: NonNullable<typeof account> = (account = { saved, busy: false });
     if (list) mine.library = library(mine, list, archive);

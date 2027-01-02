@@ -123,6 +123,10 @@ export class FakeAvPlay implements AvPlay {
     if (this.state === "IDLE") this.state = "READY";
     done();
   }
+  /** Bu hazırlığın yanıtı; yayın kapanıp yenisi açıldıktan sonra da verilebilir. */
+  lateAnswer(): () => void {
+    return this.#preparing!.done;
+  }
   /** Açılış tamponu doluyor: bağlantı kuruldu ve veri geliyor. */
   fill(percent: number): void {
     this.listener!.onbufferingprogress(percent);

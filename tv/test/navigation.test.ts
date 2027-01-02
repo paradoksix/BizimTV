@@ -38,10 +38,10 @@ test("TV'nin kaydettiği tuşlar; CH'ye basma Guide gönderir", () => {
   const names = new Map(KEYS.map((name, i) => [1_000 + i, name]));
   const actions = KEYS.map((_, i) => actionOf(1_000 + i, names));
   expect(Object.fromEntries(KEYS.map((name, i) => [name, actions[i]]))).toEqual({
-    ChannelUp: "next", ChannelDown: "previous", Guide: "list", ColorF2Yellow: "yellow", ColorF3Blue: "blue",
+    ChannelUp: "next", ChannelDown: "previous", Guide: "list", ColorF0Red: "red", ColorF1Green: "green", ColorF2Yellow: "yellow", ColorF3Blue: "blue",
     ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [String(i), `digit${i}`])),
   });
-  expect(actionOf(7, new Map([[7, "ColorF0Red"]]))).toBeUndefined();
+  expect(actionOf(7, new Map([[7, "MediaPlayPause"]]))).toBeUndefined();
 });
 
 test("üste açılan ekran ötekini gizler, Geri geri getirir", () => {

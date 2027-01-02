@@ -339,6 +339,245 @@ async function run() {
     await one.close();
   }
 
+  const filming = (one, suffix) => one.page.waitForFunction((end) => window.tv.state === "PLAYING" && window.tv.opened.at(-1).endsWith(end) && document.body.classList.contains("oynuyor"), suffix);
+  const blank = (one) => one.page.waitForFunction(() => document.getElementById("app").innerText.trim() === "").catch(async () => assert.fail(await one.text()));
+  /** Sağa basarak ileri sarar. */
+  async function forward(one, seconds) {
+    const count = await one.tv(() => window.tv.seeks.length);
+    for (let i = 0; i < seconds / 10; i++) await one.key("right", i > 0);
+    await one.page.waitForFunction((before) => window.tv.seeks.length > before, count);
+    await one.page.waitForFunction(() => !document.getElementById("app").innerText.includes("Yükleniyor"));
+  }
+
+  /** Film kumandayla: duraklatma, sarma, ses, altyazı, geri dönüş, kalınan yer. */
+  async function watching() {
+    const one = await linked("kullanici", withPosters);
+    const { page, key, sees, focused, tv, playing, later, text, shot } = one;
+    await archived(one);
+    // Canlı yayın arkadayken film açılır: önce o tam kapanır, geri gelmez
+    await key("ok");
+    await playing("/1.m3u8");
+    await key("back");
+    await tab(one, "Filmler");
+    await key("down");
+    await key("right");
+    await focused("Köyün Traktörü");
+    await key("ok");
+    await focused("Oynat");
+    await tv(() => { window.tv.log.length = 0; window.tv.tracks = ["VIDEO", "AUDIO", "AUDIO", "TEXT", "TEXT"]; window.tv.languages = [, "eng", "tur", "", "tur"]; window.tv.delay = 300; });
+    await key("ok");
+    await sees("Açılıyor");
+    await sees("Köyün Traktörü");
+    await shot("39-film-aciliyor", 100);
+    await filming(one, "/movie/kullanici/parola/3.mkv");
+    assert.deepEqual(await tv(() => [window.tv.log.slice(0, 3), window.tv.saver.at(-1), window.tv.seeks]), [["stop", "close", "open"], 0, []]);
+    await blank(one);
+    await page.waitForTimeout(300);
+    assert.equal(await tv(() => window.tv.opened.length), 2);
+
+    // OK duraklatır, denetimler açık kalır; OK sürdürür, 5 saniyede kapanırlar
+    await key("ok");
+    await focused("İlerleme");
+    assert.deepEqual(await tv(() => [window.tv.state, window.tv.saver.at(-1)]), ["PAUSED", 1]);
+    await sees("Köyün Traktörü");
+    await later(60_000);
+    await focused("İlerleme");
+    await shot("40-film-duraklamis");
+    await key("ok");
+    assert.deepEqual(await tv(() => [window.tv.state, window.tv.saver.at(-1)]), ["PLAYING", 0]);
+    await focused("İlerleme");
+    await later(5_000);
+    await blank(one);
+
+    // Art arda Sağ tek sarmadır; denetimler gidilecek yeri gösterir
+    await key("right");
+    for (let i = 1; i < 30; i++) await key("right", true);
+    await focused("İlerleme");
+    await sees("5:0");
+    await page.waitForFunction(() => window.tv.seeks.length === 1);
+    assert.ok(await tv(() => Math.abs(window.tv.seeks[0] - 300_000) < 3_000));
+    await key("left");
+    await page.waitForFunction(() => window.tv.seeks.length === 2);
+    assert.ok(await tv(() => Math.abs(window.tv.seeks[1] - 290_000) < 4_000));
+    await sees("-1:35:");
+
+    // Ses ve altyazı düğmeleri; seçim hemen uygulanır
+    await key("down");
+    await focused("Ses İngilizce");
+    await key("ok");
+    await focused("İngilizce");
+    await key("down");
+    await focused("Türkçe");
+    await shot("41-ses");
+    await key("ok");
+    await focused("Ses Türkçe");
+    assert.equal(await tv(() => window.tv.selected.AUDIO), 2);
+    await key("right");
+    await focused("Altyazı Kapalı");
+    await tv(() => window.tv.say("Görünmez"));
+    assert.doesNotMatch(await text(), /Görünmez/);
+    await key("up");
+    await focused("İlerleme");
+    await key("back");
+    await blank(one);
+    await key("green");
+    await focused("Kapalı");
+    await key("down");
+    await focused("Altyazı 1");
+    await key("down");
+    await focused("Türkçe");
+    await key("ok");
+    await blank(one);
+    assert.equal(await tv(() => window.tv.selected.TEXT), 4);
+    await tv(() => window.tv.say("<i>Merhaba</i><br>dünya", 1_000));
+    await sees("Merhaba\ndünya");
+    const place = () => page.evaluate(() => document.querySelector(".altyazi").getBoundingClientRect().bottom);
+    await page.waitForTimeout(250); // denetimler kapanırken yerine kayar
+    const low = await place();
+    await shot("42-altyazi");
+    await key("up");
+    await focused("İlerleme");
+    await page.waitForTimeout(250);
+    assert.ok((await place()) < low - 150, "altyazı denetimlerin üstüne kaymadı");
+    await key("back");
+    await blank(one); // süresi doldu
+    await key("red");
+    await focused("Türkçe");
+    await key("red");
+    await blank(one);
+    await key("blue");
+    await focused("Otomatik");
+    await key("down");
+    await key("ok");
+    assert.equal(await tv(() => window.tv.shape), "PLAYER_DISPLAY_MODE_LETTER_BOX");
+    await blank(one);
+
+    // Ana Ekran: dönünce aynı yerde duraklamış
+    const before = await tv(() => window.tv.time);
+    await hide(tv, true);
+    assert.equal(await tv(() => window.tv.state), "NONE");
+    await hide(tv, false);
+    await page.waitForFunction(() => window.tv.state === "PAUSED");
+    assert.ok(await tv((ms) => Math.abs(window.tv.time - ms) < 1_500, before));
+    await focused("İlerleme");
+    assert.deepEqual(await tv(() => [window.tv.selected, window.tv.saver.at(-1)]), [{ AUDIO: 2, TEXT: 4 }, 1]);
+    await key("ok");
+    await later(5_000);
+    await blank(one);
+
+    // Kopunca kaldığı yerden
+    await tv(() => window.tv.cut());
+    await sees("Yeniden bağlanıyor");
+    await filming(one, "/3.mkv");
+    assert.ok(await tv((ms) => Math.abs(window.tv.time - ms) < 4_000, before));
+
+    // Geri önce denetimleri kapatır, sonra ayrıntıya döner ve filmi kapatır
+    await key("up");
+    await key("back");
+    await blank(one);
+    await key("back");
+    await focused("Devam et 1 sa 35 dk kaldı");
+    assert.deepEqual(await tv(() => [window.tv.state, window.tv.saver.at(-1)]), ["NONE", 1]);
+    await shot("43-devam-et");
+    await later(61_000);
+    const opened = await tv(() => window.tv.opened.length);
+    assert.equal(await tv(() => window.tv.state), "NONE");
+
+    // Uygulama yeniden açılınca da
+    await one.open();
+    await focused("1 TRT 1");
+    await tab(one, "Filmler");
+    assert.match(await header(one), /İzlemeye devam et$/);
+    assert.equal(await page.evaluate(() => document.querySelectorAll(".afis.odak .ilerleme").length), 1);
+    await shot("44-devam-rafi");
+    await tv(() => { window.tv.tracks = ["VIDEO", "AUDIO", "AUDIO", "TEXT", "TEXT"]; window.tv.languages = [, "eng", "tr", "", "tr"]; });
+    await key("ok");
+    await focused("Devam et 1 sa 35 dk kaldı");
+    await key("ok");
+    await filming(one, "/3.mkv");
+    assert.ok(await tv((ms) => Math.abs(window.tv.seeks[0] - ms) < 6_000, before));
+    // Seçilen diller kendiliğinden gelir
+    await page.waitForFunction(() => window.tv.selected.AUDIO === 2 && window.tv.selected.TEXT === 4);
+    await key("back");
+    await key("right");
+    await focused("Baştan başlat");
+    await key("ok");
+    await filming(one, "/3.mkv");
+    assert.equal(await tv(() => window.tv.seeks.length), 1);
+
+    // Biten film izlendi olur ve ayrıntıya döner
+    await forward(one, 6_200);
+    await tv(() => window.tv.end());
+    await focused("Oynat");
+    assert.equal(await page.evaluate(() => document.querySelectorAll(".ayrinti .onay.dolu").length), 1);
+    await key("back");
+    assert.doesNotMatch(await text(), /İzlemeye devam et/);
+    assert.ok(opened >= 4);
+    await one.close();
+  }
+
+  /** Açılmayan ve sessiz film; tek sesli ve altyazısız filmde düğmeler; canlı yayında ses seçimi. */
+  async function filmTroubles() {
+    const one = await linked("kullanici", withPosters);
+    const { page, key, sees, focused, tv, playing, later, text, shot } = one;
+    await archived(one);
+    await tab(one, "Filmler");
+    await key("ok");
+    await focused("Oynat");
+    await tv(() => { window.tv.refuse = "/movie/"; });
+    await key("ok");
+    await sees("Açılıyor");
+    await page.waitForTimeout(100);
+    await later(2_000);
+    await sees("Bu yayın açılamadı.");
+    await sees("InvalidAccessError");
+    await focused("Yeniden dene");
+    await shot("45-film-acilmadi");
+    await tv(() => { window.tv.refuse = undefined; window.tv.tracks = ["VIDEO"]; });
+    await key("ok");
+    await filming(one, "/2.mp4");
+    await sees("TV bu yayının sesini çalamıyor.");
+    await later(8_000);
+    await key("up");
+    await key("down");
+    await focused("Görüntü Otomatik"); // ses ve altyazı düğmesi yok
+    assert.doesNotMatch(await text(), /Ses |Altyazı /);
+    await key("back");
+    await key("red");
+    await key("green");
+    await blank(one);
+    // Yetmiş saniyeden önce bırakılan film "devam et"e girmez
+    await key("back");
+    await focused("Oynat");
+
+    // Filmden kanala: film kapanır, aynı anda tek bağlantı
+    await tv(() => { window.tv.tracks = ["VIDEO", "AUDIO"]; });
+    await key("ok");
+    await filming(one, "/2.mp4");
+    await key("back");
+    await key("back");
+    await tab(one, "Canlı TV");
+    await key("down");
+    await focused("TRT 1");
+    await tv(() => { window.tv.log.length = 0; window.tv.tracks = ["VIDEO", "AUDIO", "AUDIO"]; window.tv.languages = [, "tr", "eng"]; });
+    await key("ok");
+    await playing("/1.m3u8");
+    assert.equal(await tv(() => window.tv.log.join(" ")), "open play");
+    // Birden çok sesi olan kanal
+    await key("red");
+    await focused("Türkçe");
+    await key("down");
+    await key("ok");
+    assert.equal(await tv(() => window.tv.selected.AUDIO), 2);
+    await key("ok");
+    await key("right");
+    await key("right");
+    await focused("Ses İngilizce");
+    await shot("46-kanal-sesi");
+    await key("back");
+    await one.close();
+  }
+
   /** Uzun dizide sezon ve bölüm gezinme. */
   async function longSeries() {
     const one = await linked("buyuk-arsiv");
@@ -1331,7 +1570,7 @@ async function run() {
   /** Renkli ve CH tuşu olmayan kumanda: uygulama açılır, kalan tuşlar çalışır. */
   async function plainRemote() {
     const one = await linked("kullanici", (page) => page.addInitScript(() => { window.olmayanTuslar = ["ChannelUp", "ColorF2Yellow", "ColorF3Blue"]; }));
-    assert.deepEqual(await one.tv(() => Object.keys(window.tv.keys)), ["48", "49", "50", "51", "52", "53", "54", "55", "56", "57", "428", "458"]);
+    assert.deepEqual(await one.tv(() => Object.keys(window.tv.keys)), ["48", "49", "50", "51", "52", "53", "54", "55", "56", "57", "403", "404", "428", "458"]);
     await one.key("down");
     await one.focused("Deneme Kanalı");
     assert.equal(await one.page.locator(".ipucu").count(), 0);
@@ -1767,7 +2006,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   for (const trial of chosen(wholeWay, lostAnswer)) await trial();
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
+  const queue = chosen(measures, watching, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
   await Promise.all([1, 2, 3].map(async () => {
     for (let trial = queue.shift(); trial; trial = queue.shift()) await trial();
   }));

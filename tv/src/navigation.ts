@@ -1,10 +1,10 @@
-export type Action = "up" | "down" | "left" | "right" | "ok" | "back" | "next" | "previous" | "list" | "yellow" | "blue" | `digit${number}`;
+export type Action = "up" | "down" | "left" | "right" | "ok" | "back" | "next" | "previous" | "list" | "red" | "green" | "yellow" | "blue" | `digit${number}`;
 
 /** Kaydedilmeden gelen tuşlar. */
 const ALWAYS: Partial<Record<number, Action>> = { 38: "up", 40: "down", 37: "left", 39: "right", 13: "ok", 10009: "back" };
 /** Kaydedilmesi gereken tuşlar. CH'ye basma `Guide` gönderir (TV'de ölçüldü). */
 const NAMED: Record<string, Action> = {
-  ChannelUp: "next", ChannelDown: "previous", Guide: "list", ColorF2Yellow: "yellow", ColorF3Blue: "blue",
+  ChannelUp: "next", ChannelDown: "previous", Guide: "list", ColorF0Red: "red", ColorF1Green: "green", ColorF2Yellow: "yellow", ColorF3Blue: "blue",
   ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [String(i), `digit${i}` as const])),
 };
 export const KEYS: readonly string[] = Object.keys(NAMED);

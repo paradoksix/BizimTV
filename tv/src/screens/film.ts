@@ -1,0 +1,261 @@
+import type { FilmState } from "../film.ts";
+import { reconnectingText, SILENT_TEXT, STALLED_TEXT } from "../messages.ts";
+import { type Action, make, type Screen } from "../navigation.ts";
+import type { Light, Picture } from "../pictures.ts";
+import type { Shape } from "../player.ts";
+import type { Track } from "../tracks.ts";
+import { type Choice, nameOfTrack, optionList, shapeChoices, shapeName, trackChoices } from "./options.ts";
+
+/** Oynayan filmin ya da bölümün ekranda görünen bilgisi. */
+export interface FilmView {
+  name: string;
+  /** "2. sezon 5. bölüm · Adı" */
+  episode?: string;
+  poster?: Promise<Picture | undefined>;
+}
+
+interface Deps {
+  light: Light;
+  onToggle(): void;
+  onSeek(ms: number): void;
+  onRetry(): void;
+  onLeave(): void;
+  onHidden(): void;
+  /** Favoriyi değiştirir, yeni durumu döndürür. */
+  onFavorite(): boolean;
+  shape(): Shape;
+  onShape(shape: Shape): void;
+  tracks(): Track[];
+  chosen(type: Track["type"]): Track | undefined;
+  /** `undefined`: altyazı kapalı. */
+  onTrack(type: Track["type"], track: Track | undefined): void;
+}
+
+export interface FilmScreen extends Screen {
+  /** Açılacak film; durumu sonra gelir. */
+  show(view: FilmView): void;
+  state(state: FilmState): void;
+  subtitle(text: string): void;
+}
+
+const OPEN_MS = 5_000;
+const STEP_MS = 10_000;
+const SILENT_MS = 8_000;
+const NOTICE_MS = 2_000;
+const clock = new Intl.DateTimeFormat("tr-TR", { hour: "2-digit", minute: "2-digit" });
+
+/** 1:05:09 ya da 5:09. */
+export function timeText(ms: number): string {
+  const seconds = Math.floor(ms / 1_000);
+  const two = (value: number) => String(value).padStart(2, "0");
+  const [hours, minutes] = [Math.floor(seconds / 3_600), Math.floor(seconds / 60) % 60];
+  return hours > 0 ? `${hours}:${two(minutes)}:${two(seconds % 60)}` : `${minutes}:${two(seconds % 60)}`;
+}
+
+/** Tam ekran film: denetimler, altyazı, açılma ve durma. */
+export function filmScreen(deps: Deps): FilmScreen {
+  const { light } = deps;
+  let current: FilmState = { kind: "idle" };
+  let view: FilmView = { name: "" };
+  let open = false;
+  /** Odak ilerleme çizgisindeyse yoktur. */
+  let chosen: number | undefined;
+  let failedChoice = 0;
+  let closing: ReturnType<typeof setTimeout> | undefined;
+  let quiet: ReturnType<typeof setTimeout> | undefined;
+  let noticed: ReturnType<typeof setTimeout> | undefined;
+
+  const opening = make("aciliyor-logo");
+  const foot = make("aciliyor-alt", "", make("aciliyor-ad"), make("aciliyor-durum", "Açılıyor"));
+  const reason = make("hata-metni");
+  const code = make("hata-kodu");
+  const failedButtons = [make("dugme buyuk", "Yeniden dene"), make("dugme buyuk", "Geri dön")];
+  const failed = make("hata", "", reason, code, make("dugmeler", "", ...failedButtons));
+  const waiting = make("bekleniyor");
+  const silent = make("sessiz", SILENT_TEXT);
+  const notice = make("bildirim");
+  const subtitle = make("altyazi");
+
+  const time = make("saat");
+  const title = make("baslik");
+  const episode = make("bolum-adi");
+  const passed = make("gecen");
+  const left = make("kalan-sure");
+  const filled = make("ilerleme-dolu");
+  const line = make("cizgi", "", make("ilerleme", "", filled));
+  line.setAttribute("aria-label", "İlerleme");
+  const sign = make("durakladi");
+  const sound = make("deger");
+  const caption = make("deger");
+  const shape = make("deger");
+  const menu = optionList();
+  const of = (type: Track["type"]) => deps.tracks().filter((track) => track.type === type);
+
+  type What = "audio" | "subtitle" | "shape";
+  const offers = (what: What) => (what === "audio" ? of("AUDIO").length > 1 : what === "shape" || of("TEXT").length > 0);
+  function choicesOf(what: What): Choice[] {
+    if (what === "shape") return shapeChoices(deps.shape(), deps.onShape);
+    if (what === "audio") return trackChoices(of("AUDIO"), deps.chosen("AUDIO"), (track) => deps.onTrack("AUDIO", track));
+    const now = deps.chosen("TEXT");
+    return [{ label: "Kapalı", chosen: now === undefined, pick: () => deps.onTrack("TEXT", undefined) }, ...trackChoices(of("TEXT"), now, (track) => deps.onTrack("TEXT", track))];
+  }
+  const button = (el: HTMLElement, shown: () => boolean, run: () => void) => ({ el, shown, run });
+  const buttons = [
+    button(make("dugme", "", make("", "Ses"), sound), () => offers("audio"), () => menu.open(choicesOf("audio"), false)),
+    button(make("dugme", "", make("", "Altyazı"), caption), () => offers("subtitle"), () => menu.open(choicesOf("subtitle"), false)),
+    button(make("dugme", "", make("", "Görüntü"), shape), () => true, () => menu.open(choicesOf("shape"), false)),
+  ];
+  const controls = make("denetimler", "", time, make("denetim-ustu", "", title, episode, make("zaman", "", sign, passed, line, left)), make("dugmeler", "", ...buttons.map(({ el }) => el)), menu.el);
+  const el = make("ekran oynatici film", "", make("golge"), opening, foot, failed, subtitle, waiting, silent, controls, notice);
+  notice.hidden = true;
+
+  const offered = () => buttons.filter(({ shown }) => shown());
+
+  function draw(): void {
+    const { kind } = current;
+    opening.hidden = foot.hidden = kind !== "opening";
+    failed.hidden = kind !== "stopped";
+    failedButtons.forEach((one, i) => one.classList.toggle("odak", i === failedChoice));
+    const busy = current.kind === "playing" && (current.stalled || current.seeking);
+    waiting.hidden = kind !== "reconnecting" && !busy;
+    waiting.textContent = current.kind === "reconnecting" ? reconnectingText(current.offline) : STALLED_TEXT;
+    controls.hidden = !open;
+    el.classList.toggle("golgeli", open);
+    if (!open || current.kind !== "playing") return;
+
+    const { ms, total, paused } = current;
+    time.textContent = clock.format();
+    passed.textContent = timeText(ms);
+    left.textContent = total > 0 ? `-${timeText(Math.max(0, total - ms))}` : "";
+    filled.style.transform = `scaleX(${total > 0 ? Math.min(1, ms / total).toFixed(4) : 0})`;
+    sign.classList.toggle("surer", !paused);
+    sound.textContent = nameOfTrack(of("AUDIO"), deps.chosen("AUDIO"));
+    caption.textContent = nameOfTrack(of("TEXT"), deps.chosen("TEXT")) || "Kapalı";
+    shape.textContent = shapeName(deps.shape());
+    const shown = offered();
+    if (chosen !== undefined) chosen = Math.min(chosen, shown.length - 1);
+    line.classList.toggle("odak", !menu.isOpen && chosen === undefined);
+    for (const one of buttons) {
+      one.el.hidden = !shown.includes(one);
+      one.el.classList.toggle("odak", !menu.isOpen && chosen !== undefined && one === shown[chosen]);
+    }
+  }
+
+  function close(): void {
+    clearTimeout(closing);
+    menu.close();
+    open = false;
+    chosen = undefined;
+    draw();
+  }
+
+  /** Denetimleri açar ya da açık tutar. Duraklamışken kendiliğinden kapanmazlar. */
+  function touch(): void {
+    open = true;
+    clearTimeout(closing);
+    if (!(current.kind === "playing" && current.paused)) closing = setTimeout(close, OPEN_MS);
+  }
+
+  function tell(text: string): void {
+    notice.textContent = text;
+    notice.hidden = false;
+    clearTimeout(noticed);
+    noticed = setTimeout(() => (notice.hidden = true), NOTICE_MS);
+  }
+
+  function press(action: Action): boolean {
+    if (current.kind === "stopped") {
+      if (action === "left" || action === "right") failedChoice = action === "right" ? 1 : 0;
+      if (action === "ok") (failedChoice === 0 ? deps.onRetry : deps.onLeave)();
+      return action !== "back";
+    }
+    if (action === "yellow") {
+      tell(deps.onFavorite() ? "Favorilere eklendi" : "Favorilerden çıkarıldı");
+      return true;
+    }
+    if (current.kind !== "playing") return action !== "back";
+
+    const wanted: What | undefined = action === "red" ? "audio" : action === "green" ? "subtitle" : action === "blue" ? "shape" : undefined;
+    if (wanted) {
+      if (menu.isOpen) close();
+      else if (offers(wanted)) {
+        // Renkli tuşla açılan liste kapanınca denetimler de kapanır.
+        const direct = !open;
+        touch();
+        menu.open(choicesOf(wanted), direct);
+      }
+      return true;
+    }
+    if (menu.isOpen) {
+      touch();
+      if (menu.press(action)) close();
+      return true;
+    }
+    if (action === "back") {
+      if (!open) return false;
+      close();
+      return true;
+    }
+    const onLine = !open || chosen === undefined;
+    if (action === "ok") {
+      touch();
+      if (onLine) deps.onToggle();
+      else offered()[chosen!]!.run();
+    } else if (action === "left" || action === "right") {
+      const way = action === "right" ? 1 : -1;
+      touch();
+      if (onLine) deps.onSeek(way * STEP_MS);
+      else chosen = Math.max(0, Math.min(chosen! + way, offered().length - 1));
+    } else if (action === "up" || action === "down") {
+      // İlk basış yalnızca açar.
+      if (open) chosen = action === "down" ? (chosen ?? 0) : undefined;
+      touch();
+    }
+    return true;
+  }
+
+  return {
+    el,
+    show: (next) => {
+      view = next;
+      opening.textContent = next.name;
+      foot.firstElementChild!.textContent = next.episode ?? "";
+      title.textContent = next.name;
+      episode.textContent = next.episode ?? "";
+      light.show(undefined, next.name);
+      void next.poster?.then((picture) => picture && view === next && !el.hidden && light.show(picture, next.name));
+    },
+    state: (state) => {
+      const before = current;
+      current = state;
+      const playing = state.kind === "playing";
+      if (!playing) close();
+      // Duraklayınca ne izlendiği ve nerede kalındığı görünür.
+      if (playing && state.paused && !(before.kind === "playing" && before.paused)) touch();
+      if (playing && !state.paused && before.kind === "playing" && before.paused && open) touch();
+      if (!playing) {
+        clearTimeout(quiet);
+        silent.hidden = true;
+      } else if (before.kind !== "playing") {
+        silent.hidden = !state.silent;
+        quiet = setTimeout(() => (silent.hidden = true), SILENT_MS);
+      }
+      if (state.kind === "stopped") {
+        reason.textContent = state.text;
+        code.textContent = state.code;
+        failedChoice = 0;
+      }
+      draw();
+    },
+    subtitle: (text) => (subtitle.textContent = text),
+    press: (action) => {
+      const used = press(action);
+      if (!el.hidden) draw();
+      return used;
+    },
+    hidden: () => {
+      close();
+      deps.onHidden();
+    },
+  };
+}

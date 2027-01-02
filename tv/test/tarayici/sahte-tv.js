@@ -10,17 +10,30 @@
     /** Bu metni içeren adresler açılmaz. */
     refuse: undefined,
     tracks: ["VIDEO", "AUDIO"],
+    /** İzlerin dili, sırayla. */
+    languages: [],
+    /** Filmin süresi; canlı yayında 0'dır. */
+    length: 100 * 60_000,
+    /** Oynatıcıya verilen komutlar. */
+    log: [], seeks: [], selected: {},
+    seekDelay: 30,
+    get time() { return time; },
+    /** Filmin içindeki altyazı. */
+    say: (text, ms = 2_000, type = "0") => listener.onsubtitlechange(String(ms), text, type, []),
+    /** Yayın sonuna geldi. */
+    end: () => listener.onstreamcompleted(),
     /** Veri gelmez: süre durur, sonra sürer. */
     stall: (ms) => { stalled = true; listener.onbufferingstart?.(); setTimeout(() => { stalled = false; listener.onbufferingcomplete?.(); }, ms); },
     /** Oynayan yayını koparır. */
     cut: () => listener.onerror("PLAYER_ERROR_CONNECTION_FAILED"),
   });
   let stalled = false;
-  let listener, timer, url, ticket = 0;
-  const need = (...states) => { if (!states.includes(tv.state)) throw Object.assign(new Error(tv.state), { name: "InvalidStateError" }); };
+  let listener, timer, url, ticket = 0, time = 0, seeking = 0;
+  const stored = () => /\/(movie|series)\//.test(url);
+  const need = (...states) => { if (seeking) throw Object.assign(new Error("sarma sürüyor"), { name: "InvalidAccessError" }); if (!states.includes(tv.state)) throw Object.assign(new Error(tv.state), { name: "InvalidStateError" }); };
   const avplay = {
     getState: () => tv.state,
-    open: (address) => { need("NONE"); url = address; tv.opened.push(address); tv.state = "IDLE"; },
+    open: (address) => { need("NONE"); tv.log.push("open"); tv.selected = {}; time = 0; url = address; tv.opened.push(address); tv.state = "IDLE"; },
     setBufferingParam: (_, __, seconds) => { need("IDLE"); if (seconds < 4) throw new Error("en az 4"); tv.buffers.push(seconds); },
     setListener: (given) => (listener = given),
     setDisplayMethod: (mode) => { need("IDLE", "READY", "PLAYING", "PAUSED"); tv.shape = mode; },
@@ -37,12 +50,24 @@
     play: () => {
       need("READY", "PAUSED");
       tv.state = "PLAYING";
-      let time = 0;
-      timer = setInterval(() => stalled || listener.oncurrentplaytime((time += 100)), 100);
+      tv.log.push("play");
+      clearInterval(timer);
+      timer = setInterval(() => stalled || seeking || listener.oncurrentplaytime((time += 100)), 100);
     },
-    stop: () => { clearInterval(timer); if (tv.state !== "NONE") tv.state = "IDLE"; },
-    close: () => { clearInterval(timer); tv.state = "NONE"; },
-    getTotalTrackInfo: () => tv.tracks.map((type, index) => ({ index, type, extra_info: JSON.stringify({ fourCC: type === "AUDIO" ? "AACL" : "H264", channels: "2" }) })),
+    pause: () => { need("PLAYING", "PAUSED"); clearInterval(timer); tv.state = "PAUSED"; tv.log.push("pause"); },
+    seekTo: (ms, done) => {
+      need("READY", "PLAYING", "PAUSED");
+      tv.seeks.push(ms);
+      const mine = ++seeking;
+      const at = ticket;
+      setTimeout(() => { if (seeking !== mine || at !== ticket || tv.state === "NONE") return; seeking = 0; time = ms; done(); }, tv.seekDelay);
+    },
+    getDuration: () => (stored() ? tv.length : 0),
+    getCurrentStreamInfo: () => { need("READY", "PLAYING", "PAUSED"); return Object.entries(tv.selected).map(([type, index]) => ({ type, index, extra_info: "{}" })); },
+    setSelectTrack: (type, index) => { need(...(type === "AUDIO" ? ["PLAYING"] : ["PLAYING", "PAUSED"])); tv.selected[type] = index; },
+    stop: () => { clearInterval(timer); tv.log.push("stop"); if (tv.state !== "NONE") tv.state = "IDLE"; },
+    close: () => { clearInterval(timer); seeking = 0; tv.log.push("close"); tv.state = "NONE"; },
+    getTotalTrackInfo: () => tv.tracks.map((type, index) => ({ index, type, extra_info: JSON.stringify({ fourCC: type === "AUDIO" ? "AACL" : "H264", channels: "2", ...(tv.languages[index] ? { [type === "TEXT" ? "track_lang" : "language"]: tv.languages[index] } : {}) }) })),
   };
   window.webapis = {
     avplay,
