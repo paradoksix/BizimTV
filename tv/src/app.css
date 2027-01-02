@@ -113,10 +113,9 @@ body.oynuyor { background: transparent; }
 .ayar { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 24px; width: 1034px; height: 92px; padding: 0 32px 0 24px; border-radius: 24px; }
 .ayar.odak { background: #fff; color: #000; }
 .ayar-notu { position: absolute; left: 1200px; right: 96px; top: 200px; color: var(--soluk); text-wrap: pretty; }
-.ayar-ornegi { position: absolute; left: 1200px; right: 96px; top: 380px; height: 420px; overflow: hidden; border-radius: 24px; background: linear-gradient(160deg, #31506b, #8a6f54 60%, #2b2a2a); }
-.ayar-ornegi .altyazi { left: 20px; right: 20px; bottom: 36px; }
-.ayar-ornegi .altyazi[data-yer="middle"] { bottom: 110px; }
-.ayar-ornegi .altyazi[data-yer="high"] { bottom: 200px; }
+/* Açık ve koyu görüntüde de denensin diye iki yanı farklıdır. */
+.ayar-sahnesi { position: absolute; inset: 0; background: linear-gradient(100deg, #0d1014, #2c3b47 35%, #8a7a63 70%, #e9e2d4); }
+.ayar-sahnesi .altyazi { right: 640px; }
 
 /* Filmler ve Diziler */
 .perde.tam { background: linear-gradient(rgb(0 0 0 / .55), rgb(0 0 0 / .3) 40%, rgb(0 0 0 / .8)); }
@@ -264,9 +263,9 @@ body.oynuyor { background: transparent; }
 .denetimler .odak .deger { color: rgb(0 0 0 / .72); }
 .denetimler .yildiz { display: block; clip-path: polygon(evenodd, 50% 3%, 62% 36%, 97% 37%, 69% 58%, 79% 92%, 50% 72%, 21% 92%, 31% 58%, 3% 37%, 38% 36%, 50% 3%, 50% 23%, 56.5% 42%, 77% 43%, 61% 55%, 67% 75%, 50% 63%, 33% 75%, 39% 55%, 23% 43%, 43.5% 42%, 50% 23%); }
 .denetimler .yildiz.dolu { clip-path: polygon(50% 3%, 62% 36%, 97% 37%, 69% 58%, 79% 92%, 50% 72%, 21% 92%, 31% 58%, 3% 37%, 38% 36%); }
-.secenekler { position: absolute; right: 96px; bottom: 56px; width: 420px; padding: 16px; border-radius: 32px; background: #1c1c1e; }
+.secenekler { position: absolute; right: 96px; bottom: 56px; width: 500px; padding: 16px; border-radius: 32px; background: #1c1c1e; }
 .secenek-listesi { position: relative; overflow: hidden; }
-.secenek { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 16px; width: 376px; height: 72px; padding: 0 24px; border-radius: 20px; color: var(--soluk); }
+.secenek { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 16px; width: 456px; height: 72px; padding: 0 24px; border-radius: 20px; color: var(--soluk); }
 .secenek.isaretli { color: #fff; }
 .secenek.odak { color: #000; }
 .ayar-degeri { flex: none; color: inherit; }
@@ -289,23 +288,15 @@ body.oynuyor { background: transparent; }
 .kalan-sure { color: var(--soluk); }
 .durakladi { position: relative; flex: none; width: 24px; height: 28px; border: solid #fff; border-width: 0 8px; }
 .durakladi.surer { border: 0; background: #fff; clip-path: polygon(0 0, 100% 50%, 0 100%); }
-.altyazi { position: absolute; left: 160px; right: 160px; bottom: 72px; text-align: center; white-space: pre-line; font-size: 44px; font-weight: 600; line-height: 1.35; letter-spacing: 0; text-shadow: 0 0 6px #000, 0 2px 4px #000, 0 0 14px rgb(0 0 0 / .9); transition: transform .16s; }
-.altyazi[data-boyut="small"] { font-size: 36px; }
-.altyazi[data-boyut="large"] { font-size: 56px; }
-.altyazi[data-boyut="huge"] { font-size: 72px; line-height: 1.25; }
-.altyazi[data-renk="yellow"] { color: #ffe14a; }
-.altyazi[data-renk="green"] { color: #7df09a; }
-.altyazi[data-renk="blue"] { color: #8fd3ff; }
-.altyazi[data-yer="middle"] { bottom: 150px; }
-.altyazi[data-yer="high"] { bottom: 240px; }
-.altyazi > div { display: inline; padding: .08em .32em; border-radius: 8px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.altyazi[data-zemin="shade"] > div:not(:empty) { background: rgb(0 0 0 / .6); text-shadow: none; }
-.altyazi[data-zemin="black"] > div:not(:empty) { background: #000; text-shadow: none; }
-.golgeli .altyazi { transform: translateY(-330px); }
-.golgeli .altyazi[data-yer="middle"] { transform: translateY(-252px); }
-.golgeli .altyazi[data-yer="high"] { transform: translateY(-162px); }
+/* Boyu, rengi ve yeri kullanıcının seçtiği gibidir; değerleri `subtitle-look.ts` yazar. */
+.altyazi { position: absolute; left: 120px; right: 120px; bottom: var(--alt, 76px); white-space: pre-line; overflow-wrap: anywhere; transform: translateY(var(--in, 0%)); }
+/* Tek kutu: satır satır olsaydı saydam zemin aralarında üst üste binerdi. */
+.altyazi > div { display: inline-block; max-width: 100%; padding: .08em .36em; border-radius: .2em; }
+.golgeli .altyazi { bottom: max(var(--alt, 76px), 402px); }
+.altyazi-ayari .altyazi { bottom: var(--alt, 76px); }
+.altyazi-ayari :is(.golge, .denetim-ustu, .denetimler > .dugmeler, .denetimler > .saat, .sonraki) { display: none; }
 /* Yandaki kutuların altına girmesin. */
-.secenekli .altyazi, .sonrakili .altyazi { right: 620px; }
+.secenekli .altyazi, .sonrakili .altyazi { right: 640px; }
 
 /* Sıradaki bölüm: bölüm biterken sağ alttaki saydam kart */
 .sonraki { position: absolute; right: 96px; bottom: 72px; width: 480px; padding: 28px 32px 32px; border-radius: 32px; background: rgb(0 0 0 / .62); transition: transform .16s; }

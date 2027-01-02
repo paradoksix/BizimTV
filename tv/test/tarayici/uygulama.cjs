@@ -661,9 +661,9 @@ async function run() {
     await key("ok");
     await blank(one);
     assert.equal(await tv(() => window.tv.selected.TEXT), 4);
-    await tv(() => window.tv.say("<i>Merhaba</i><br>dünya", 1_000));
+    await tv(() => window.tv.say("<i>Merhaba</i><br>dünya", 2_500));
     await sees("Merhaba\ndünya");
-    const place = () => page.evaluate(() => document.querySelector(".altyazi").getBoundingClientRect().bottom);
+    const place = () => page.evaluate(() => document.querySelector(".film .altyazi").getBoundingClientRect().bottom);
     await page.waitForTimeout(250); // denetimler kapanırken yerine kayar
     const low = await place();
     await shot("42-altyazi");
@@ -684,21 +684,25 @@ async function run() {
     for (let i = 0; i < 4; i++) await key("up");
     await focused("Görünüm");
     await key("ok");
-    await focused("Boyut Orta");
+    await focused("Boyut %100");
     await sees("Altyazı böyle görünür");
-    const size = () => page.evaluate(() => getComputedStyle(document.querySelector(".altyazi")).fontSize);
-    const normal = await size();
-    await key("right");
-    await focused("Boyut Büyük");
-    assert.ok(parseFloat(await size()) > parseFloat(normal));
-    await key("down");
+    const look = () => page.evaluate(() => { const box = document.querySelector(".film .altyazi"); const text = box.querySelector("span"); const style = getComputedStyle(text); return { size: parseFloat(style.fontSize), color: style.color, ground: getComputedStyle(text.parentElement).backgroundColor, bottom: Math.round(1080 - box.getBoundingClientRect().bottom), controls: document.querySelector(".film .denetim-ustu").checkVisibility() }; });
+    assert.deepEqual(await look(), { size: 44, color: "rgb(255, 255, 255)", ground: "rgba(0, 0, 0, 0)", bottom: 70, controls: false }); // film üstünde, gerçek yerinde
+    for (let i = 0; i < 3; i++) await key("right", i > 0);
+    await focused("Boyut %130");
+    for (let i = 0; i < 3; i++) await key("down");
     await key("ok"); // OK de sonrakine geçer
+    await key("ok");
     await focused("Renk Sarı");
+    for (let i = 0; i < 5; i++) await key("down");
+    await focused("Zemin opaklığı %0");
+    for (let i = 0; i < 6; i++) await key("right");
+    await focused("Zemin opaklığı %60");
     await key("down");
-    await key("right");
-    await focused("Zemin Yarı saydam");
-    await key("down");
-    await focused("Yer Altta");
+    for (let i = 0; i < 2; i++) await key("right");
+    await focused("Yükseklik %15");
+    const tuned = await look();
+    assert.ok(Math.abs(tuned.size - 57.2) < 0.1 && tuned.color !== "rgb(255, 255, 255)" && /0\.6\)$/.test(tuned.ground) && tuned.bottom > 120, JSON.stringify(tuned));
     await shot("57-altyazi-gorunumu");
     await key("back"); // altyazı listesine döner
     await focused("Görünüm");
@@ -762,7 +766,7 @@ async function run() {
     assert.ok(await tv((ms) => Math.abs(window.tv.seeks[0] - ms) < 18_000, before));
     // Seçilen diller kendiliğinden gelir, altyazının görünümü de durur
     await page.waitForFunction(() => window.tv.selected.AUDIO === 2 && window.tv.selected.TEXT === 4);
-    assert.ok(parseFloat(await page.evaluate(() => getComputedStyle(document.querySelector(".altyazi")).fontSize)) > 50);
+    assert.ok(parseFloat(await page.evaluate(() => getComputedStyle(document.querySelector(".film .altyazi span")).fontSize)) > 50);
     // Dili yazmayan altyazı da bu filmde hatırlanır: "Devam et" onunla açılır
     await key("green");
     await key("up");
@@ -916,8 +920,24 @@ async function run() {
     for (let i = 0; i < 3; i++) await key("right");
     await focused("Geri sayım 30 saniye");
     await shot("58-ayarlar");
+    // Altyazının görünümü kendi sayfasında, gerçek boyunda denenir
     await key("down");
-    await focused("Altyazı boyutu Orta");
+    await focused("Altyazı görünümü");
+    await key("ok");
+    await focused("Boyut %100");
+    await sees("Altyazı böyle görünür");
+    await key("right");
+    await focused("Boyut %110");
+    assert.equal(await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".ayar-ekrani .altyazi span")).fontSize).toFixed(1)), "48.4");
+    await shot("61-ayar-altyazi");
+    for (let i = 0; i < 14; i++) await key("down");
+    await focused("İlk görünüme dön");
+    await key("ok");
+    await focused("İlk görünüme dön");
+    for (let i = 0; i < 14; i++) await key("up");
+    await focused("Boyut %100");
+    await key("back");
+    await focused("Altyazı görünümü");
     await one.open();
     await homeReady(one);
     await archived(one);
@@ -948,7 +968,7 @@ async function run() {
     await key("ok");
     await focused("Sonraki bölümü kendiliğinden aç Kapalı");
     await key("down");
-    await focused("Altyazı boyutu Orta"); // kapalıyken sayım sorulmaz
+    await focused("Altyazı görünümü"); // kapalıyken sayım sorulmaz
     await tab(one, "Diziler");
     await key("ok");
     await key("up");
@@ -2705,12 +2725,18 @@ async function run() {
     await focused("3 Logosuz Kanal");
     /** Sonraki yenilemede bu kanallar listeden kalkar. */
     const drop = async (...ids) => {
+      let asked = false;
       await page.unrouteAll();
       await page.route(/get_live_streams/, async (route) => {
+        asked = true;
         const reply = await route.fetch();
         await route.fulfill({ json: (await reply.json()).filter(({ stream_id }) => !ids.includes(stream_id)) });
       });
-      await later(12 * 3_600_000);
+      // Önceki liste daha kasaya yazılıyorsa o sıradaki yenileme atlanır.
+      for (let i = 0; i < 20 && !asked; i++) {
+        await later(12 * 3_600_000);
+        await page.waitForTimeout(100);
+      }
     };
     await drop(3);
     await focused("2 Deneme Kanalı");

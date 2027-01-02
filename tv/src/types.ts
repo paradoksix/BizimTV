@@ -68,12 +68,27 @@ export interface ViewerData {
   watched?: Mark[];
 }
 
+export type SubtitleColor = "white" | "light" | "gray" | "black" | "yellow" | "orange" | "red" | "pink" | "purple" | "navy" | "blue" | "cyan" | "green";
+
 /** Altyazının görünümü; verilmeyen ilk değerdedir. */
 export interface SubtitleLook {
-  size?: "small" | "medium" | "large" | "huge";
-  color?: "white" | "yellow" | "green" | "blue";
-  ground?: "none" | "shade" | "black";
-  place?: "low" | "middle" | "high";
+  /** Yüzde. */
+  size?: number;
+  font?: "vitv" | "sans" | "serif" | "mono";
+  weight?: "thin" | "normal" | "bold" | "black";
+  color?: SubtitleColor;
+  /** Yazının opaklığı, yüzde. */
+  opacity?: number;
+  edge?: "none" | "shadow" | "outline" | "thick";
+  edgeColor?: SubtitleColor;
+  ground?: SubtitleColor;
+  /** Zeminin opaklığı, yüzde; 0 zeminsizdir. */
+  groundOpacity?: number;
+  /** Ekrandaki yeri, yüzde; 0 en alttır. */
+  height?: number;
+  align?: "left" | "center" | "right";
+  line?: "tight" | "normal" | "wide";
+  letter?: "tight" | "normal" | "wide" | "wider";
 }
 
 export interface TvSettings {

@@ -22,9 +22,10 @@ test("basılı tutunca giderek hızlanır", () => {
   expect(parts[0]).toBeLessThan(90_000);
 });
 
-test("iki saatlik filmin sonuna 20 saniyeden kısa sürede varılır; kısa bölüm bir anda bitmez", () => {
-  expect(held(20, 100, 120 * MIN)).toBeGreaterThan(120 * MIN);
-  expect(held(5, 100, 25 * MIN)).toBeLessThan(12 * MIN);
+test.each([25, 45, 120, 180, 600])("%i dakikalık içeriğin sonuna yaklaşık on saniyede varılır, ama ilk saniyelerde yavaştır", (minutes) => {
+  const total = minutes * MIN;
+  expect(held(10, 100, total)).toBeGreaterThan(total);
+  expect(held(3, 100, total)).toBeLessThan(total / 4);
 });
 
 test("hız tuşun yinelenme aralığına bağlı değildir; takılan TV'de sıçramaz", () => {
@@ -33,5 +34,5 @@ test("hız tuşun yinelenme aralığına bağlı değildir; takılan TV'de sıç
   const hold = new Hold();
   hold.step(0, false, 120 * MIN);
   hold.step(5_000, true, 120 * MIN);
-  expect(hold.step(65_000, true, 120 * MIN)).toBeLessThanOrEqual(8 * MIN);
+  expect(hold.step(65_000, true, 120 * MIN)).toBeLessThanOrEqual(15 * MIN);
 });

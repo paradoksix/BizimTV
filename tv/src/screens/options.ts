@@ -14,13 +14,15 @@ export interface Choice {
   /** Uçta başa döner. */
   change?(step: 1 | -1): void;
   more?(): Choice[];
+  /** OK ile yapılır, liste açık kalır. */
+  act?(): void;
 }
 
 export interface Options {
   readonly el: HTMLElement;
   readonly isOpen: boolean;
-  /** Odaktaki satır. */
-  readonly current: Choice | undefined;
+  /** İç içe açılan listelerin kaçıncısı; kapalıyken 0. */
+  readonly level: number;
   /** `direct`: denetimlerden değil renkli tuşla açıldı; kapanınca denetimler de kapanır. */
   open(choices: () => Choice[], direct: boolean): void;
   /** Kapandıysa ve doğrudan açılmışsa `true`. */
@@ -71,10 +73,9 @@ export function optionList(): Options {
     show();
   }
 
-  function change(step: 1 | -1): void {
-    list!.item!.change!(step);
-    levels.at(-1)!.at = list!.index;
-    show();
+  /** Değer değişti; satırlar yerinden oynamadan yeniden yazılır. */
+  function renew(): void {
+    list!.set(levels.at(-1)!.choices(), list!.index);
   }
 
   return {
@@ -82,8 +83,8 @@ export function optionList(): Options {
     get isOpen() {
       return list !== undefined;
     },
-    get current() {
-      return list?.item;
+    get level() {
+      return levels.length;
     },
     close,
     open: (choices, fromKey) => {
@@ -97,9 +98,12 @@ export function optionList(): Options {
       if (action === "up" || action === "down") {
         list.move(action === "down" ? 1 : -1);
       } else if (action === "left" || action === "right") {
-        if (item?.change) change(action === "right" ? 1 : -1);
-      } else if (action === "ok" && item?.change) {
-        change(1);
+        item?.change?.(action === "right" ? 1 : -1);
+        renew();
+      } else if (action === "ok" && (item?.change || item?.act)) {
+        if (item.act) item.act();
+        else item.change!(1);
+        renew();
       } else if (action === "ok" && item?.more) {
         levels.at(-1)!.at = list.index;
         enter(item.more);
@@ -143,5 +147,13 @@ export function cycle<T>(values: readonly (readonly [T, string])[], now: T, onCh
   return {
     value: values[at]![1],
     change: (step) => onChange(values[(at + step + values.length) % values.length]![0]),
+  };
+}
+
+/** Yüzdeyle değişen değer. Uçta durur; basılı tutulunca başa dönmesin. */
+export function percent(now: number, { from, to, step }: { from: number; to: number; step: number }, onChange: (value: number) => void): Required<Pick<Choice, "value" | "change">> {
+  return {
+    value: `%${now}`,
+    change: (way) => onChange(Math.max(from, Math.min(now + way * step, to))),
   };
 }

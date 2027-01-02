@@ -8,7 +8,7 @@ import { TimeEntry } from "../time-entry.ts";
 import type { Track } from "../tracks.ts";
 import type { SubtitleLook } from "../types.ts";
 import { type Choice, nameOfTrack, optionList, shapeChoices, shapeName, trackChoices } from "./options.ts";
-import { applyLook, lookChoices, SAMPLE_TEXT } from "./subtitle-look.ts";
+import { lookChoices, SAMPLE_TEXT, subtitleBox } from "./subtitle-look.ts";
 
 /** Oynayan filmin ya da bölümün ekranda görünen bilgisi. */
 export interface FilmView {
@@ -69,8 +69,9 @@ export interface FilmScreen extends Screen {
 const OPEN_MS = 5_000;
 const SILENT_MS = 8_000;
 const NOTICE_MS = 2_000;
-/** Seçenek listesi açıkken denetimler daha geç kapanır. */
+/** Seçenek listesi açıkken denetimler daha geç kapanır. Görünüm ayarlanırken filmin konuşması da beklenebilir. */
 const CHOOSING_MS = 20_000;
+const TUNING_MS = 60_000;
 const clock = new Intl.DateTimeFormat("tr-TR", { hour: "2-digit", minute: "2-digit" });
 
 /** 1:05:09 ya da 5:09. */
@@ -105,8 +106,7 @@ export function filmScreen(deps: Deps): FilmScreen {
   const waiting = make("bekleniyor");
   const silent = make("sessiz", SILENT_TEXT);
   const notice = make("bildirim");
-  const spoken = make("");
-  const subtitle = make("altyazi", "", spoken);
+  const subtitle = subtitleBox();
   /** Filmin söylediği altyazı; görünüm ayarlanırken yoksa örneği yazar. */
   let said = "";
 
@@ -159,7 +159,7 @@ export function filmScreen(deps: Deps): FilmScreen {
     button(make("dugme", "Sonraki bölüm"), deps.hasNext, deps.onNext),
   ];
   const controls = make("denetimler", "", time, make("denetim-ustu", "", title, episode, make("zaman", "", sign, passed, line, left)), make("dugmeler", "", ...buttons.map(({ el }) => el)), menu.el, entryBox);
-  const el = make("ekran oynatici film", "", make("golge"), opening, foot, failed, next, soon, subtitle, waiting, silent, controls, notice);
+  const el = make("ekran oynatici film", "", make("golge"), opening, foot, failed, next, soon, subtitle.el, waiting, silent, controls, notice);
   notice.hidden = true;
 
   const offered = () => buttons.filter(({ shown }) => shown());
@@ -183,8 +183,11 @@ export function filmScreen(deps: Deps): FilmScreen {
     soonButton.classList.toggle("odak", !open);
     el.classList.toggle("sonrakili", upcoming !== undefined);
 
-    applyLook(subtitle, deps.look());
-    spoken.textContent = said || (menu.current?.change ? SAMPLE_TEXT : "");
+    // Görünüm ayarlanırken denetimler çekilir; altyazı filmin üstünde, gerçek yerinde görünür.
+    const tuning = menu.level > 1;
+    el.classList.toggle("altyazi-ayari", tuning);
+    subtitle.look(deps.look());
+    subtitle.show(said || (tuning ? SAMPLE_TEXT : ""));
     el.classList.toggle("secenekli", menu.isOpen || entry !== undefined);
     entryBox.hidden = !entry;
     entryDigits.replaceChildren(...(entry?.groups ?? []).flatMap((group, i) => [
@@ -226,7 +229,7 @@ export function filmScreen(deps: Deps): FilmScreen {
     open = true;
     clearTimeout(closing);
     // Yazılan süre yarıda kaybolmasın.
-    if (!(current.kind === "playing" && current.paused) && !entry) closing = setTimeout(close, menu.isOpen ? CHOOSING_MS : OPEN_MS);
+    if (!(current.kind === "playing" && current.paused) && !entry) closing = setTimeout(close, [OPEN_MS, CHOOSING_MS, TUNING_MS][menu.level]);
   }
 
   /** Gidilecek süreyi sorar. */
