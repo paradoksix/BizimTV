@@ -399,3 +399,12 @@ test("seçilen ses ve altyazı filmle birlikte saklanır; kapatılan altyazı da
   expect(viewer.progressOf(DIZI)).toMatchObject({ episode: EP, subtitle: { order: 2 } });
   expect(viewer.progressOf(DIZI)).not.toHaveProperty("audio");
 });
+
+test("son izlenenlerden çıkarılan iz bırakır; yedekten geri gelmez", () => {
+  bindAll();
+  viewer.watched(HABER[0]!);
+  viewer.remove(viewer.recent[0]!);
+  expect([viewer.recent, saved!.recent]).toMatchObject([[], [{ id: "x1", gone: true }]]);
+  viewer.watched(HABER[0]!);
+  expect([viewer.recent.length, saved!.recent.length]).toEqual([1, 1]);
+});

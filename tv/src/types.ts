@@ -103,6 +103,47 @@ export interface TvSettings {
   auto?: boolean;
   /** Sıradaki bölümün sayımı bitime kaç saniye kala başlar. */
   lead?: number;
+  /** Açılışta "Kim izliyor?" sorulsun. */
+  ask?: boolean;
+}
+
+/** Değer ve son değiştiği an. `null`: kaldırıldı. */
+export interface Timed<T> {
+  value: T;
+  at: number;
+}
+export type Prefs<T> = { [K in keyof T]?: Timed<Exclude<T[K], undefined> | null> };
+
+/** Evdeki herkes için geçerli ayarlar. */
+export type SharedSettings = Pick<TvSettings, "shape" | "auto" | "lead" | "ask">;
+/** Profile özel ayarlar. */
+export type ProfileSettings = Pick<TvSettings, "audio" | "subtitle" | "look">;
+
+export type ProfileColor = "red" | "orange" | "yellow" | "green" | "cyan" | "blue" | "purple" | "pink";
+
+export interface ProfileMark {
+  id: string;
+  name: string;
+  color: ProfileColor;
+  /** Oluştuğu an; profillerin sırası buradan gelir. */
+  made: number;
+  at: number;
+  gone?: true;
+  /** Kendiliğinden oluştu, kullanıcı daha dokunmadı. */
+  auto?: true;
+}
+
+/** Yedeğin ortak parçası. */
+export interface SharedPart {
+  v: number;
+  profiles: ProfileMark[];
+  settings: Prefs<SharedSettings>;
+}
+
+/** Yedeğin bir profile ait parçası. */
+export interface ProfilePart extends Required<ViewerData> {
+  v: number;
+  prefs: Prefs<ProfileSettings>;
 }
 
 export interface SavedAccount {

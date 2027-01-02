@@ -1,13 +1,9 @@
 import { fold, hash53 } from "../../src/core/text.ts";
 import type { Episode } from "../../src/core/library.ts";
 import type { Category, Channel, Kind, Shelf, Source, Title } from "../../src/core/types.ts";
+import { fresh, LIMITS } from "./merge.ts";
 import type { EpisodeRef, Mark, Picked, Progress, ViewerData } from "./types.ts";
 
-const GONE_MS = 90 * 86_400_000;
-const MAX_FAVORITES = 1_000;
-const MAX_RECENT = 50;
-const MAX_PROGRESS = 300;
-const MAX_WATCHED = 3_000;
 /** Bundan kısa izleme "devam et"e girmez. */
 const BEGUN_MS = 60_000;
 /** Bu kadarı geçince izlenmiş sayılır; kalanı çoğunlukla jeneriktir. */
@@ -160,7 +156,7 @@ export class Viewer {
     const mark = this.#marks.get(entry);
     const { favorites, recent, progress } = this.#data;
     const mine = (one: Mark) => one === mark;
-    this.#change({ favorites: this.#erase(favorites, mine), recent: recent.filter((one) => !mine(one)), progress: this.#erase(progress, mine) });
+    this.#change({ favorites: this.#erase(favorites, mine), recent: this.#erase(recent, mine), progress: this.#erase(progress, mine) });
   }
 
   isFavorite(channel: Channel): boolean {
@@ -310,9 +306,13 @@ export class Viewer {
 
   #change(change: Partial<ViewerData>): void {
     const now = this.#deps.now();
-    const fresh = <M extends Mark>(marks: M[], max: number) => trim(marks.filter(({ gone, at }) => !gone || now - at <= GONE_MS), max);
     const { favorites, recent, progress, watched } = { ...this.#data, ...change };
-    this.#data = { favorites: fresh(favorites, MAX_FAVORITES), recent: trim(recent, MAX_RECENT), progress: fresh(progress, MAX_PROGRESS), watched: fresh(watched, MAX_WATCHED) };
+    this.#data = {
+      favorites: fresh(favorites, LIMITS.favorites, now),
+      recent: fresh(recent, LIMITS.recent, now),
+      progress: fresh(progress, LIMITS.progress, now),
+      watched: fresh(watched, LIMITS.watched, now),
+    };
     this.#settle();
     this.#deps.save(this.#data);
     this.#deps.onChange();
@@ -351,13 +351,4 @@ export function resumePoint(episodes: Episode[], progress: Pick<Progress, "ms" |
   const done = isDone(progress);
   const episode = (done ? nextEpisode : findEpisode)(episodes, progress.episode);
   return episode && { episode, from: done ? 0 : progress.ms };
-}
-
-/** En eskiler düşer; silindi izleri ayrı sayılır, favorilerin yerini almaz. */
-function trim<M extends Mark>(marks: M[], max: number): M[] {
-  // Aynı anda değişenlerden sonra eklenen yenidir.
-  const newest = [...marks].reverse().sort((a, b) => b.at - a.at);
-  const kept = (gone: boolean) => new Set(newest.filter((mark) => Boolean(mark.gone) === gone).slice(0, max));
-  const [live, traces] = [kept(false), kept(true)];
-  return marks.filter((mark) => live.has(mark) || traces.has(mark));
 }

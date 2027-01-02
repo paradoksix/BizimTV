@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Durum:** yazıldı, kullanıcının onayı bekleniyor.
+**Durum:** kullanıcı onayladı (2027-01-02); `superpowers:executing-plans` ile tek oturumda yapılır.
 
 **Goal:** Yeni sürüm kurulup telefondan kod onaylanınca favoriler, kalınan yerler, izlendi işaretleri, ayarlar ve profiller kendiliğinden geri gelsin; evdeki herkesin kendi profili olsun.
 
