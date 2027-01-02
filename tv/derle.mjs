@@ -8,12 +8,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { buildSync } from "esbuild";
-import { subtitleFonts } from "./yazi-tipleri.mjs";
+import { fontLicenses, OWN_FONT, subtitleFonts } from "./yazi-tipleri.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const PROJECT = join(HERE, "uygulama");
 const IMAGES = "; img-src http: https:";
-const FONT = join(HERE, "../node_modules/@fontsource-variable/mona-sans");
 
 function readServer(server, local) {
   if (server === undefined) {
@@ -24,6 +23,13 @@ function readServer(server, local) {
   // Cihaz anahtarı ve hesap bu adresle gidip gelir.
   if (url?.protocol !== "https:" && !(url?.protocol === "http:" && url.hostname === "localhost")) throw new Error("Sunucunun adresi https ile başlamalı.");
   return url.origin;
+}
+
+/** TV'nin gösterdiği sürümle Hakkında'daki aynı kalsın. */
+function readVersion() {
+  const [, version] = /<widget [^>]*\sversion="([\d.]+)"/.exec(readFileSync(join(PROJECT, "config.xml"), "utf8")) ?? [];
+  if (!version) throw new Error("config.xml içinde sürüm yok.");
+  return version;
 }
 
 /** @param {{ server?: string, trial?: boolean, out?: string, local?: string }} [options] */
@@ -46,13 +52,13 @@ export function build({ server, trial = false, out = PROJECT, local = join(HERE,
     minifySyntax: true,
     legalComments: "none",
     logLevel: "warning",
-    define: { SERVER: JSON.stringify(origin), TRIAL: String(trial) },
+    define: { SERVER: JSON.stringify(origin), TRIAL: String(trial), VERSION: JSON.stringify(readVersion()), FONT_LICENSES: JSON.stringify(fontLicenses()) },
   });
   const fonts = subtitleFonts();
   writeFileSync(join(out, "app.css"), `${readFileSync(join(HERE, "src/app.css"), "utf8")}\n/* Altyazının yazı tipleri */\n${fonts.css}\n`);
   for (const [name, from] of fonts.files) cpSync(from, join(out, "yazi", name));
-  for (const set of ["latin", "latin-ext"]) cpSync(join(FONT, `files/mona-sans-${set}-wdth-normal.woff2`), join(out, `yazi/${set}.woff2`));
-  writeFileSync(join(out, "yazi/LISANS.txt"), `== Mona Sans\n\n${readFileSync(join(FONT, "LICENSE"), "utf8").trim()}\n\n\n${fonts.licenses}`);
+  for (const set of ["latin", "latin-ext"]) cpSync(join(OWN_FONT.folder, `files/mona-sans-${set}-wdth-normal.woff2`), join(out, `yazi/${set}.woff2`));
+  writeFileSync(join(out, "yazi/LISANS.txt"), fonts.licenses);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

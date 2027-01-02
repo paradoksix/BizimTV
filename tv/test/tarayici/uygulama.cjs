@@ -157,7 +157,7 @@ async function run() {
   const archived = (one) => one.page.waitForFunction(() => document.getElementById("app").innerText.includes("Diziler"));
   /** Üst menüden sekmeye geçer. Menüde değilse önce yukarı çıkar. */
   async function tab(one, name) {
-    for (let i = 0; i < 12 && !(await one.page.evaluate(() => [...document.querySelectorAll(".menu .odak")].some((el) => el.checkVisibility()))); i++) await one.key("up");
+    for (let i = 0; i < 20 && !(await one.page.evaluate(() => [...document.querySelectorAll(".menu .odak")].some((el) => el.checkVisibility()))); i++) await one.key("up");
     for (let i = 0; i < 7; i++) await one.key("left");
     for (let i = 0; i < 7 && !(await one.focus())[0]?.startsWith(name); i++) await one.key("right");
     await one.focused(name);
@@ -2919,7 +2919,7 @@ async function run() {
 
   /** Üst menüden profil ekranını açar. */
   async function toPeople(one) {
-    for (let i = 0; i < 12 && !(await one.page.evaluate(() => [...document.querySelectorAll(".menu .odak")].some((el) => el.checkVisibility()))); i++) await one.key("up");
+    for (let i = 0; i < 20 && !(await one.page.evaluate(() => [...document.querySelectorAll(".menu .odak")].some((el) => el.checkVisibility()))); i++) await one.key("up");
     for (let i = 0; i < 10; i++) await one.key("right");
     await one.focused("Profil: ");
     await one.key("ok");
@@ -3654,9 +3654,9 @@ async function run() {
       if (rows.length > 30) break;
     }
     const names = rows.map((row) => row.replace(/ (Açık|Kapalı|\d+ saniye|Kaydırma yok|Profil 1|Kaldırıldı|Bağlı değil|\d+ \S+ \d\d:\d\d)$/, ""));
-    assert.deepEqual(names.slice(0, 12), [
+    assert.deepEqual(names, [
       "Oynatma: Sonraki bölümü kendiliğinden aç", "Oynatma: Geri sayım", "Oynatma: Kopmaya karşı tampon", "Görünüm: Altyazı görünümü", "Görünüm: Kategoriler",
-      "Yayın listesi: Program saati", "Yayın listesi: Listeyi yenile", "Kişiler ve yedek: Profiller", "Kişiler ve yedek: Yedek", "Hesap: Hesabı değiştir", "Hesap: Hesabı sil", "Hesap: Her şeyi sil",
+      "Yayın listesi: Program saati", "Yayın listesi: Listeyi yenile", "Kişiler ve yedek: Profiller", "Kişiler ve yedek: Yedek", "Hesap: Hesabı değiştir", "Hesap: Hesabı sil", "Hesap: Her şeyi sil", `Hakkında: Hakkında ${/<widget [^>]*\sversion="([^"]+)"/.exec(readFileSync(join(out, "config.xml"), "utf8"))[1]}`,
     ]);
 
     // Tampon
@@ -3741,6 +3741,30 @@ async function run() {
     await focused("15 saniye");
     await seek(one, "Program saati");
     await focused("+1 saat");
+    await one.close();
+  }
+
+  /** Hakkında: sürüm, TV modeli, yazı tiplerinin lisansı. */
+  async function about() {
+    const one = await atHome("kullanici");
+    const { key, sees, focused, text, shot } = one;
+    const version = /<widget [^>]*\sversion="([^"]+)"/.exec(readFileSync(join(out, "config.xml"), "utf8"))[1];
+    await setting(one, "Hakkında");
+    await focused(`Hakkında ${version}`);
+    await key("ok");
+    await sees(`ViTV ${version}`);
+    await focused("Kapat");
+    await shot("97-hakkinda");
+    const shown = await text();
+    for (const wanted of ["QE55U8000F", "Yazı tipleri", "SIL Open Font License 1.1", "Bitstream Vera", "DejaVu Sans", "Mona Sans", "Cousine", "Lisans metinleri uygulamanın paketindedir."]) assert.ok(shown.includes(wanted), wanted);
+    assert.doesNotMatch(shown, /https?:|:\d{4}|localhost|kullanici|parola/);
+    await key("down");
+    await focused("Kapat");
+    await key("back");
+    await focused("Hakkında");
+    await key("ok");
+    await key("ok");
+    await focused("Hakkında");
     await one.close();
   }
 
@@ -4049,7 +4073,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   const first = chosen(wholeWay, lostAnswer);
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people, ownCategories, hidingByKey, hidingPlayed, sortingByKey, hidingInBigList, groupSettings, adultCategories, manyGroups, tuning);
+  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people, ownCategories, hidingByKey, hidingPlayed, sortingByKey, hidingInBigList, groupSettings, adultCategories, manyGroups, tuning, about);
   const mine = queue.splice(0).filter((_, i) => i % PARTS === PART - 1);
   queue.push(...mine);
   if (PART === PARTS) for (const trial of first) await timed(trial);

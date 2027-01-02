@@ -29,6 +29,22 @@ const FONTS = [
   fixed("Cousine", "cousine", [400, 700]),
 ];
 
+/** Uygulamanın kendi yazısı; kopyalanması `derle.mjs`'dedir. */
+export const OWN_FONT = { name: "Mona Sans", folder: join(MODULES, "@fontsource-variable/mona-sans") };
+
+const licenseText = ({ folder }) => readFileSync(join(folder, "LICENSE"), "utf8").trim();
+const LICENSES = [["SIL Open Font License 1.1", /SIL OPEN FONT LICENSE Version 1\.1/i], ["Bitstream Vera", /Bitstream Vera Fonts Copyright/]];
+
+/** Yazı tiplerinin adları lisanslarına göre; Hakkında'da yazar. Tanınmayan lisans pakete sessizce girmesin diye hata verir. */
+export function fontLicenses() {
+  const all = [OWN_FONT, ...FONTS].map((font) => {
+    const [license] = LICENSES.find(([, pattern]) => pattern.test(licenseText(font))) ?? [];
+    if (!license) throw new Error(`${font.name}: lisansı tanınmadı.`);
+    return { license, name: font.name };
+  });
+  return LICENSES.map(([license]) => ({ license, fonts: all.filter((font) => font.license === license).map(({ name }) => name) }));
+}
+
 /** Altyazının yazı tipleri: `app.css`'e eklenecek tanımlar, kopyalanacak dosyalar ve lisansları. */
 export function subtitleFonts() {
   const files = new Map();
@@ -44,6 +60,6 @@ export function subtitleFonts() {
       faces.push(face.replace("./files/", "yazi/").replace("font-display: swap", "font-display: block").replace(/\s+/g, " "));
     }
   }
-  const licenses = FONTS.map(({ name, folder }) => `== ${name}\n\n${readFileSync(join(folder, "LICENSE"), "utf8").trim()}\n`).join("\n\n");
+  const licenses = [OWN_FONT, ...FONTS].map((font) => `== ${font.name}\n\n${licenseText(font)}\n`).join("\n\n");
   return { css: faces.join("\n"), files, licenses };
 }

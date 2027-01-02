@@ -130,6 +130,13 @@ body.oynuyor { background: transparent; }
 /* Taşınan satır kalkık durur. */
 .ayar.tasinan { left: 24px; width: 1000px; box-shadow: 0 0 0 6px rgb(255 255 255 / .35); }
 .kategori-ekrani .ayar { transition: left .1s; }
+/* Hakkında */
+.hakkinda-ust { position: absolute; left: 96px; top: 150px; }
+.hakkinda-lisans { position: absolute; left: 96px; top: 400px; width: 1300px; }
+.lisans { margin-top: 20px; color: var(--soluk); text-wrap: pretty; }
+.lisans-adi { color: #fff; }
+.lisans-notu { margin-top: 28px; font-size: 26px; color: var(--soluk); }
+.hakkinda > .dugmeler { position: absolute; left: 92px; bottom: 96px; }
 /* Açık ve koyu görüntüde de denensin diye iki yanı farklıdır. */
 .ayar-sahnesi { position: absolute; inset: 0; background: linear-gradient(100deg, #0d1014, #2c3b47 35%, #8a7a63 70%, #e9e2d4); }
 .ayar-sahnesi .altyazi { right: 640px; }

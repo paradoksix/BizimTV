@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import { build } from "../derle.mjs";
 import { FONTS } from "../src/screens/subtitle-look.ts";
+import { fontLicenses } from "../yazi-tipleri.mjs";
 
 const fresh = () => mkdtempSync(join(tmpdir(), "vitv-"));
 const config = readFileSync(new URL("../uygulama/config.xml", import.meta.url), "utf8");
@@ -40,6 +41,21 @@ test("altyazının yazı tipleri Türkçe harfleriyle ve lisanslarıyla pakete g
   }
   expect(license.match(/SIL OPEN FONT LICENSE/gi)!.length).toBeGreaterThanOrEqual(13);
   expect(license).toMatch(/Bitstream/);
+});
+
+test("sürüm config.xml'den, yazı tiplerinin lisansı paketteki metinlerden gelir", () => {
+  const out = fresh();
+  build({ server: "https://sunucu.example", out });
+  const code = readFileSync(join(out, "app.js"), "utf8");
+  const version = /<widget [^>]*\sversion="([^"]+)"/.exec(config)![1]!;
+  expect(version).toBe("0.4.0");
+  expect(code).toContain(`"${version}"`);
+  const inPackage = [...readFileSync(join(out, "yazi/LISANS.txt"), "utf8").matchAll(/^== (.+)$/gm)].map(([, name]) => name!);
+  const named = fontLicenses();
+  expect(named.map(({ license }) => license)).toEqual(["SIL Open Font License 1.1", "Bitstream Vera"]);
+  expect(named.flatMap(({ fonts }) => fonts).sort()).toEqual(inPackage.sort());
+  expect(named[1]!.fonts).toEqual(["DejaVu Sans"]);
+  for (const name of inPackage) expect(code).toContain(`"${name}"`);
 });
 
 test("sunucuya yalnızca https ile gidilir; yerel deneme dışında", () => {

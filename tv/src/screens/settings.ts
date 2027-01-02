@@ -28,6 +28,8 @@ interface Deps {
   onAccount(): void;
   onRemoveAccount(): void;
   onErase(): void;
+  version: string;
+  onAbout(): void;
 }
 
 /** Yayın listesinin durumu. */
@@ -148,6 +150,8 @@ export function settingsScreen(deps: Deps): Screen & { update(): void } {
       { label: "Hesabı değiştir", note: "Yeni hesap gelene kadar şimdiki kullanılır.", act: deps.onAccount },
       { label: "Hesabı sil", note: "IPTV hesabı ve kanal listesi TV’den silinir. Favoriler ve profiller kalır.", act: deps.onRemoveAccount },
       { label: "Her şeyi sil", note: "ViTV ilk kurulduğu hâline döner. Sunucudaki yedek durur.", act: deps.onErase },
+    ]], ["Hakkında", [
+      { label: "Hakkında", value: deps.version, note: "Sürüm, TV modeli ve yazı tiplerinin lisansı.", act: deps.onAbout },
     ]]];
   }
 

@@ -15,6 +15,7 @@ import { fetchPicture, fetchPoster, Light, Pictures } from "./pictures.ts";
 import { samsung } from "./platform.ts";
 import { Profiles } from "./profiles.ts";
 import type { Shape } from "./player.ts";
+import { aboutScreen } from "./screens/about.ts";
 import { categoryScreen } from "./screens/category.ts";
 import { groupsScreen } from "./screens/groups.ts";
 import { filmScreen } from "./screens/film.ts";
@@ -775,6 +776,8 @@ async function main(): Promise<void> {
       action: "Sil",
       run: () => void eraseAll(),
     }),
+    version: VERSION,
+    onAbout: () => navigator.open(aboutScreen({ version: VERSION, model: platform.model(), fonts: FONT_LICENSES }, () => navigator.back())),
   });
 
   const finder = searchScreen({
