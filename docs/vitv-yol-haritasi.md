@@ -55,7 +55,9 @@ Kurulum artık kayıtları kaybettirmiyor: kurmadan önce Ayarlar > Yedek'te tar
 
 Gizlenen kategorilerin yedekten geri gelmesi sonraki kurulumda görülecek; tarayıcı denemesinde geliyor.
 
-**Sıradaki iş:** 5. dilimin (dayanıklılık ve tanılama) planını yazmak (`superpowers:writing-plans`) ve kullanıcıya onaylatmak. Plana girecekler: 1. bölümdeki 5. dilim; tasarımın "Hata ve boş durumlar" bölümündeki tanılama ekranı; program bilgisinin neden gelmediğini gösteren bir tanılama satırı; aşağıdaki "ertelenenler"den hangilerinin şimdi kapanacağı.
+**1–4. dilimin kodu `main`'dedir** (2027-01-02, PR 23, birleştirme commit'i; eklentinin yayını başarılı). Yukarıdaki "`main`'e alınmadı" notları o günün durumudur. Kurulum sayfasındaki ViTV bağlantısı da bununla yayına çıktı.
+
+**Sıradaki iş:** 5. dilim, dayanıklılık ve tanılama (`docs/superpowers/plans/2027-01-02-vitv-dayaniklilik-ve-tanilama.md`). Plan yazıldı, **kullanıcının onayını bekliyor**; onaydan sonra 1. görevden başlanır.
 
 **4. dilimin 2. bölümünün denetimlerinden ertelenenler:** geçici olarak listeden kalkan kategori, o sırada başka biri taşınırsa elle sıradaki yerini kaybeder; yedekten iki profil gelip hangisi olduğu seçilmeden kategori sayfasında kırmızı tuşa basılırsa gizlenmediği hâlde "gizlendi" yazar; yetişkinler öteki TV'den kapatılınca bu TV'de o an açık olan arama sonucu ya da ayrıntı kendiliğinden kapanmaz; gizleme kayıtları süresiz durur (yaklaşık 18.000 kategoriden sonra yedek sınırı aşılır).
 
@@ -115,7 +117,7 @@ Her aşama bitti ölçütü sağlanınca kapanır. 2. aşamanın tasarımı onay
 
 Önce uydurma sağlayıcı (`mock/`) ve herkese açık test yayınları kullanılır. Gerçek hesap isteyenler (G) biriktirilir ve bir seferde yapılır; D satırları bitmeden hesap istenmez.
 
-**Deneme uygulaması:** çalışma dalında `tv-deneme/` klasöründe durur, kendi kimliğiyle açılır, `main`'e girmez ve denemeler bitince silinir. TV'deki boş ViTV'nin üstüne kurulmaz; o, D13 için yerinde kalır. Menüden seçilir ya da bilgisayardan `calistir("D7")` ile başlatılır. `node tv-deneme/dene.cjs` onu TV'siz yürütür. G denemelerinde hesap yalnızca bellekte tutulur, diske yazılmaz; kayda kanal ve film adı, adres ve şifre düşmez (`dene.cjs` sınar).
+**Deneme uygulaması:** `tv-deneme/` klasöründe durur, kendi kimliğiyle açılır ve denemeler bitince silinir. PR 23 ile `main`'e de girdi; yayına etkisi yoktur. TV'deki boş ViTV'nin üstüne kurulmaz; o, D13 için yerinde kalır. Menüden seçilir ya da bilgisayardan `calistir("D7")` ile başlatılır. `node tv-deneme/dene.cjs` onu TV'siz yürütür. G denemelerinde hesap yalnızca bellekte tutulur, diske yazılmaz; kayda kanal ve film adı, adres ve şifre düşmez (`dene.cjs` sınar).
 
 **Uydurma sağlayıcı:** `bizimtv-prova` adıyla yayında (`wrangler.prova.jsonc`), `http` üzerinden de yanıt veriyor ve CORS başlığı göndermiyor, yani D4'e uygun. Eklenenler `mock/prova.ts` başında yazar: bitmeyen ve üç türlü kesilen TS (D3), User-Agent (D4), örnek dosyalar (D8, D9; `tv-deneme/ornek.sh` üretir), `buyuk-arsiv` hesabı (D10), anahtarla açılan sonuç kaydı (D1 olmazsa yedek yol). 2026-12-26'da yayımlandı; yeniden yayımlamadan önce kullanıcıya sorulur. Sonuç kaydının anahtarı depoda yoktur. Örnekleri GitHub'daki çalışma dalından okur, dal silinmeden önce prova da kaldırılır. `test/core/prova.test.ts` örnek dosyalara bağlıdır, `tv-deneme/` silinince birlikte silinir.
 
