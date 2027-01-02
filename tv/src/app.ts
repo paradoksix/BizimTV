@@ -7,7 +7,7 @@ import { reconnectingText, STALLED_TEXT } from "./messages.ts";
 import { Film } from "./film.ts";
 import { Guide } from "./guide.ts";
 import { COLORS } from "./merge.ts";
-import { connect, Library, streams, tvFetch } from "./library.ts";
+import { connect, Library, SECTIONS, streams, tvFetch } from "./library.ts";
 import { actionOf, inField, KEYS, Navigator } from "./navigation.ts";
 import { acknowledge, newDeviceKey, newProfileId } from "./pairing.ts";
 import { fetchPicture, fetchPoster, Light, Pictures } from "./pictures.ts";
@@ -30,7 +30,7 @@ import { POSTER, titleParts } from "./screens/poster.ts";
 import { episodeName, titleScreen } from "./screens/title.ts";
 import { choiceOf, preferred, recall, type Track } from "./tracks.ts";
 import { installTrial, listenTo } from "./trial.ts";
-import type { Archive, LiveList, Picked, Progress, SavedAccount } from "./types.ts";
+import type { Archive, LiveList, Picked, Progress, SavedAccount, Section } from "./types.ts";
 import { indexedStore, type Store, Vault } from "./vault.ts";
 import { type Continued, findEpisode, isDone, type ListedTitle, nextEpisode, resumePoint, Viewer } from "./viewer.ts";
 import { Zap } from "./zap.ts";
@@ -152,6 +152,7 @@ async function main(): Promise<void> {
     },
     onChange: () => {
       viewer.load(profiles.part);
+      relayout();
       // Yedekten başka bir görüntü biçimi gelmiş olabilir.
       const { shape = "auto" } = profiles.settings;
       broadcast.shape(shape);
@@ -176,6 +177,18 @@ async function main(): Promise<void> {
     if (!account || needsLink(backup.state) || !isIdle() || Date.now() - readAt < REREAD_MS) return;
     readAt = Date.now();
     void backup.start();
+  }
+
+  /** Kayıtları, listenin değişen bölümlerine yeniden bağlar. */
+  function bind(source: Source, one: Library, sections: readonly Section[]): void {
+    if (sections.includes("live")) viewer.bind(source, one.categories, one.hidden, one.adult);
+    if (!sections.some((section) => section !== "live")) return;
+    viewer.bindTitles([...one.shelves("movie"), ...one.shelves("series")], [...one.hiddenShelves("movie"), ...one.hiddenShelves("series")], [...one.adultShelves("movie"), ...one.adultShelves("series")]);
+  }
+
+  /** Kategori seçimi değişmiş olabilir: kullanıcı değiştirdi, profil değişti ya da yedek geldi. Yalnızca değişen bölüm yeniden kurulur. */
+  function relayout(): void {
+    if (account?.library) bind(account.saved.source, account.library, account.library.arrange(profiles.layout));
   }
 
   /** Listeler, favoriler ya da kalınan yerler değişti. Açık olmayan raflar gösterilirken yenilenir. */
@@ -262,7 +275,8 @@ async function main(): Promise<void> {
 
   const zap = new Zap({
     list: () => live.channels,
-    all: () => account?.library?.categories.flatMap(({ channels }) => channels) ?? [],
+    // Gizli kategorideki favorinin numarası da ekranda yazar.
+    all: () => [...(account?.library?.categories.flatMap(({ channels }) => channels) ?? []), ...viewer.favorites.flatMap(({ channel }) => channel ?? [])],
     current: () => (broadcast.state.kind === "idle" ? undefined : broadcast.state.channel),
     onPreview: (view) => full.preview(view),
     onOpen: watch,
@@ -499,8 +513,13 @@ async function main(): Promise<void> {
 
   const hints = [...(has("ColorF2Yellow") ? [{ color: "sari", label: "Favori" } as const] : []), ...(has("ColorF3Blue") ? [{ color: "mavi", label: "Ara" } as const] : [])];
 
+  /** Görünen ve kullanıcının gizlediği raflar. */
+  const shelfCount = (kind: Kind) => (account?.library?.shelves(kind).length ?? 0) + (account?.library?.hiddenShelves(kind).length ?? 0);
+  const openGroups = () => tabs.go("settings");
+
   const tabs: Tabs = {
-    offered: (tab) => (tab === "movie" || tab === "series" ? (account?.library?.shelves(tab).length ?? 0) > 0 : tab === "home" || account?.library !== undefined),
+    // Rafları gizlenen sekme kalkmaz; yeniden açmanın yolu oradan da geçer.
+    offered: (tab) => (tab === "movie" || tab === "series" ? shelfCount(tab) > 0 : tab === "home" || account?.library !== undefined),
     go: (tab) => {
       if (tab === "search") return search();
       const screen = { home, live, movie: films, series, settings: options }[tab];
@@ -593,6 +612,7 @@ async function main(): Promise<void> {
     continuing: () => viewer.continuing.filter((entry) => entry.kind === kind),
     favorites: () => viewer.favoriteTitles(kind),
     problem: () => account?.library?.archiveProblem(kind) ?? false,
+    allHidden: () => shelfCount(kind) > 0 && account!.library!.shelves(kind).length === 0,
     pictures: posterPictures,
     light,
     playing: () => broadcast.state.kind === "playing",
@@ -620,6 +640,7 @@ async function main(): Promise<void> {
     onFavorite: favorTitle,
     onSearch: search,
     onRetry: () => account && void readArchive(account),
+    onGroups: openGroups,
   });
   const films = shelvesOf("movie");
   const series = shelvesOf("series");
@@ -734,6 +755,7 @@ async function main(): Promise<void> {
     onSearch: search,
     onRetry: () => account && void refresh(account),
     onChangeAccount: () => navigator.open(pairing()),
+    onGroups: openGroups,
   });
 
   const live = liveScreen({
@@ -761,6 +783,7 @@ async function main(): Promise<void> {
       }
     },
     onChangeAccount: () => navigator.open(pairing()),
+    onGroups: openGroups,
   });
 
   /** Hesaba alan ekler. Bu arada hesap değiştiyse eskisi yenisinin üstüne yazılmaz. */
@@ -772,10 +795,6 @@ async function main(): Promise<void> {
 
   function library(mine: NonNullable<typeof account>, saved: LiveList, savedArchive?: Archive): Library {
     const { source } = mine.saved;
-    const bind = () => {
-      viewer.bind(source, one.categories, one.hidden);
-      viewer.bindTitles([...one.shelves("movie"), ...one.shelves("series")], [...one.hiddenShelves("movie"), ...one.hiddenShelves("series")]);
-    };
     const one = new Library({
       source,
       saved,
@@ -790,11 +809,12 @@ async function main(): Promise<void> {
       },
       onChange: () => {
         if (account !== mine) return;
-        bind();
+        bind(source, one, SECTIONS);
         refreshed();
       },
     });
-    bind();
+    one.arrange(profiles.layout);
+    bind(source, one, SECTIONS);
     return one;
   }
 

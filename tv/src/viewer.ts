@@ -37,11 +37,14 @@ interface Item {
   name: string;
 }
 
+/** Kategorinin durumu: görünür, kullanıcı gizledi ya da kapalı bir yetişkin kategorisi. */
+type Place = "shown" | "hidden" | "adult";
+
 interface Found<T extends Item = Item> {
   item: T;
   /** Kategori ya da raf. */
   group: string;
-  hidden: boolean;
+  place: Place;
 }
 
 interface Group<T extends Item> {
@@ -61,10 +64,10 @@ class Index<T extends Item> {
   readonly #groups = new Map<string, Found<T>[]>();
   readonly #names = new Map<string, Map<string, Found<T>[]>>();
 
-  constructor(shown: Group<T>[], hidden: Group<T>[]) {
-    for (const [groups, isHidden] of [[hidden, true], [shown, false]] as const) {
+  constructor(shown: Group<T>[], hidden: Group<T>[], adult: Group<T>[]) {
+    for (const [groups, place] of [[adult, "adult"], [hidden, "hidden"], [shown, "shown"]] as const) {
       for (const { id, items } of groups) {
-        const all = items.map((item) => ({ item, group: id, hidden: isHidden }));
+        const all = items.map((item) => ({ item, group: id, place }));
         for (const found of all) this.#byId.set(found.item.id, found);
         this.#groups.set(id, all);
       }
@@ -104,8 +107,8 @@ export class Viewer {
   readonly #deps: Deps;
   #data: Required<ViewerData>;
   #account = "";
-  #channels = new Index<Channel>([], []);
-  #titles = new Index<Title>([], []);
+  #channels = new Index<Channel>([], [], []);
+  #titles = new Index<Title>([], [], []);
   /** Kayıtların bugünkü listedeki karşılığı. */
   #found = new Map<Mark, Found | undefined>();
   #favorites: ReadonlySet<string> = new Set();
@@ -125,19 +128,19 @@ export class Viewer {
     this.#settle();
   }
 
-  /** Liste yüklendi ya da hesap değişti. */
-  bind(source: Source, shown: Category[], hidden: Category[]): void {
+  /** Liste yüklendi, kategori seçimi ya da hesap değişti. `adult`: kapalı yetişkin kategorileri. */
+  bind(source: Source, shown: Category[], hidden: Category[], adult: Category[]): void {
     const groups = (list: Category[]) => list.map(({ id, channels }) => ({ id, items: channels }));
     this.#account = accountTag(source);
-    this.#channels = new Index(groups(shown), groups(hidden));
+    this.#channels = new Index(groups(shown), groups(hidden), groups(adult));
     this.#found.clear();
     this.#settle();
   }
 
-  /** Film ve dizi rafları yüklendi; iki tür birlikte verilir. */
-  bindTitles(shown: Shelf[], hidden: Shelf[]): void {
+  /** Film ve dizi rafları yüklendi ya da seçim değişti; iki tür birlikte verilir. */
+  bindTitles(shown: Shelf[], hidden: Shelf[], adult: Shelf[]): void {
     const groups = (list: Shelf[]) => list.map(({ id, titles }) => ({ id, items: titles }));
-    this.#titles = new Index(groups(shown), groups(hidden));
+    this.#titles = new Index(groups(shown), groups(hidden), groups(adult));
     this.#found.clear();
     this.#settle();
   }
@@ -179,14 +182,14 @@ export class Viewer {
     this.#change({ recent: [...this.#without(this.#data.recent, channel), this.#mark(channel, this.#data.recent)] });
   }
 
-  /** Eklenme sırasıyla. */
+  /** Eklenme sırasıyla. Kullanıcının gizlediği kategoridekiler de vardır: onları kendisi seçti. */
   get favorites(): Listed[] {
-    return this.#listed(this.#data.favorites);
+    return this.#listed(this.#data.favorites, ["shown", "hidden"]);
   }
 
-  /** En yenisi başta. */
+  /** En yenisi başta. Gizlenen kategoridekiler yoktur. */
   get recent(): Listed[] {
-    return this.#listed(this.#data.recent).reverse();
+    return this.#listed(this.#data.recent, ["shown"]).reverse();
   }
 
   /** Eklenme sırasıyla. */
@@ -251,23 +254,24 @@ export class Viewer {
     return [...this.#replaced(watched, id, (mark) => this.#idOf(mark) === id), this.#mark({ id, name }, watched)];
   }
 
-  /** Gizli kategorideki kanal görünmez; kaydı durur. */
-  #listed(marks: Mark[]): Listed[] {
+  /** Yalnızca bu durumdaki kategorilerin kanalları görünür; ötekilerin kaydı durur. */
+  #listed(marks: Mark[], places: readonly Place[]): Listed[] {
     return marks.flatMap((mark) => {
       if (mark.gone || kindOf(mark.id)) return [];
       const found = this.#find(mark) as Found<Channel> | undefined;
-      if (found?.hidden) return [];
+      if (found && !places.includes(found.place)) return [];
       const entry: Listed = found ? { name: found.item.name, channel: found.item } : { name: mark.name };
       this.#marks.set(entry, mark);
       return [entry];
     });
   }
 
+  /** Kapalı yetişkin rafındaki film görünmez; kaydı durur. */
   #listedTitle(mark: Mark): ListedTitle[] {
     const kind = kindOf(mark.id);
     if (mark.gone || !kind) return [];
     const found = this.#find(mark) as Found<Title> | undefined;
-    if (found?.hidden) return [];
+    if (found?.place === "adult") return [];
     const entry: ListedTitle = found ? { name: found.item.name, title: found.item, kind } : { name: mark.name, kind };
     this.#marks.set(entry, mark);
     return [entry];

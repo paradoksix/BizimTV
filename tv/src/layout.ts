@@ -16,6 +16,8 @@ interface Group {
 }
 
 export interface Arranged<T> {
+  /** Bütün kategoriler, geçerli sırayla. */
+  all: readonly T[];
   shown: T[];
   hidden: T[];
   /** Kapalı yetişkin kategorileri; `hidden`'da yoktur. */
@@ -48,9 +50,9 @@ function dealt<T extends Group>(groups: readonly T[], manual: readonly string[])
 export function arrange<T extends Group>(groups: readonly T[], section: Section, { adult, hidden, sort, manual }: Layout): Arranged<T> {
   const mode = sort[section];
   const ordered = mode === "name" ? groups.toSorted((a, b) => names.compare(a.name, b.name)) : mode === "manual" ? dealt(groups, manual[section]) : groups;
-  const all: Arranged<T> = { shown: [], hidden: [], adult: [] };
-  for (const group of ordered) (group.adult && !adult ? all.adult : hidden.has(group.id) ? all.hidden : all.shown).push(group);
-  return all;
+  const made: Arranged<T> = { all: ordered, shown: [], hidden: [], adult: [] };
+  for (const group of ordered) (group.adult && !adult ? made.adult : hidden.has(group.id) ? made.hidden : made.shown).push(group);
+  return made;
 }
 
 /**

@@ -7,9 +7,9 @@ import type { Listed } from "../viewer.ts";
 import { blankLogo, logoRows } from "./logo.ts";
 import { type Hint, hintBar, menu, type Tab, tabItems, type Tabs } from "./menu.ts";
 import { programmeCard } from "./programme.ts";
-import { isTroubled, troubleItems, troubleText } from "./trouble.ts";
+import { ALL_HIDDEN, groupsItem, isAllHidden, isTroubled, troubleItems, troubleText } from "./trouble.ts";
 
-/** Ekranın gösterdiği liste. `categories` yoksa hesap daha hiç okunamamıştır. */
+/** Ekranın gösterdiği liste. `categories` yoksa hesap daha hiç okunamamıştır; boşsa bütün kategoriler gizlidir. */
 export interface LiveView {
   categories?: Category[];
   favorites: Listed[];
@@ -44,6 +44,8 @@ interface Deps {
   onSearch(): void;
   onRetry(): void;
   onChangeAccount(): void;
+  /** Gizlenen kategorileri açmaya götürür. */
+  onGroups(): void;
 }
 
 export interface LiveScreen extends Screen {
@@ -81,7 +83,7 @@ const TELL_MS = 300;
 const keyOf = ({ name, channel }: Listed): string => channel?.id ?? `?${name}`;
 const same = (a: Listed[], b: Listed[]) => a.length === b.length && a.every(({ name, channel }, i) => name === b[i]!.name && channel === b[i]!.channel);
 
-export function liveScreen({ view, pictures, light, playing, current, isFavorite, programmes, tabs, hints, onOpen, onFavorite, onSearch, onRetry, onChangeAccount }: Deps): LiveScreen {
+export function liveScreen({ view, pictures, light, playing, current, isFavorite, programmes, tabs, hints, onOpen, onFavorite, onSearch, onRetry, onChangeAccount, onGroups }: Deps): LiveScreen {
   let column: "menu" | "groups" | "channels" = "channels";
   let groups: Group[] = [];
   let group: Group | undefined;
@@ -102,6 +104,7 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
   const top = menu([
     ...tabItems("live", { ...tabs, go: leave }, () => void (group && enter())),
     ...troubleItems(view, onRetry, onChangeAccount),
+    groupsItem(() => isAllHidden(view()), onGroups),
   ]);
   const groupHost = make("kategoriler");
   const channelHost = make("kanallar");
@@ -166,9 +169,9 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
     if (!el.hidden) logos.settle();
   }
 
-  /** Kanal sütununa geçer; boş listede kategoride kalır. */
+  /** Kanal sütununa geçer; boş listede kategoride kalır. Gösterecek kategori yoksa onları açan düğmeye gider. */
   const enter = () => {
-    column = rows.length > 0 ? "channels" : "groups";
+    column = rows.length > 0 ? "channels" : isAllHidden(view()) ? "menu" : "groups";
   };
 
   function draw(): void {
@@ -176,8 +179,9 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
     groupHost.hidden = channelHost.hidden = keys.hidden = !listed;
     el.classList.toggle("bos", !listed);
     const { status } = top;
-    status.textContent = troubleText(view());
-    status.hidden = !isTroubled(view());
+    const troubled = isTroubled(view());
+    status.textContent = troubled ? troubleText(view()) : ALL_HIDDEN;
+    status.hidden = !troubled && !isAllHidden(view());
     empty.hidden = !listed || rows.length > 0;
     empty.textContent = group?.empty ?? "";
     if (!listed) column = "menu";
@@ -198,15 +202,15 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
   function update(): void {
     const first = !group;
     const { categories, favorites, recent } = view();
-    groups = categories?.length ? [
+    groups = categories ? [
       { id: FAVORITES, name: "Favoriler", rows: () => view().favorites, empty: "Bir kanalda sarı tuşa basın ya da denetimlerden Favori’yi seçin" },
       { id: RECENT, name: "Son izlenenler", rows: () => view().recent, empty: "İzlediğiniz kanallar burada görünür" },
       ...categories.map(({ id, name, channels }) => ({ id, name, rows: () => channels.map((channel) => ({ name: channel.name, channel })) })),
     ] : [];
     const wanted = group?.id ?? (favorites.length > 0 ? FAVORITES : undefined);
     const found = groups.findIndex(({ id }) => id === wanted);
-    // Kategori kalktıysa sağlayıcının ilk kategorisi açılır.
-    const place = found >= 0 ? found : Math.min(2, groups.length - 1);
+    // Kategori kalktıysa ilk kategori açılır.
+    const place = found >= 0 ? found : groups.length > 2 ? 2 : 0;
     const next = groups[place];
     groupList.set(groups, Math.max(0, place));
 
@@ -237,8 +241,12 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
       return true;
     }
     if (column === "menu") {
-      if (pressed === "down" && group) enter();
-      else top.press(pressed);
+      if (pressed === "down" && group) {
+        enter();
+        if (column === "menu") column = "groups";
+      } else {
+        top.press(pressed);
+      }
       draw();
       return true;
     }

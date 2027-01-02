@@ -2,6 +2,7 @@ import { expect, test, vi } from "vitest";
 import { parseSource } from "../../src/core/source.ts";
 import type { Account, Fetch, M3uSource, XtreamSource } from "../../src/core/types.ts";
 import { viaPanel, xtream } from "../../test/core/helpers.ts";
+import type { Layout } from "../src/layout.ts";
 import { connect, Library, streams, tvFetch } from "../src/library.ts";
 import type { Archive, LiveList } from "../src/types.ts";
 
@@ -32,7 +33,7 @@ test("liste gelir; yetişkin kategorisi yok, numara sağlayıcının sırası", 
   expect([one.categories, one.at]).toEqual([[], undefined]);
   await one.refresh();
   expect(one.categories.map(({ name }) => name)).toEqual(["Ulusal Kanallar", "Spor", "Haber", "Çocuk & Aile"]);
-  expect(one.hidden.map(({ name }) => name)).toEqual(["Yetişkin"]);
+  expect([one.hidden, one.adult.map(({ name }) => name)]).toEqual([[], ["Yetişkin"]]);
   expect(one.categories[1]!.channels.map(({ name, no }) => [name, no])).toEqual([["ŞİMŞEK SPOR HD", 4], ["Spor Yedek", 8]]);
   expect([kept.length, changes(), one.problem]).toEqual([1, 1, undefined]);
   expect(one.at).toBeGreaterThan(Date.now() - 5_000);
@@ -157,12 +158,12 @@ test("film ve diziler kanallardan sonra gelir; yetişkin rafı ayrı durur", asy
   await one.refreshArchive();
   expect([changes(), archives.length]).toEqual([2, 1]);
   expect([names(one, "movie"), names(one, "series")]).toEqual([["Klasikler", "Yerli"], ["Yerli"]]);
-  expect(one.hiddenShelves("movie").map(({ name }) => name)).toEqual(["Yetişkin Filmler"]);
-  expect(one.hiddenShelves("series")).toEqual([]);
+  expect(one.adultShelves("movie").map(({ name }) => name)).toEqual(["Yetişkin Filmler"]);
+  expect([one.hiddenShelves("movie"), one.adultShelves("series")]).toEqual([[], []]);
   expect(archives[0]!.at).toBeGreaterThan(Date.now() - 5_000);
   // Kayıttan açılınca istek beklenmez
   const again = library(xtream(), viaPanel, undefined, archives[0]);
-  expect([names(again.one, "movie"), again.one.hiddenShelves("movie").length]).toEqual([["Klasikler", "Yerli"], 1]);
+  expect([names(again.one, "movie"), again.one.adultShelves("movie").length]).toEqual([["Klasikler", "Yerli"], 1]);
 });
 
 test("kanallar okunamasa da film ve diziler denenir", async () => {
@@ -314,4 +315,68 @@ test("aşırı uzun kimlik alınmaz, çok büyük ayrıntı okunmaz", async () =
   expect((await one.info(dizi1)).episodes!.map((episode) => episode.id)).toEqual(["7"]);
   pad = "A".repeat(5 * 1024 * 1024);
   await expect(one.info({ ...dizi1, id: "d2" })).rejects.toMatchObject({ code: "too_large" });
+});
+
+// Kategori seçimi
+
+const plain = (change: Partial<Layout> = {}): Layout => ({
+  adult: false, hidden: new Set(), sort: { live: "provider", movie: "provider", series: "provider" }, manual: { live: [], movie: [], series: [] }, ...change,
+});
+async function full() {
+  const { one } = library();
+  await Promise.all([one.refresh(), one.refreshArchive()]);
+  const idOf = (name: string) => [...one.categories, ...one.adult, ...one.shelves("movie"), ...one.shelves("series"), ...one.adultShelves("movie")].find((group) => group.name === name)!.id;
+  return { one, idOf };
+}
+const live = (one: Library) => one.categories.map(({ name }) => name);
+
+test("yalnızca değişen bölüm yeniden kurulur", async () => {
+  const { one, idOf } = await full();
+  expect(one.arrange(plain())).toEqual([]);
+  const { categories } = one;
+  const dizi = one.shelves("series");
+  const hidden = new Set([idOf("Klasikler")]);
+  expect(one.arrange(plain({ hidden }))).toEqual(["movie"]);
+  expect([names(one, "movie"), one.hiddenShelves("movie").map(({ name }) => name)]).toEqual([["Yerli"], ["Klasikler"]]);
+  expect([one.categories === categories, one.shelves("series") === dizi]).toEqual([true, true]);
+  expect(one.arrange(plain({ hidden: new Set(hidden) }))).toEqual([]);
+  expect(one.arrange(plain({ sort: { live: "name", movie: "provider", series: "provider" } }))).toEqual(["live", "movie"]);
+  expect(live(one)).toEqual(["Çocuk & Aile", "Haber", "Spor", "Ulusal Kanallar"]);
+});
+
+test("gizlenen kategorinin kanalı listede yoktur, ötekilerin numarası değişmez", async () => {
+  const { one, idOf } = await full();
+  one.arrange(plain({ hidden: new Set([idOf("Ulusal Kanallar")]) }));
+  expect([live(one), one.hidden.map(({ name }) => name)]).toEqual([["Spor", "Haber", "Çocuk & Aile"], ["Ulusal Kanallar"]]);
+  expect(one.categories[0]!.channels.map(({ no }) => no)).toEqual([4, 8]);
+});
+
+test("seçim, yenilenen listede de geçerlidir", async () => {
+  const { one, idOf } = await full();
+  one.arrange(plain({ adult: true, hidden: new Set([idOf("Spor"), idOf("Klasikler")]) }));
+  await Promise.all([one.refresh(), one.refreshArchive()]);
+  expect([live(one), names(one, "movie"), one.adult]).toEqual([["Ulusal Kanallar", "Haber", "Çocuk & Aile", "Yetişkin"], ["Yerli", "Yetişkin Filmler"], []]);
+});
+
+test("yeni filmlere gizli raftan ve kapalı yetişkin rafından film girmez", async () => {
+  const { one, idOf } = await full();
+  const fresh = () => one.fresh(20).map(({ name }) => name);
+  expect(fresh()).not.toContain("Gece Filmi (2001)");
+  expect(fresh()).toContain("Yaşayan Ölülerin Gecesi (1968) [Altyazılı]");
+  one.arrange(plain({ adult: true, hidden: new Set([idOf("Klasikler")]) }));
+  expect(fresh()).toContain("Gece Filmi (2001)");
+  expect(fresh()).not.toContain("Yaşayan Ölülerin Gecesi (1968) [Altyazılı]");
+});
+
+test("kategorilerin bütünü: geçerli sırayla, gizliler içinde, kapalı yetişkinler dışında", async () => {
+  const { one, idOf } = await full();
+  const spor = idOf("Spor");
+  one.arrange(plain({ hidden: new Set([spor]), sort: { live: "manual", movie: "provider", series: "provider" }, manual: { live: [spor, idOf("Haber")], movie: [], series: [] } }));
+  expect(one.groups("live").map(({ name, count, hidden }) => [name, count, hidden])).toEqual([["Ulusal Kanallar", 3, false], ["Spor", 2, true], ["Haber", 1, false], ["Çocuk & Aile", 1, false]]);
+  expect(one.groups("movie").map(({ name, count, adult }) => [name, count, adult])).toEqual([["Klasikler", 2, false], ["Yerli", 2, false]]);
+  // Taşırken yazılan sırada kapalı yetişkinlerin yeri de durur
+  expect(one.order("live")).toEqual([idOf("Ulusal Kanallar"), spor, idOf("Haber"), idOf("Çocuk & Aile"), idOf("Yetişkin")]);
+  one.arrange(plain({ adult: true }));
+  expect(one.groups("movie").map(({ name, adult }) => [name, adult])).toEqual([["Klasikler", false], ["Yerli", false], ["Yetişkin Filmler", true]]);
+  expect(one.groups("series").map(({ id }) => id)).toEqual(one.order("series"));
 });

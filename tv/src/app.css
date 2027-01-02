@@ -178,7 +178,7 @@ body.oynuyor { background: transparent; }
 .vitrin .dugmeler { margin: 28px 0 0 -4px; }
 .ana .raflar { transform: translateY(270px); transition: transform .2s ease-out; }
 .ana.raflarda .raflar { transform: none; }
-.bos .genis, .bos .vitrin, .bos .ana-perdesi { display: none; }
+.bos .genis, .bos .vitrin, .bos .ana-perdesi, .raf-ekrani.bos .ust-bilgi { display: none; }
 .kanal-karti { position: absolute; left: 0; top: 0; width: 220px; }
 .kanal-karti .logo { width: 220px; height: 124px; border-radius: 16px; }
 .kanal-karti .logo[data-harf]::before { font-size: 44px; }

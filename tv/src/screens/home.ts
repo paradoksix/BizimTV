@@ -9,7 +9,7 @@ import type { LiveView } from "./live.ts";
 import { menu, tabItems, type Tabs } from "./menu.ts";
 import { posters, titleParts, wideImage } from "./poster.ts";
 import { episodeName, leftText } from "./title.ts";
-import { isTroubled, troubleItems, troubleText } from "./trouble.ts";
+import { ALL_HIDDEN, isAllHidden, isTroubled, troubleItems, troubleText } from "./trouble.ts";
 
 interface Deps {
   tabs: Tabs;
@@ -38,6 +38,8 @@ interface Deps {
   onSearch(): void;
   onRetry(): void;
   onChangeAccount(): void;
+  /** Gizlenen kategorileri açmaya götürür. */
+  onGroups(): void;
 }
 
 type Item = { key: string; entry: ListedTitle; channel?: undefined } | { key: string; channel: Channel; entry?: undefined };
@@ -135,8 +137,9 @@ export function homeScreen(deps: Deps): Screen & { update(): void } {
   function drawHero(): void {
     const title = heroTitle();
     const channel = latest?.channel;
-    name.textContent = title ? titleParts(title).name : channel ? channel.name : "Kanallarınız hazır";
-    button.textContent = latest ? (channel ? "İzle" : "Devam et") : newest ? "Ayrıntılar" : "Kanallara göz at";
+    const closed = isAllHidden(deps.view());
+    name.textContent = title ? titleParts(title).name : channel ? channel.name : closed ? ALL_HIDDEN : "Kanallarınız hazır";
+    button.textContent = latest ? (channel ? "İzle" : "Devam et") : newest ? "Ayrıntılar" : closed ? "Kategorileri aç" : "Kanallara göz at";
     const key = title?.title?.id ?? channel?.id ?? "";
     if (latest?.entry) {
       const { progress } = latest.entry;
@@ -168,7 +171,7 @@ export function homeScreen(deps: Deps): Screen & { update(): void } {
 
   function draw(): void {
     const view = deps.view();
-    const listed = Boolean(view.categories?.length) && !view.restoring;
+    const listed = view.categories !== undefined && !view.restoring;
     // Liste ilk kez geldi: odak düğmelerden ana sayfanın kendisine iner.
     if (listed && el.classList.contains("bos")) focus = "hero";
     if (!listed) focus = "menu";
@@ -251,6 +254,7 @@ export function homeScreen(deps: Deps): Screen & { update(): void } {
     if (latest?.channel) deps.onChannel(latest.channel, false);
     else if (latest?.entry) resume(latest.entry);
     else if (newest?.title) deps.onTitle(newest.title);
+    else if (isAllHidden(deps.view())) deps.onGroups();
     else deps.onBrowse();
   }
 

@@ -5,6 +5,7 @@ import { PosterRow } from "../poster-row.ts";
 import type { ListedTitle } from "../viewer.ts";
 import { hintBar, type Hint, menu, tabItems, type Tabs } from "./menu.ts";
 import { keyOf, posters, titleParts } from "./poster.ts";
+import { ALL_HIDDEN, groupsItem } from "./trouble.ts";
 
 interface Row {
   id: string;
@@ -29,6 +30,8 @@ interface Deps {
   favorites(): ListedTitle[];
   /** Son okuma başarısız; raflar eskisidir. */
   problem(): boolean;
+  /** Raf var ama hepsi gizli. */
+  allHidden(): boolean;
   pictures: Pictures;
   light: Light;
   /** Arkada yayın sürüyorsa ışık çizilmez. */
@@ -43,6 +46,8 @@ interface Deps {
   onFavorite(entry: ListedTitle): void;
   onSearch(): void;
   onRetry(): void;
+  /** Gizlenen kategorileri açmaya götürür. */
+  onGroups(): void;
 }
 
 /** Bir rafın boyu; `app.css` ile aynıdır. */
@@ -69,6 +74,7 @@ export function shelvesScreen(deps: Deps): Screen & { update(): void } {
   const top = menu([
     ...tabItems(kind, deps.tabs, () => (inMenu = false)),
     { label: "Yeniden dene", action: true, shown: deps.problem, run: deps.onRetry },
+    groupsItem(deps.allHidden, deps.onGroups),
   ]);
   const name = make("baslik iki-satir");
   const about = make("ust-not");
@@ -120,7 +126,8 @@ export function shelvesScreen(deps: Deps): Screen & { update(): void } {
     });
     strip.style.transform = `translateY(${-index * ROW_HEIGHT}px)`;
     if (rows.length === 0) inMenu = true;
-    top.status.textContent = deps.problem() ? `${kind === "movie" ? "Film" : "Dizi"} listesi yenilenemedi` : "";
+    el.classList.toggle("bos", rows.length === 0);
+    top.status.textContent = deps.problem() ? `${kind === "movie" ? "Film" : "Dizi"} listesi yenilenemedi` : deps.allHidden() ? ALL_HIDDEN : "";
     top.activate(inMenu);
     const entry = film();
     const parts = entry && titleParts(entry);

@@ -44,6 +44,7 @@ async function phone() {
 
 async function run() {
   const { build } = await import("../../derle.mjs");
+  const { refId } = await import("../../../src/core/text.ts");
   const out = mkdtempSync(join(tmpdir(), "vitv-"));
   build({ server: SITE, out });
   const measured = mkdtempSync(join(tmpdir(), "vitv-olcum-"));
@@ -3112,6 +3113,128 @@ async function run() {
     await late.close();
   }
 
+  /** Kasadaki profillerin kategori seçimini değiştirir ve uygulamayı yeniden açar. `choices`: profilin adı ve ayarları. */
+  async function choosing(one, choices) {
+    await one.page.waitForTimeout(200); // süren kayıtlar bitsin
+    await one.page.evaluate(async (all) => {
+      const wait = (request) => new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+      const database = await wait(indexedDB.open("vitv"));
+      const store = () => database.transaction("kayit", "readwrite").objectStore("kayit");
+      const key = await wait(store().get("anahtar"));
+      const how = (iv, name) => ({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode(name) });
+      const read = async (name) => { const { iv, data } = await wait(store().get(name)); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt(how(iv, name), key, data))); };
+      const [shared, parts] = [await read("ortak"), await read("profiller")];
+      for (const { id, name, gone } of shared.profiles) {
+        if (gone || !all[name]) continue;
+        parts[id] = { ...parts[id], prefs: { ...parts[id].prefs, ...Object.fromEntries(Object.entries(all[name]).map(([pref, value]) => [pref, { value, at: Date.now() }])) } };
+      }
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const data = await crypto.subtle.encrypt(how(iv, "profiller"), key, new TextEncoder().encode(JSON.stringify(parts)));
+      await wait(store().put({ iv, data }, "profiller"));
+      database.close();
+    }, choices);
+    await one.open();
+  }
+  const hiding = (...groups) => Object.fromEntries(groups.map(([name, kind]) => [`hide-${refId(name, kind)}`, true]));
+  const groupNames = (one) => one.page.evaluate(() => [...document.querySelectorAll(".kategoriler .kategori")].map((el) => el.textContent));
+  const shelfNames = (one) => one.page.evaluate(() => [...document.querySelectorAll(".raf-ekrani:not(.ana):not([hidden]) .raf-adi")].map((el) => el.textContent));
+
+  /** Her profil kendi kategorilerini görür; hepsi gizliyken ekranlar boş kalmaz. */
+  async function ownCategories() {
+    const one = await atHome("kullanici", withPosters);
+    const { page, key, sees, focused, later, text, shot } = one;
+    const ALWAYS = ["Favoriler", "Son izlenenler"];
+    const fresh = () => page.evaluate(() => [...document.querySelectorAll(".ana .raf")].filter((el) => el.querySelector(".raf-adi").textContent === "Yeni filmler").flatMap((el) => [...el.querySelectorAll(".afis")].map((card) => card.getAttribute("aria-label") ?? card.innerText.trim())).join("|"));
+    const find = async (query) => {
+      await tab(one, "Ara");
+      await focused("ara");
+      await page.evaluate((value) => { document.activeElement.value = value; document.activeElement.dispatchEvent(new Event("input")); }, query);
+      await later(200);
+    };
+    await archived(one);
+    await toLive(one);
+    await focused("TRT 1");
+    await key("yellow");
+    await tab(one, "Ana sayfa");
+    await toPeople(one);
+    await addPerson(one, "Ayşe");
+    await choosing(one, { "Profil 1": hiding(["Ulusal Kanallar"], ["Klasikler", "movie"]), Ayşe: { ...hiding(["Spor"], ["Yerli", "movie"]), "sort-live": "name" } });
+
+    // Birinci profil: gizlenen yalnızca listelerden kalkar, favorisi durur
+    await homeReady(one);
+    await sees("Favori kanallar");
+    assert.doesNotMatch(await fresh(), /Yaşayan/);
+    await toLive(one);
+    await focused("1 TRT 1"); // favorilerde açılır
+    assert.deepEqual(await groupNames(one), [...ALWAYS, "Spor", "Haber", "Çocuk & Aile"]);
+    await tab(one, "Filmler");
+    await focused("Yılsız Film");
+    assert.deepEqual(await shelfNames(one), ["Yerli"]);
+    await find("trt");
+    await sees("Bulunamadı");
+    await key("cancel");
+    await find("yaşayan");
+    await sees("Bulunamadı");
+    await key("cancel");
+
+    // Öteki profile geçilince her ekran hemen uyar
+    await tab(one, "Ana sayfa");
+    await toPeople(one);
+    await key("right");
+    await focused("Ayşe");
+    await key("ok");
+    await homeReady(one);
+    assert.doesNotMatch(await fresh(), /Yılsız|Traktörü/);
+    assert.match(await fresh(), /Yaşayan/);
+    await toLive(one);
+    await focused("6 Çizgi Kuşağı");
+    assert.deepEqual(await groupNames(one), [...ALWAYS, "Çocuk & Aile", "Haber", "Ulusal Kanallar"]);
+    await tab(one, "Filmler");
+    assert.deepEqual(await shelfNames(one), ["Klasikler"]);
+    await find("trt");
+    await sees("TRT 1");
+    await key("cancel");
+
+    // Hepsi gizli: neden boş olduğu ve nereden açılacağı yazar
+    await tab(one, "Ana sayfa");
+    await choosing(one, { "Profil 1": hiding(["Spor"], ["Haber"], ["Çocuk & Aile"], ["Yerli", "movie"]), Ayşe: hiding(["Haber"], ["Ulusal Kanallar"], ["Çocuk & Aile"], ["Klasikler", "movie"], ["Yerli", "series"]) });
+    await homeReady(one);
+    await focused("Kategorileri aç");
+    await sees("Bütün kategoriler gizli");
+    assert.match(await text(), /Canlı TV\s+Filmler\s+Diziler/);
+    await shot("80-ana-sayfa-hepsi-gizli");
+    await tab(one, "Canlı TV");
+    await focused("Kategorileri aç");
+    await sees("Bütün kategoriler gizli");
+    assert.deepEqual(await groupNames(one), ALWAYS);
+    assert.equal(await page.evaluate(() => document.querySelector(".canli .ilerleme").checkVisibility()), false); // programı olan kanal yok
+    await shot("81-canli-hepsi-gizli");
+    await key("down");
+    await focused("Favoriler");
+    await key("down");
+    await focused("Son izlenenler");
+    for (const name of ["Filmler", "Diziler"]) {
+      await tab(one, name);
+      await focused("Kategorileri aç");
+      await sees("Bütün kategoriler gizli");
+      await shot("82-filmler-hepsi-gizli");
+    }
+    await key("ok");
+    await focused("Sonraki bölümü kendiliğinden aç");
+    await key("back");
+
+    // Favorisi olan profilde favoriler yine açılır
+    await toPeople(one);
+    await key("left");
+    await key("ok");
+    await homeReady(one);
+    await sees("Favori kanallar");
+    await tab(one, "Canlı TV");
+    await focused("1 TRT 1");
+    await sees("Bütün kategoriler gizli");
+    await one.close();
+  }
+
   /** Ayarlar'da `name` satırına iner. */
   async function setting(one, name) {
     await tab(one, "Ayarlar");
@@ -3302,7 +3425,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   const first = chosen(wholeWay, lostAnswer);
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people);
+  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people, ownCategories);
   const mine = queue.splice(0).filter((_, i) => i % PARTS === PART - 1);
   queue.push(...mine);
   if (PART === PARTS) for (const trial of first) await timed(trial);

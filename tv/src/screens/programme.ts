@@ -10,6 +10,7 @@ export const hoursOf = ({ start, end }: Programme): string => `${clock.format(st
 export function progressBar(): { el: HTMLElement; show(programme: Programme | undefined): void } {
   const filled = make("ilerleme-dolu");
   const el = make("ilerleme", "", filled);
+  el.hidden = true;
   return {
     el,
     show: (programme) => {

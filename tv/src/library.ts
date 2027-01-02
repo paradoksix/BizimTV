@@ -4,7 +4,8 @@ import { type Episode, fetchFilmInfo, fetchSeriesInfo, fetchShelves, type Info }
 import { parseM3u } from "../../src/core/m3u.ts";
 import type { Account, Category, Channel, Fetch, Format, Kind, Shelf, Source, Title, XtreamSource } from "../../src/core/types.ts";
 import { fetchAccount, fetchLive, liveUrl } from "../../src/core/xtream.ts";
-import type { Archive, LiveList } from "./types.ts";
+import { arrange, type Arranged, type Layout } from "./layout.ts";
+import type { Archive, LiveList, Section } from "./types.ts";
 
 /**
  * Sağlayıcıya giden istek. Başlık gönderilmez: tarayıcı kendi kimliğini yazar, ön istek de gerekmez.
@@ -132,12 +133,31 @@ function boundedInfo({ plot, cast, genres, background, runtime, episodes, ...res
 }
 
 const KINDS = ["movie", "series"] as const;
+export const SECTIONS: readonly Section[] = ["live", ...KINDS];
+
+/** Seçim yapılmamış hâli: sağlayıcının sırası, yetişkinler kapalı. */
+const PLAIN: Layout = { adult: false, hidden: new Set(), sort: { live: "provider", movie: "provider", series: "provider" }, manual: { live: [], movie: [], series: [] } };
+
+/** Bir kategorinin ayarlardaki satırı. */
+export interface GroupInfo {
+  id: string;
+  name: string;
+  /** Kanal, film ya da dizi sayısı. */
+  count: number;
+  hidden: boolean;
+  adult: boolean;
+}
+
+const nothing = { all: [], shown: [], hidden: [], adult: [] };
+const equal = <T>(a: Arranged<T>, b: Arranged<T>): boolean =>
+  (["shown", "hidden", "adult"] as const).every((part) => a[part].length === b[part].length && a[part].every((group, i) => group === b[part][i]));
 
 export class Library {
   readonly #options: Options;
   #list: LiveList | undefined;
-  #shown: Category[] = [];
-  #hidden: Category[] = [];
+  #layout = PLAIN;
+  #live: Arranged<Category> = nothing;
+  readonly #shelves: Record<Kind, Arranged<Shelf>> = { movie: nothing, series: nothing };
   #problem: ErrorCode | undefined;
   #refreshing: Promise<void> | undefined;
   #archive: Archive | undefined;
@@ -148,18 +168,57 @@ export class Library {
 
   constructor(options: Options) {
     this.#options = options;
-    this.#take(options.saved);
+    this.#list = options.saved;
     this.#archive = options.savedArchive;
+    this.arrange(PLAIN);
   }
 
-  /** Yetişkin kategorileri burada yoktur. */
+  /** Kategorileri profilin seçimine göre dizer; içeriği değişen bölümleri döndürür. Değişmeyen bölüm aynı nesne kalır. */
+  arrange(layout: Layout): readonly Section[] {
+    this.#layout = layout;
+    return SECTIONS.filter((section) => this.#place(section));
+  }
+
+  #place(section: Section): boolean {
+    if (section === "live") {
+      const next = arrange(this.#list?.categories ?? [], section, this.#layout);
+      const same = equal(this.#live, next);
+      this.#live = same ? { ...this.#live, all: next.all } : next;
+      return !same;
+    }
+    const next = arrange(this.#archive?.shelves[section] ?? [], section, this.#layout);
+    const same = equal(this.#shelves[section], next);
+    this.#shelves[section] = same ? { ...this.#shelves[section], all: next.all } : next;
+    return !same;
+  }
+
+  /** Görünen kategoriler. */
   get categories(): Category[] {
-    return this.#shown;
+    return this.#live.shown;
   }
 
-  /** Yetişkin kategorileri. */
+  /** Kullanıcının gizledikleri. */
   get hidden(): Category[] {
-    return this.#hidden;
+    return this.#live.hidden;
+  }
+
+  /** Kapalı yetişkin kategorileri. */
+  get adult(): Category[] {
+    return this.#live.adult;
+  }
+
+  /** Sağlayıcının verdiği her kategori, geçerli sırayla. Gizliler içindedir, kapalı yetişkinler değildir. */
+  groups(section: Section): GroupInfo[] {
+    const rows = section === "live"
+      ? this.#live.all.map((group) => ({ group, count: group.channels.length }))
+      : this.#shelves[section].all.map((group) => ({ group, count: group.titles.length }));
+    const { adult: open, hidden } = this.#layout;
+    return rows.flatMap(({ group: { id, name, adult }, count }) => (adult && !open ? [] : [{ id, name, count, hidden: hidden.has(id), adult }]));
+  }
+
+  /** Bütün kimlikler, kapalı yetişkinler dahil: taşırken yazılan sırada onların yeri de durur. */
+  order(section: Section): string[] {
+    return (section === "live" ? this.#live : this.#shelves[section]).all.map(({ id }) => id);
   }
 
   get account(): Account | undefined {
@@ -184,7 +243,8 @@ export class Library {
     let list: LiveList | undefined;
     try {
       list = await read(source, fetch, now());
-      this.#take(list);
+      this.#list = list;
+      this.#place("live");
       this.#problem = undefined;
     } catch (error) {
       this.#problem = error instanceof SourceError ? error.code : "bad_response";
@@ -194,9 +254,9 @@ export class Library {
     if (list) await save(list).catch(() => {});
   }
 
-  /** Yetişkin rafları burada yoktur. */
+  /** Görünen raflar. */
   shelves(kind: Kind): Shelf[] {
-    return this.#archive?.shelves[kind]?.filter(({ adult }) => !adult) ?? [];
+    return this.#shelves[kind].shown;
   }
 
   /** En son eklenen filmler, yeniden eskiye. */
@@ -205,9 +265,14 @@ export class Library {
     return newest.sort((a, b) => b.added - a.added).slice(0, count);
   }
 
-  /** Yetişkin rafları. */
+  /** Kullanıcının gizledikleri. */
   hiddenShelves(kind: Kind): Shelf[] {
-    return this.#archive?.shelves[kind]?.filter(({ adult }) => adult) ?? [];
+    return this.#shelves[kind].hidden;
+  }
+
+  /** Kapalı yetişkin rafları. */
+  adultShelves(kind: Kind): Shelf[] {
+    return this.#shelves[kind].adult;
   }
 
   /** Son okuma başarısız; raflar eskisidir. */
@@ -228,6 +293,7 @@ export class Library {
     const read = KINDS.filter((kind) => found[kind]);
     for (const kind of read) found[kind] = boundedShelves(found[kind]!);
     const archive = read.length > 0 ? (this.#archive = { at: now(), shelves: { ...this.#archive?.shelves, ...found } }) : undefined;
+    for (const kind of read) this.#place(kind);
     onChange();
     if (archive) await saveArchive(archive).catch(() => {});
   }
@@ -256,12 +322,6 @@ export class Library {
     } catch (error) {
       throw error instanceof SourceError ? error : new SourceError("bad_response");
     }
-  }
-
-  #take(list: LiveList | undefined): void {
-    this.#list = list;
-    this.#shown = list?.categories.filter(({ adult }) => !adult) ?? [];
-    this.#hidden = list?.categories.filter(({ adult }) => adult) ?? [];
   }
 }
 
