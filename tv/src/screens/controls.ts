@@ -143,7 +143,7 @@ export function playerControls({ pictures, isFavorite, programmes, hasPrevious, 
         if (menu.isOpen) return close();
         choose(wanted, true);
       } else if (menu.isOpen) {
-        if (menu.press(action)) return close();
+        if (menu.press(action, false)) return close();
       } else if (action === "left" || action === "right") {
         chosen = Math.max(0, Math.min(chosen + (action === "right" ? 1 : -1), offered().length - 1));
       } else if (action === "ok") {

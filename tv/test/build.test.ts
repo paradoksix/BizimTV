@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { build } from "../derle.mjs";
+import { FONTS } from "../src/screens/subtitle-look.ts";
 
 const fresh = () => mkdtempSync(join(tmpdir(), "vitv-"));
 const config = readFileSync(new URL("../uygulama/config.xml", import.meta.url), "utf8");
@@ -14,9 +15,31 @@ test("uygulama tek dosyaya derlenir, sunucunun adresi içindedir", () => {
   expect(code).toContain("https://sunucu.example");
   expect(code).not.toContain("sunucu.example/\"");
   expect(code).not.toMatch(/^\s*(import|export)\b/m);
-  expect(readdirSync(join(out, "yazi")).sort()).toEqual(["LISANS.txt", "latin-ext.woff2", "latin.woff2"]);
   const size = readdirSync(out, { recursive: true }).reduce((sum, name) => sum + statSync(join(out, String(name))).size, 0);
   expect(size).toBeLessThan(5 * 1024 * 1024);
+});
+
+test("altyazının yazı tipleri Türkçe harfleriyle ve lisanslarıyla pakete girer", () => {
+  const out = fresh();
+  build({ server: "https://sunucu.example", out });
+  const css = readFileSync(join(out, "app.css"), "utf8");
+  const faces = [...css.matchAll(/@font-face \{[^}]*\}/g)].map(([face]) => ({
+    family: /font-family: ["']([^"']+)/.exec(face)![1]!,
+    file: /url\(yazi\/([\w-]+\.woff2)\)/.exec(face)?.[1],
+    ranges: /unicode-range: ([^;]+)/.exec(face)![1]!.split(", ").map((range) => range.replace("U+", "").split("-").map((at) => parseInt(at, 16))),
+  }));
+  const files = readdirSync(join(out, "yazi")).filter((name) => name !== "LISANS.txt");
+  expect(faces.map(({ file }) => file).sort()).toEqual(files.sort());
+  const license = readFileSync(join(out, "yazi/LISANS.txt"), "utf8");
+  for (const [key, { family, name }] of Object.entries(FONTS)) {
+    const wanted = /"([^"]+)"/.exec(family)?.[1];
+    if (!wanted) continue; // TV'nin kendi yazısı
+    const mine = faces.filter((face) => face.family === wanted);
+    for (const letter of "ğĞşŞıİöÖüÜçÇa1’") expect(mine.some(({ ranges }) => ranges.some(([from, to = from]) => letter.codePointAt(0)! >= from! && letter.codePointAt(0)! <= to!)), `${key} ${letter}`).toBe(true);
+    if (key !== "vitv") expect(license).toContain(`== ${name}`);
+  }
+  expect(license.match(/SIL OPEN FONT LICENSE/gi)!.length).toBeGreaterThanOrEqual(13);
+  expect(license).toMatch(/Bitstream/);
 });
 
 test("sunucuya yalnızca https ile gidilir; yerel deneme dışında", () => {

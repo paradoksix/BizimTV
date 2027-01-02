@@ -110,9 +110,9 @@ export function settingsScreen(deps: Deps): Screen & { update(): void } {
   return {
     el,
     update: draw,
-    press: (action) => {
+    press: (action, held) => {
       if (looks.isOpen) {
-        looks.press(action);
+        looks.press(action, held);
       } else if (action === "back") {
         return false;
       } else if (inMenu) {

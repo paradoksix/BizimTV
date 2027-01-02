@@ -229,7 +229,7 @@ export function filmScreen(deps: Deps): FilmScreen {
     open = true;
     clearTimeout(closing);
     // Yazılan süre yarıda kaybolmasın.
-    if (!(current.kind === "playing" && current.paused) && !entry) closing = setTimeout(close, [OPEN_MS, CHOOSING_MS, TUNING_MS][menu.level]);
+    if (!(current.kind === "playing" && current.paused) && !entry) closing = setTimeout(close, [OPEN_MS, CHOOSING_MS, TUNING_MS][Math.min(menu.level, 2)]);
   }
 
   /** Gidilecek süreyi sorar. */
@@ -317,7 +317,7 @@ export function filmScreen(deps: Deps): FilmScreen {
       return true;
     }
     if (menu.isOpen) {
-      if (menu.press(action)) close();
+      if (menu.press(action, held)) close();
       else touch();
       return true;
     }

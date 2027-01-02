@@ -3,11 +3,12 @@
  *   node tv/derle.mjs [--deneme] [--sunucu <adres>] [--cikti <klasör>]
  * Sunucunun adresi depoda durmaz; `--sunucu` verilmezse git'in görmediği tv/yerel.json'dan okunur.
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { buildSync } from "esbuild";
+import { subtitleFonts } from "./yazi-tipleri.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const PROJECT = join(HERE, "uygulama");
@@ -28,6 +29,8 @@ function readServer(server, local) {
 /** @param {{ server?: string, trial?: boolean, out?: string, local?: string }} [options] */
 export function build({ server, trial = false, out = PROJECT, local = join(HERE, "yerel.json") } = {}) {
   const origin = readServer(server, local);
+  // Önceki derlemenin artık kullanılmayan yazı tipi pakete girmesin.
+  rmSync(join(out, "yazi"), { recursive: true, force: true });
   mkdirSync(join(out, "yazi"), { recursive: true });
   if (out !== PROJECT) for (const name of ["config.xml", "icon.png", "tizen_web_project.yaml"]) cpSync(join(PROJECT, name), join(out, name));
   // Ölçüm derlemesi afişleri düz <img> ile de yükler. Ürün derlemesi sayfayı depodaki hâline döndürür.
@@ -45,9 +48,11 @@ export function build({ server, trial = false, out = PROJECT, local = join(HERE,
     logLevel: "warning",
     define: { SERVER: JSON.stringify(origin), TRIAL: String(trial) },
   });
-  cpSync(join(HERE, "src/app.css"), join(out, "app.css"));
+  const fonts = subtitleFonts();
+  writeFileSync(join(out, "app.css"), `${readFileSync(join(HERE, "src/app.css"), "utf8")}\n/* Altyazının yazı tipleri */\n${fonts.css}\n`);
+  for (const [name, from] of fonts.files) cpSync(from, join(out, "yazi", name));
   for (const set of ["latin", "latin-ext"]) cpSync(join(FONT, `files/mona-sans-${set}-wdth-normal.woff2`), join(out, `yazi/${set}.woff2`));
-  cpSync(join(FONT, "LICENSE"), join(out, "yazi/LISANS.txt"));
+  writeFileSync(join(out, "yazi/LISANS.txt"), `== Mona Sans\n\n${readFileSync(join(FONT, "LICENSE"), "utf8").trim()}\n\n\n${fonts.licenses}`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

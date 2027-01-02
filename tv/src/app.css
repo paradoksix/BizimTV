@@ -295,14 +295,45 @@ body.oynuyor { background: transparent; }
 .durakladi { position: relative; flex: none; width: 24px; height: 28px; border: solid #fff; border-width: 0 8px; }
 .durakladi.surer { border: 0; background: #fff; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 /* Boyu, rengi ve yeri kullanıcının seçtiği gibidir; değerleri `subtitle-look.ts` yazar. */
-.altyazi { position: absolute; left: 120px; right: 120px; bottom: var(--alt, 76px); white-space: pre-line; overflow-wrap: anywhere; transform: translateY(var(--in, 0%)); }
+/* Yazının durabileceği alan. Kutu, alanın yüzde kaçındaysa kendi boyunun da o kadarı geri çekilir: kenarda taşmaz. */
+.altyazi { position: absolute; inset: 24px 120px; white-space: pre-line; overflow-wrap: anywhere; }
 /* Tek kutu: satır satır olsaydı saydam zemin aralarında üst üste binerdi. */
-.altyazi > div { display: inline-block; max-width: 100%; padding: .08em .36em; border-radius: .2em; }
-.golgeli .altyazi { bottom: max(var(--alt, 76px), 402px); }
-.altyazi-ayari .altyazi { bottom: var(--alt, 76px); }
+.altyazi > div { position: absolute; left: var(--sol, 50%); bottom: var(--alt, 5%); width: max-content; max-width: 100%; padding: .08em .36em; border-radius: .2em; transform: translate(calc(-1 * var(--sol, 50%)), var(--alt, 5%)); }
+.golgeli .altyazi > div { bottom: max(var(--alt, 5%), 378px); }
+.altyazi-ayari .altyazi > div { bottom: var(--alt, 5%); }
 .altyazi-ayari :is(.golge, .denetim-ustu, .denetimler > .dugmeler, .denetimler > .saat, .sonraki) { display: none; }
 /* Yandaki kutuların altına girmesin. */
 .secenekli .altyazi, .sonrakili .altyazi { right: 640px; }
+/* Konum ayarlanırken yazı bütün ekranda gezer; pencere onun olmadığı yarıdadır. */
+.ekran:has(.konum-paneli) .altyazi { right: 120px; }
+.secenekler:has(.konum-paneli) { left: 410px; right: 410px; top: 56px; bottom: auto; width: auto; padding: 36px 48px; }
+.secenekler:has(.konum-paneli.altta) { top: auto; bottom: 56px; }
+.konum-paneli { display: flex; align-items: center; gap: 56px; }
+.konum-haritasi { position: relative; flex: none; width: 336px; height: 212px; }
+.konum-ekrani { position: absolute; left: 44px; top: 36px; width: 248px; height: 140px; border-radius: 12px; background: #000; box-shadow: 0 0 0 4px #6e6e73; }
+.konum-yazisi { position: absolute; left: var(--sol); bottom: var(--alt); width: 92px; height: 14px; border: 2px solid #000; border-radius: 7px; background: #fff; transform: translate(calc(-1 * var(--sol)), var(--alt)); }
+.yon { position: absolute; width: 32px; height: 22px; background: #8e8e93; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.yon.uc { background: #3a3a3c; }
+.yon.basili { background: #fff; }
+.yon.yukari { left: 152px; top: 0; }
+.yon.asagi { left: 152px; bottom: 0; transform: rotate(180deg); }
+.yon.sol { left: 0; top: 95px; transform: rotate(-90deg); }
+.yon.sag { right: 0; top: 95px; transform: rotate(90deg); }
+.konum-bilgisi { flex: 1; }
+.konum-satiri { display: flex; align-items: baseline; gap: 24px; color: var(--soluk); }
+.konum-satiri > :first-child { flex: none; width: 96px; }
+.konum-degeri { font-size: 48px; font-weight: 700; font-stretch: 112%; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.konum-satiri.degisen .konum-degeri { color: #fff; }
+.konum-notu { margin-top: 16px; font-size: 26px; color: var(--soluk); text-wrap: pretty; }
+
+.renk-paneli { padding: 12px 8px 8px; }
+.panel-basligi { display: flex; justify-content: space-between; margin-bottom: 22px; font-weight: 600; }
+.renk-adi { color: var(--soluk); }
+.renkler { display: grid; grid-template-columns: repeat(8, 44px); justify-content: space-between; row-gap: 16px; }
+.renk { height: 44px; border-radius: 12px; box-shadow: inset 0 0 0 2px rgb(255 255 255 / .2); }
+.renk.odak { box-shadow: 0 0 0 4px #1c1c1e, 0 0 0 9px #fff; }
+.renk-karesi { display: inline-block; width: 28px; height: 28px; margin-right: 12px; border-radius: 8px; box-shadow: inset 0 0 0 2px rgb(128 128 128 / .6); vertical-align: -4px; }
+.secenek-notu { flex: none; font-size: 24px; opacity: .7; }
 
 /* Sıradaki bölüm: bölüm biterken sağ alttaki saydam kart */
 .sonraki { position: absolute; right: 96px; bottom: 72px; width: 480px; padding: 28px 32px 32px; border-radius: 32px; background: rgb(0 0 0 / .62); transition: transform .16s; }

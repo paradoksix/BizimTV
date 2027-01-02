@@ -16,6 +16,17 @@ export interface Choice {
   more?(): Choice[];
   /** OK ile yapılır, liste açık kalır. */
   act?(): void;
+  /** Değerin önünde görünen renk. */
+  swatch?: string;
+  /** OK ile listenin yerine açılan ayar penceresi. */
+  panel?(): Panel;
+}
+
+/** Listenin yerine geçen ayar penceresi. Değişiklik hemen uygulanır; OK bitirir, Geri eskisine döndürür. */
+export interface Panel {
+  readonly el: HTMLElement;
+  /** İşi bittiyse `true`. */
+  press(action: Action, held: boolean): boolean;
 }
 
 export interface Options {
@@ -26,15 +37,21 @@ export interface Options {
   /** `direct`: denetimlerden değil renkli tuşla açıldı; kapanınca denetimler de kapanır. */
   open(choices: () => Choice[], direct: boolean): void;
   /** Kapandıysa ve doğrudan açılmışsa `true`. */
-  press(action: Action): boolean;
+  press(action: Action, held: boolean): boolean;
   close(): boolean;
 }
 
 const ROW_HEIGHT = 78;
 const ROWS = 7;
 
-export function choiceRow(className: string, { label, chosen, value, change, more }: Choice): HTMLElement {
-  const extra = value !== undefined ? [make(change ? "ayar-degeri" : "ayar-degeri duz", value)] : more ? [make("ok-isareti")] : [];
+export function choiceRow(className: string, { label, chosen, value, change, more, swatch, panel }: Choice): HTMLElement {
+  const shown = value === undefined ? undefined : make(change ? "ayar-degeri" : "ayar-degeri duz", value);
+  if (swatch) {
+    const dot = make("renk-karesi");
+    dot.style.backgroundColor = swatch;
+    shown?.prepend(dot);
+  }
+  const extra = [...(shown ? [shown] : []), ...(more || (panel && !change) ? [make("ok-isareti")] : [])];
   return make(chosen ? `${className} isaretli` : className, "", make("ad", label), ...extra);
 }
 
@@ -42,6 +59,7 @@ export function choiceRow(className: string, { label, chosen, value, change, mor
 export function optionList(): Options {
   const el = make("secenekler");
   let list: LongList<Choice> | undefined;
+  let panel: Panel | undefined;
   let direct = false;
   /** Açık listeler; sonuncusu görünür. */
   let levels: { choices: () => Choice[]; at: number }[] = [];
@@ -51,6 +69,7 @@ export function optionList(): Options {
     el.hidden = true;
     el.replaceChildren();
     list = undefined;
+    panel = undefined;
     levels = [];
     return direct;
   }
@@ -84,7 +103,7 @@ export function optionList(): Options {
       return list !== undefined;
     },
     get level() {
-      return levels.length;
+      return levels.length + (panel ? 1 : 0);
     },
     close,
     open: (choices, fromKey) => {
@@ -92,14 +111,24 @@ export function optionList(): Options {
       direct = fromKey;
       enter(choices);
     },
-    press: (action) => {
+    press: (action, held) => {
       if (!list) return false;
+      if (panel) {
+        if (!panel.press(action, held)) return false;
+        panel = undefined;
+        show();
+        return false;
+      }
       const { item } = list;
       if (action === "up" || action === "down") {
         list.move(action === "down" ? 1 : -1);
       } else if (action === "left" || action === "right") {
         item?.change?.(action === "right" ? 1 : -1);
         renew();
+      } else if (action === "ok" && item?.panel) {
+        levels.at(-1)!.at = list.index;
+        panel = item.panel();
+        el.replaceChildren(panel.el);
       } else if (action === "ok" && (item?.change || item?.act)) {
         if (item.act) item.act();
         else item.change!(1);

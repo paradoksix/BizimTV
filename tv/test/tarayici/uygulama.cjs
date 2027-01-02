@@ -666,7 +666,7 @@ async function run() {
     assert.equal(await tv(() => window.tv.selected.TEXT), 4);
     await tv(() => window.tv.say("<i>Merhaba</i><br>dünya", 2_500));
     await sees("Merhaba\ndünya");
-    const place = () => page.evaluate(() => document.querySelector(".film .altyazi").getBoundingClientRect().bottom);
+    const place = () => page.evaluate(() => document.querySelector(".film .altyazi > div").getBoundingClientRect().bottom);
     await page.waitForTimeout(250); // denetimler kapanırken yerine kayar
     const low = await place();
     await shot("42-altyazi");
@@ -689,21 +689,67 @@ async function run() {
     await key("ok");
     await focused("Boyut %100");
     await sees("Altyazı böyle görünür");
-    const look = () => page.evaluate(() => { const box = document.querySelector(".film .altyazi"); const text = box.querySelector("span"); const style = getComputedStyle(text); return { size: parseFloat(style.fontSize), color: style.color, ground: getComputedStyle(text.parentElement).backgroundColor, bottom: Math.round(1080 - box.getBoundingClientRect().bottom), controls: document.querySelector(".film .denetim-ustu").checkVisibility() }; });
-    assert.deepEqual(await look(), { size: 44, color: "rgb(255, 255, 255)", ground: "rgba(0, 0, 0, 0)", bottom: 70, controls: false }); // film üstünde, gerçek yerinde
+    const look = () => page.evaluate(() => { const box = document.querySelector(".film .altyazi"); const text = box.querySelector("span"); const style = getComputedStyle(text); return { size: parseFloat(style.fontSize), color: style.color, ground: getComputedStyle(text.parentElement).backgroundColor, bottom: Math.round(1080 - text.parentElement.getBoundingClientRect().bottom), controls: document.querySelector(".film .denetim-ustu").checkVisibility() }; });
+    assert.deepEqual(await look(), { size: 44, color: "rgb(255, 255, 255)", ground: "rgba(0, 0, 0, 0)", bottom: 69, controls: false }); // film üstünde, gerçek yerinde
     for (let i = 0; i < 3; i++) await key("right", i > 0);
     await focused("Boyut %130");
     for (let i = 0; i < 3; i++) await key("down");
-    await key("ok"); // OK de sonrakine geçer
+    await key("right");
+    await focused("Renk Kırık beyaz");
+    // OK renk tablosunu açar; gezdikçe altyazı değişir, Geri eskisine döndürür
+    const color = async () => (await look()).color;
+    await key("ok");
+    await focused("Kırık beyaz");
+    for (let i = 0; i < 2; i++) await key("down");
+    await key("right");
+    await focused("Sarı");
+    assert.equal(await color(), "rgb(255, 230, 0)");
+    await shot("78-renk-tablosu");
+    await key("back");
+    await focused("Renk Kırık beyaz");
+    assert.equal(await color(), "rgb(244, 239, 228)");
+    await key("ok");
+    for (let i = 0; i < 9; i++) await key("down"); // kenarda durur
+    await focused("Koyu turuncu");
+    await key("up");
+    await key("right");
     await key("ok");
     await focused("Renk Sarı");
     for (let i = 0; i < 5; i++) await key("down");
     await focused("Zemin opaklığı %0");
     for (let i = 0; i < 6; i++) await key("right");
     await focused("Zemin opaklığı %60");
+    // Konum: dört yöne, bütün ekranda; yönü ve yüzdesi yazar
+    const spot = () => page.evaluate(() => { const { left, right, top, bottom } = document.querySelector(".film .altyazi > div").getBoundingClientRect(); return { x: Math.round((left + right) / 2), left, right, top, bottom }; });
     await key("down");
-    for (let i = 0; i < 2; i++) await key("right");
-    await focused("Yükseklik %15");
+    await focused("Konum ↑ %5");
+    await key("ok");
+    await focused("Konum: Ortada, Alttan %5");
+    const middle = await spot();
+    const resting = (await look()).bottom;
+    assert.equal(middle.x, 960);
+    await key("right");
+    await focused("Konum: Sağa %1, Alttan %5");
+    for (let i = 0; i < 40; i++) await key("right", i > 0);
+    await focused("Konum: En sağda");
+    assert.ok((await spot()).right <= 1801 && (await spot()).right >= 1799, JSON.stringify(await spot()));
+    for (let i = 0; i < 90; i++) await key("left", i > 0);
+    await focused("Konum: En solda");
+    assert.ok(Math.abs((await spot()).left - 120) < 1);
+    for (let i = 0; i < 40; i++) await key("up", i > 0);
+    await focused("Konum: En solda, En üstte");
+    assert.ok(Math.abs((await spot()).top - 24) < 1);
+    await shot("79-konum-ustte");
+    await key("back"); // vazgeçilir
+    await focused("Konum ↑ %5");
+    assert.equal((await look()).bottom, resting);
+    await key("ok");
+    for (let i = 0; i < 10; i++) await key("up");
+    for (let i = 0; i < 12; i++) await key("right");
+    await focused("Konum: Sağa %12, Alttan %15");
+    await shot("80-konum");
+    await key("ok");
+    await focused("Konum → %12 ↑ %15");
     const tuned = await look();
     assert.ok(Math.abs(tuned.size - 57.2) < 0.1 && tuned.color !== "rgb(255, 255, 255)" && /0\.6\)$/.test(tuned.ground) && tuned.bottom > 120, JSON.stringify(tuned));
     await shot("57-altyazi-gorunumu");
@@ -933,6 +979,43 @@ async function run() {
     await focused("Boyut %110");
     assert.equal(await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".ayar-ekrani .altyazi span")).fontSize).toFixed(1)), "48.4");
     await shot("61-ayar-altyazi");
+    // Yazı tipleri kendi biçimleriyle; her biri gerçekten yüklenir ve ötekinden ayrıdır
+    await key("down");
+    await focused("Yazı tipi ViTV");
+    await key("ok");
+    await focused("ViTV");
+    const widths = new Map();
+    for (let i = 0; i < 15; i++) {
+      const [label] = await one.focus();
+      // Hem düz hem Türkçe harfler kendi dosyasından gelene kadar
+      await page.waitForFunction(() => {
+        const text = document.querySelector(".ayar-ekrani .altyazi span");
+        const { fontFamily, fontWeight } = getComputedStyle(text);
+        const family = fontFamily.split(",")[0].replaceAll('"', "");
+        const mine = [...document.fonts].filter((face) => face.family.replaceAll('"', "") === family);
+        return text.getBoundingClientRect().width > 0 && document.fonts.check(`${fontWeight} 40px ${fontFamily}`, "ağ") && (family === "sans-serif" || mine.filter(({ status }) => status === "loaded").length >= 2);
+      }).catch(() => assert.fail(`${label} yüklenmedi`));
+      const width = await page.evaluate(() => {
+        const text = document.querySelector(".ayar-ekrani .altyazi span");
+        return ["iiiiiiiiiiii", "MMMMMMMMMMMM", "ağşıöüçğşı", "0123456789"].map((sample) => {
+          const probe = text.cloneNode();
+          probe.textContent = sample;
+          text.after(probe);
+          const { width } = probe.getBoundingClientRect();
+          probe.remove();
+          return width;
+        }).join();
+      });
+      const same = [...widths].find(([, other]) => other === width);
+      assert.ok(!same, `${label} ile ${same} aynı`);
+      widths.set(label, width);
+      if (i === 1) await shot("81-yazi-tipleri");
+      await key("down");
+    }
+    assert.equal(widths.size, 15);
+    await key("back");
+    await focused("Yazı tipi ViTV");
+    await key("up");
     for (let i = 0; i < 14; i++) await key("down");
     await focused("İlk görünüme dön");
     await key("ok");

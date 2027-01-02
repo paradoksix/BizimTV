@@ -68,13 +68,18 @@ export interface ViewerData {
   watched?: Mark[];
 }
 
-export type SubtitleColor = "white" | "light" | "gray" | "black" | "yellow" | "orange" | "red" | "pink" | "purple" | "navy" | "blue" | "cyan" | "green";
+type Hue = "red" | "orange" | "yellow" | "green" | "cyan" | "blue" | "purple" | "pink";
+/** `light` ve `gray` ilk sürümden kalma adlardır: açık gri ve koyu gri. `navy` koyu mavidir. */
+export type SubtitleColor = "white" | "ivory" | "cream" | "light" | "silver" | "gray" | "coal" | "black" | Hue | `pale-${Hue}` | `deep-${Exclude<Hue, "blue">}` | "navy";
+
+/** `serif` ve `mono` ilk sürümden kalma adlardır: Tinos ve Cousine. `sans` TV'nin kendi yazısıdır. */
+export type SubtitleFont = "vitv" | "arimo" | "roboto" | "open" | "noto" | "inter" | "source" | "montserrat" | "atkinson" | "lato" | "poppins" | "dejavu" | "serif" | "mono" | "sans";
 
 /** Altyazının görünümü; verilmeyen ilk değerdedir. */
 export interface SubtitleLook {
   /** Yüzde. */
   size?: number;
-  font?: "vitv" | "sans" | "serif" | "mono";
+  font?: SubtitleFont;
   weight?: "thin" | "normal" | "bold" | "black";
   color?: SubtitleColor;
   /** Yazının opaklığı, yüzde. */
@@ -84,8 +89,11 @@ export interface SubtitleLook {
   ground?: SubtitleColor;
   /** Zeminin opaklığı, yüzde; 0 zeminsizdir. */
   groundOpacity?: number;
-  /** Ekrandaki yeri, yüzde; 0 en alttır. */
+  /** Dikey yeri, yüzde; 0 en alttır. */
   height?: number;
+  /** Yatay yeri, yüzde; eksi sola, artı sağadır, 0 ortadır. */
+  side?: number;
+  /** Satırların birbirine göre hizası. */
   align?: "left" | "center" | "right";
   line?: "tight" | "normal" | "wide";
   letter?: "tight" | "normal" | "wide" | "wider";
