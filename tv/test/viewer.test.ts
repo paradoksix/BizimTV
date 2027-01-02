@@ -305,6 +305,11 @@ test("son bölümü biten dizi, sağlayıcı yeni bölüm ekleyince devam edilen
     listed(added);
     expect(viewer.continuing).toEqual([]);
   }
+  // Saniye yerine milisaniye ya da uzak bir tarih gönderen sağlayıcıda dizi listede takılı kalmaz
+  for (const added of [finished, now / 1_000 + 60]) {
+    listed(added);
+    expect(viewer.continuing).toEqual([]);
+  }
   listed(finished / 1_000 + 60);
   expect([continuing(), viewer.continuing[0]!.progress.over]).toEqual([[["Dizi A", "d7", 48]], true]);
   // Yeni bölümü yokmuş: bir sonraki değişikliğe kadar yine çıkar

@@ -113,3 +113,48 @@ test("boşaltılan kasaya süren işler yazamaz", async () => {
   await vault.write("hesap", account);
   expect([...store.all.keys()]).toEqual([]);
 });
+
+test("ikinci silme isteği de gerçek silme bitince çözülür", async () => {
+  const store = memory();
+  const slow: Store = { ...store, put: async (key, value) => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return store.put(key, value);
+  } };
+  const vault = await Vault.open(slow);
+  await vault.write("hesap", account);
+  void vault.write("liste", list);
+  void vault.clear();
+  await vault.clear();
+  expect([...store.all.keys()]).toEqual([]);
+});
+
+test("başarısız silme bildirilir ve yeniden denenebilir; kasa yine de yazmaz", async () => {
+  const store = memory();
+  let broken = true;
+  const vault = await Vault.open({ ...store, clear: async () => { if (broken) throw new Error("dolu"); store.all.clear(); } });
+  await vault.write("hesap", account);
+  await expect(vault.clear()).rejects.toThrow();
+  await vault.write("liste", list);
+  expect(store.all.has("liste")).toBe(false);
+  broken = false;
+  await vault.clear();
+  expect([...store.all.keys()]).toEqual([]);
+});
+
+test("deponun veremediği kayıt kayıp sayılır, ötekiler okunur; kayıt silinmez", async () => {
+  const store = memory();
+  const first = await Vault.open(store);
+  await first.write("hesap", account);
+  await first.write("liste", list);
+  const asked: string[] = [];
+  const vault = await Vault.open({ ...store, get: async (key) => {
+    asked.push(key);
+    if (key === "liste") throw new Error("okunamadı");
+    return store.get(key);
+  } });
+  expect([await vault.read("liste"), vault.lost, await vault.read("hesap")]).toEqual([undefined, true, account]);
+  expect([store.all.has("liste"), asked.filter((key) => key === "liste").length]).toEqual([true, 2]);
+  // Yenisi üstüne yazılır
+  await vault.write("liste", list);
+  expect(await (await Vault.open(store)).read("liste")).toEqual(list);
+});

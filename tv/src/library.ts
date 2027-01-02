@@ -44,6 +44,9 @@ const MAX_ID = 32;
 /** Uzun bir dizinin ayrıntısı da bunun çok altındadır. */
 const MAX_INFO_BYTES = 4 * 1024 * 1024;
 
+/** Metnin kayıtta kapladığı yer; kaçışlı harfler birden çok karakter tutar. */
+const sizeOf = (...texts: string[]): number => texts.reduce((sum, text) => sum + JSON.stringify(text).length, ITEM_SIZE);
+
 /** Fazlası alınmaz; raflar sırasıyla dolar. Yer yetmezse önce afişler, sonra filmler düşer. */
 function boundedShelves(shelves: Shelf[]): Shelf[] {
   let left = MAX_TITLES;
@@ -55,10 +58,11 @@ function boundedShelves(shelves: Shelf[]): Shelf[] {
       title.name = title.name.slice(0, MAX_NAME);
       if (title.poster && title.poster.length > MAX_ADDRESS) delete title.poster;
     }
-    shelf.titles = shelf.titles.filter(({ id, name }) => (room -= ITEM_SIZE + id.length + name.length) >= 0);
+    room -= sizeOf(shelf.id, shelf.name);
+    shelf.titles = shelf.titles.filter(({ id, name }) => (room -= sizeOf(id, name)) >= 0);
   }
   for (const title of shelves.flatMap(({ titles }) => titles)) {
-    if (title.poster && (room -= title.poster.length + 12) < 0) delete title.poster;
+    if (title.poster && (room -= JSON.stringify(title.poster).length + 12) < 0) delete title.poster;
   }
   return shelves.filter(({ titles }) => titles.length > 0);
 }
@@ -66,12 +70,12 @@ function boundedShelves(shelves: Shelf[]): Shelf[] {
 /** Kasaya yazılacak liste. Yer yetmezse önce logolar, sonra sondaki kanallar düşer; eldeki liste değişmez. */
 export function recorded(list: LiveList): LiveList {
   let room = MAX_RECORD;
-  const categories = list.categories.map((category) => ({
-    ...category,
-    channels: category.channels.filter(({ id, name, url = "" }) => (room -= ITEM_SIZE + id.length + name.length + url.length) >= 0),
-  }));
+  const categories = list.categories.map((category) => {
+    room -= sizeOf(category.id, category.name);
+    return { ...category, channels: category.channels.filter(({ id, name, url = "" }) => (room -= sizeOf(id, name, url)) >= 0) };
+  });
   const lean = ({ logo, ...channel }: Channel): Channel => channel;
-  for (const category of categories) category.channels = category.channels.map((channel) => (channel.logo && (room -= channel.logo.length + 10) < 0 ? lean(channel) : channel));
+  for (const category of categories) category.channels = category.channels.map((channel) => (channel.logo && (room -= JSON.stringify(channel.logo).length + 10) < 0 ? lean(channel) : channel));
   return { ...list, categories: categories.filter(({ channels }) => channels.length > 0) };
 }
 

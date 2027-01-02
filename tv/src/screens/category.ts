@@ -22,6 +22,7 @@ interface Deps {
   /** Kategoriyi gizler ve raflara döner; gizlenemeyende yoktur. */
   onHide?(): void;
   onSearch(): void;
+  onLeave(): void;
 }
 
 /** Tek bir kategorinin bütün film ya da dizileri. */
@@ -30,7 +31,9 @@ export function categoryScreen(deps: Deps): Screen & { update(): void } {
   const about = make("ust-not");
   const heading = make("sayfa-adi");
   const host = make("afis-izgarasi");
-  const el = make("ekran kategori-sayfasi", "", make("perde tam"), heading, make("sayfa-filmi", "", name, about), host);
+  /** Liste boşalınca odak burada kalır. */
+  const leave = make("dugme buyuk odak", "Geri dön");
+  const el = make("ekran kategori-sayfasi", "", make("perde tam"), heading, make("sayfa-filmi", "", name, about, make("dugmeler", "", leave)), host);
   const cards = posters({ ...deps, lit: () => (deps.playing() || el.hidden ? undefined : grid.item) });
   const grid = new PosterGrid<ListedTitle>(host, { draw: cards.draw });
   let first = true;
@@ -39,6 +42,7 @@ export function categoryScreen(deps: Deps): Screen & { update(): void } {
     const entry = grid.item;
     const parts = entry && titleParts(entry);
     name.textContent = parts?.name ?? "";
+    leave.hidden = entry !== undefined;
     about.textContent = entry ? String(entry.title ? (parts?.year ?? "") : "Listede yok") : "Bu kategoride bir şey kalmadı";
   }
 
@@ -64,6 +68,9 @@ export function categoryScreen(deps: Deps): Screen & { update(): void } {
       if (step) {
         // CH iki satır götürür; sonda bir satır kalmışsa ona.
         if (grid.move(step[0]!, step[1]!) || (Math.abs(step[1]!) > 1 && grid.move(0, Math.sign(step[1]!)))) cards.settle();
+      } else if (action === "ok" && !grid.item) {
+        deps.onLeave();
+        return true;
       } else if (action === "ok" && grid.item?.title) {
         deps.onOpen(grid.item.title);
         return true;

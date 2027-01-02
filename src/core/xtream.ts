@@ -81,10 +81,12 @@ export async function fetchLive(source: XtreamSource, f: Fetch, numbered = false
   return categories.list();
 }
 
+const UTF8 = new TextDecoder("utf-8", { fatal: true });
+
 function decodeTitle(value: unknown): string {
   const raw = text(value);
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob(raw), (c) => c.charCodeAt(0))).trim();
+    return UTF8.decode(Uint8Array.from(atob(raw), (c) => c.charCodeAt(0))).trim();
   } catch {
     return raw;
   }
@@ -125,12 +127,11 @@ export async function fetchListings(
   const reply = await api(source, f, action, { stream_id: streamId(channelId), ...(action === "get_short_epg" ? { limit: "4" } : {}) }, stallMs);
   const found = isFields(reply) && Array.isArray(reply.epg_listings) ? reply.epg_listings.filter(isFields) : [];
   const list = found
-    .map((row) => ({
-      title: decodeTitle(row.title),
-      start: Number(text(row.start_timestamp)) * 1000,
-      end: Number(text(row.stop_timestamp)) * 1000,
-    }))
-    .filter((p) => p.title !== "" && p.start > 0 && p.end > p.start)
+    .map((row) => ({ row, start: Number(text(row.start_timestamp)) * 1000, end: Number(text(row.stop_timestamp)) * 1000 }))
+    .filter(({ start, end }) => start > 0 && end > start)
+    // Ad en son çözülür: okunamayan binlerce satır TV'yi bekletmesin.
+    .map(({ row, start, end }) => ({ title: decodeTitle(row.title), start, end }))
+    .filter(({ title }) => title !== "")
     .sort((a, b) => a.start - b.start);
   return { list, rows: found.length };
 }

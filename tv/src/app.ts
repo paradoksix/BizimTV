@@ -58,13 +58,14 @@ const UNLINK_MS = 4_000;
 /** Oynamaya başlayan yayının teknik bilgisine bu kadar sonra bir kez daha bakılır. */
 const SAMPLE_MS = 5_000;
 /** Açılış bu kadarda bitmezse neden beklendiği yazılır. Kayıtlı listeyle TV'de 1,3 saniye sürüyordu. */
-const STARTUP_MS = 20_000;
-/** Ekranda bu kadar süre odak olmazsa kumanda işe yaramıyordur. */
-const LOST_MS = 2_000;
+const STARTUP_SEC = 20;
+/** Ekranda art arda bu kadar bakışta odak yoksa kumanda işe yaramıyordur: 2 saniye. */
+const LOST_LOOKS = 4;
+const LOOK_MS = 500;
 /** Yeniden başladıktan sonra bu kadar geçmeden yine çökerse kayıtları silmek de önerilir. */
 const AGAIN_MS = 60_000;
-/** Çöktükten sonra kayıtların silinmesi en çok bu kadar beklenir. */
-const WIPE_MS = 4_000;
+/** Kayıtların silinmesi en çok bu kadar beklenir; süren büyük bir yazış önce biter. */
+const WIPE_MS = 15_000;
 /** Çıkarken son değişikliğin gitmesi en çok bu kadar beklenir. */
 const LEAVE_MS = 1_000;
 
@@ -83,28 +84,43 @@ function memoryStore(): Store {
   return { get: async (key) => all.get(key), put: async (key, value) => void all.set(key, value), delete: async (key) => void all.delete(key), clear: async () => all.clear() };
 }
 
-/** Kasa ve içindekiler. Depo açılmaz ya da okunmazsa ekran boş kalmasın diye boş bir kasayla sürülür. */
+/** Kasa ve içindekiler. Depo açılmazsa ekran boş kalmasın diye bellekteki boş bir kasayla sürülür (`temporary`). */
 async function openVault() {
-  const open = async (store: Store) => {
+  const open = async (store: Store, temporary = false) => {
     const vault = await Vault.open(store);
-    return { vault, known: { device: await vault.read("cihaz"), saved: await vault.read("hesap"), list: await vault.read("liste"), archive: await vault.read("arsiv"), viewer: await vault.read("izleyen"), settings: await vault.read("ayarlar"), shared: await vault.read("ortak"), parts: await vault.read("profiller"), active: await vault.read("acik"), journal: await vault.read("gunluk") } };
+    return { vault, temporary, known: { device: await vault.read("cihaz"), saved: await vault.read("hesap"), list: await vault.read("liste"), archive: await vault.read("arsiv"), viewer: await vault.read("izleyen"), settings: await vault.read("ayarlar"), shared: await vault.read("ortak"), parts: await vault.read("profiller"), active: await vault.read("acik"), journal: await vault.read("gunluk") } };
   };
   try {
     return await open(indexedStore());
   } catch {
-    return open(memoryStore());
+    return open(memoryStore(), true);
   }
 }
 
 /** Uygulama yarıda kalsa da hata ekranının kullandıkları. */
 const running: {
   vault?: Vault;
+  /** Depo açılamadı; kasa bellektedir. */
+  temporary?: boolean;
   journal?: Journal;
   /** Açık yayını kapatır. */
   quiet?(): void;
   /** Yayın bütün ekranda; odak olmaması olağandır. */
   watching?(): boolean;
+  /** Odağı olan bir ekrana döner. */
+  recover?(): void;
 } = {};
+
+/** TV'deki her şeyi siler. Başaramazsa ya da uzun sürerse hata verir; hesap sessizce TV'de kalmasın. */
+async function wipe(): Promise<void> {
+  const { vault, temporary } = running;
+  const work = async () => {
+    await vault?.clear();
+    // Kasa bellekteyse asıl depo yerinde duruyordur.
+    if (!vault || temporary) await indexedStore().clear();
+  };
+  await Promise.race([work(), wait(WIPE_MS).then(() => Promise.reject(new Error("süre")))]);
+}
 
 /** Hatanın yalnızca adı alınır; iletisi adres taşıyabilir. */
 const nameOf = (error: unknown): string => plainCode((error as { name?: unknown } | null | undefined)?.name);
@@ -140,33 +156,50 @@ function crash(code: string): void {
     // Kapatılamayan yayın, hata ekranını engellemesin.
   }
   journal?.flush();
-  const leave = (work: Promise<unknown> | undefined, most: number) => void Promise.race([Promise.resolve(work).catch(() => {}), wait(most)]).then(() => {
-    restartedAt.write(Date.now());
-    location.reload();
-  });
   showCrash({
     code,
     again: Date.now() - restartedAt.read() < AGAIN_MS,
-    onRestart: () => leave(vault?.settled, LEAVE_MS),
-    onErase: () => leave(vault ? vault.clear() : indexedStore().clear(), WIPE_MS),
+    // Süren kayıtlar yarıda kalmasın; yavaş depo da yeniden başlatmayı engellemesin.
+    onRestart: () => void Promise.race([vault?.settled, wait(LEAVE_MS)]).then(() => {
+      restartedAt.write(Date.now());
+      location.reload();
+    }),
+    onErase: wipe,
   });
 }
 
 let suspect = "NO_FOCUS";
-let looking: ReturnType<typeof setTimeout> | undefined;
+let looking: ReturnType<typeof setInterval> | undefined;
 
-/** Bir hatadan ya da tuştan sonra ekranda odak kaldı mı diye bakar. `code`: kalmadıysa yazılacak olan. */
+/**
+ * Bir hatadan ya da tuştan sonra ekranda odak kaldı mı diye bakar. Kalmadıysa önce ana sayfaya dönülür; o da
+ * odaksızsa uygulama sürdürülemiyordur. `code`: o zaman yazılacak olan. Süren bakışı yeni hata ya da tuş ertelemez.
+ */
 function look(code = suspect): void {
   suspect = code;
-  clearTimeout(looking);
-  looking = setTimeout(() => {
-    if (document.hidden || hasFocus() || (running.watching?.() ?? true)) {
+  if (looking !== undefined || crashed) return;
+  let empty = 0;
+  let recovered = false;
+  const stop = () => {
+    clearInterval(looking);
+    looking = undefined;
+  };
+  looking = setInterval(() => {
+    if (document.hidden) return;
+    if (hasFocus() || (running.watching?.() ?? true)) {
       suspect = "NO_FOCUS";
+      return stop();
+    }
+    if (++empty < LOST_LOOKS) return;
+    if (!recovered) {
+      if (suspect === "NO_FOCUS") running.journal?.add("uygulama", suspect);
+      [recovered, empty] = [true, 0];
+      running.recover?.();
       return;
     }
-    if (suspect === "NO_FOCUS") running.journal?.add("uygulama", suspect);
+    stop();
     crash(suspect);
-  }, LOST_MS);
+  }, LOOK_MS);
 }
 
 /** Yakalanmamış hata. Uygulama çoğunlukla sürer; yalnızca günlüğe düşer. */
@@ -179,12 +212,12 @@ function stray(error: unknown): void {
 async function main(): Promise<void> {
   const platform = TRIAL ? listenTo(samsung()) : samsung();
   const root = document.getElementById("app")!;
-  const { vault, known } = await openVault();
+  const { vault, known, temporary } = await openVault();
   const pictures = new Pictures(fetchPicture, ({ bitmap }) => bitmap.close());
   const posterPictures = new Pictures(fetchPoster, ({ bitmap }) => bitmap.close());
   const light = new Light(document.getElementById("isiklar")!);
   const journal = new Journal(known.journal, { now: Date.now, save: (all) => void vault.write("gunluk", all).catch(() => {}) });
-  Object.assign(running, { vault, journal });
+  Object.assign(running, { vault, journal, temporary });
   let diagnosis: ReturnType<typeof diagnosisScreen> | undefined;
 
   /** Günlüğe düşer; tanılama açıksa orada da görünür. */
@@ -304,16 +337,22 @@ async function main(): Promise<void> {
     grown = profiles.layout.adult;
     if (account?.library) {
       bind(account.saved.source, account.library, account.library.arrange(profiles.layout));
-      const { state } = broadcast;
-      if (state.kind !== "idle" && isShut(state.channel)) broadcast.close();
+      if (broadcast.held && isShut(broadcast.held)) broadcast.close();
     }
     if (shut) leaveAdult();
   }
 
+  /** Film kapalı bir yetişkin rafında. */
+  const isShutTitle = ({ id }: Title): boolean =>
+    account?.library?.adultShelves(id.startsWith("d") ? "series" : "movie").some(({ titles }) => titles.some((title) => title.id === id)) ?? false;
+
   /** Yetişkin kategorileri kapandı, belki öteki TV'den. Kapanmadan açılmış ekran içeriğini tutar; onda kalınmaz. */
   function leaveAdult(): void {
     finder.forget();
-    if ([detail, category, finder].some((screen) => screen && isOpen(screen))) navigator.replace(home);
+    const open = [detail, category, finder].some((screen) => screen && isOpen(screen));
+    // Yayın Ana Ekran'a çıkılınca kapanmış, dönünce açılacaktı.
+    const played = (isOpen(theatre) && watching && isShutTitle(watching.title)) || (isOpen(full) && !broadcast.held);
+    if (open || played) navigator.replace(home);
   }
 
   /** Kanal kapalı bir yetişkin kategorisinde: görünmez ve açılmaz. */
@@ -830,7 +869,13 @@ async function main(): Promise<void> {
     detail = titleScreen({
       title,
       kind,
-      info: () => library.info(title),
+      info: async () => {
+        const details = await library.info(title);
+        // Dizi yenilenmiş ama yeni bölümü yokmuş; bir sonraki yenilenişe kadar "devam et"ten çıkar. Bölümler boş geldiyse bu bilinmez.
+        const entry = viewer.continuing.find(({ title: one }) => one?.id === title.id);
+        if (entry?.progress.over && details.episodes?.length && !resumePoint(details.episodes, entry.progress)) viewer.finish(title);
+        return details;
+      },
       onPlay: (from, episode) => play(title, from, episode),
       progress: () => viewer.progressOf(title),
       isFavorite: () => viewer.isFavoriteTitle(title),
@@ -883,6 +928,7 @@ async function main(): Promise<void> {
         onOpen: openTitle,
         onFavorite: favorTitle,
         onSearch: search,
+        onLeave: () => navigator.back(),
       });
       navigator.open(category);
     },
@@ -1010,14 +1056,11 @@ async function main(): Promise<void> {
     if (!episode) return play(title, ms);
     if (!isDone(progress) && episode.id) return play(title, ms, { ...episode, title: "" });
     const mine = account;
-    // `null`: sıradaki bölüm yok. Bölümler okunamadıysa bu bilinmez.
-    const point = await account?.library?.info(title).then(({ episodes = [] }) => (episodes.length > 0 ? (resumePoint(episodes, progress) ?? null) : undefined), () => undefined);
+    const point = await account?.library?.info(title).then(({ episodes = [] }) => resumePoint(episodes, progress), () => undefined);
     // Beklerken başka ekrana geçilmiş, hesap değişmiş ya da Ana Ekran'a çıkılmış olabilir.
     if (home.el.hidden || document.hidden || account !== mine) return;
-    if (point) return play(title, point.from, point.episode);
-    // Dizi yenilenmiş ama yeni bölümü yokmuş; bir sonraki yenilenişe kadar listeden çıkar.
-    if (point === null && progress.over) viewer.finish(title);
-    openTitle(title);
+    if (point) play(title, point.from, point.episode);
+    else openTitle(title);
   }
 
   const home = homeScreen({
@@ -1249,7 +1292,11 @@ async function main(): Promise<void> {
     film.close();
     backup.stop();
     const leaving = serverFetch(`${SERVER}/tv/ayril`, { method: "POST", headers: { authorization: `Bearer ${deviceKey}` } }).catch(() => {});
-    await vault.clear().catch(() => {});
+    try {
+      await wipe();
+    } catch {
+      return crash("ERASE_FAILED");
+    }
     await Promise.race([leaving, wait(UNLINK_MS)]);
     location.reload();
   }
@@ -1293,7 +1340,8 @@ async function main(): Promise<void> {
   });
 
   const isOn = ({ kind }: { kind: string }) => kind !== "idle" && kind !== "stopped";
-  running.watching = () => (isOpen(full) && isOn(broadcast.state)) || (isOpen(theatre) && isOn(film.state));
+  running.watching = () => (isOpen(full) && (isOn(broadcast.state) || zap.busy)) || (isOpen(theatre) && isOn(film.state));
+  running.recover = () => navigator.replace(account ? home : pairing());
   running.quiet = () => {
     broadcast.close();
     film.close();
@@ -1304,16 +1352,19 @@ async function main(): Promise<void> {
     start(known.saved, known.list, known.archive);
     if (profiles.settings.ask && profiles.list.length > 1) navigator.open(people);
   } else {
-    navigator.replace(pairing(vault.lost ? { reason: "Kayıtlı bilgiler açılamadı, hesabı yeniden gönderin." } : {}));
+    navigator.replace(pairing(vault.lost || temporary ? { reason: "Kayıtlı bilgiler açılamadı, hesabı yeniden gönderin." } : {}));
   }
+  if (vault.lost || temporary) trouble("uygulama", temporary ? "depo_acilamadi" : "kayit_okunamadi");
   setInterval(() => account && void refresh(account), REFRESH_MS);
 }
 
 addEventListener("error", ({ error }) => stray(error));
 addEventListener("unhandledrejection", ({ reason }) => stray(reason));
-const starting = setTimeout(() => crash("STARTUP_TIMEOUT"), STARTUP_MS);
+let waited = 0;
+// Saniye sayılır: TV'nin uygulamayı durdurduğu süre açılıştan sayılmaz.
+const starting = setInterval(() => ++waited === STARTUP_SEC && crash("STARTUP_TIMEOUT"), 1_000);
 main().catch((error: unknown) => {
   const code = nameOf(error);
   running.journal?.add("uygulama", code);
   crash(code);
-}).finally(() => clearTimeout(starting));
+}).finally(() => clearInterval(starting));

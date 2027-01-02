@@ -149,6 +149,23 @@ test("sağlayıcının çok uzun adları kısaltılır, aşırı büyük liste a
   await expect(connect(xtream(), serve(many), DAY)).rejects.toMatchObject({ code: "too_large" });
 });
 
+test("kaydın sınırına kategorilerin adı ve kaçışlı harfler de girer", async () => {
+  const serve = (count: number, name: string, title: string): Fetch => async (url, init) => {
+    const action = new URL(url).searchParams.get("action")!;
+    const rows = (row: (i: number) => object) => Response.json(Array.from({ length: count }, (_, i) => row(i)));
+    if (action.endsWith("categories")) return rows((i) => ({ category_id: `${i}`, category_name: `${i} ${name}` }));
+    if (action.endsWith("streams")) return rows((i) => ({ stream_id: i, name: `${i} ${title}`, category_id: `${i}` }));
+    return viaPanel(url, init);
+  };
+  for (const f of [serve(50_000, "A".repeat(190), "Kanal"), serve(12_000, "A", "\u0001".repeat(190))]) {
+    const { one, kept, archives } = library(xtream(), wide(async (url, init) => (url.includes("action=") ? f(url, init) : viaPanel(url, init))));
+    await one.refresh();
+    await one.refreshArchive();
+    for (const saved of [kept[0], archives[0]]) expect(sizeOf(saved)).toBeLessThan(11_000_000);
+    expect(all(kept[0]!).length).toBeGreaterThan(5_000);
+  }
+}, 20_000);
+
 /** Kanalları verilen gibi gönderen sağlayıcı. */
 const channels = (count: number, more: (i: number) => object = () => ({})): Fetch => async (url, init) => {
   const action = new URL(url).searchParams.get("action");

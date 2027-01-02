@@ -39,6 +39,7 @@ const encoder = new TextEncoder();
 export class Vault {
   #lost = false;
   #closed = false;
+  #clearing: Promise<void> | undefined;
   #writing: Promise<unknown> = Promise.resolve();
   readonly #store: Store;
   readonly #key: CryptoKey;
@@ -56,7 +57,7 @@ export class Vault {
     return new Vault(store, key);
   }
 
-  /** Var olan bir kayıt açılamadı: anahtar silinmiş ya da kayıt bozulmuş. */
+  /** Var olan bir kayıt açılamadı: anahtar silinmiş, kayıt bozulmuş ya da depo onu vermiyor. */
   get lost(): boolean {
     return this.#lost;
   }
@@ -68,7 +69,14 @@ export class Vault {
 
   async read<K extends keyof Entries>(name: K): Promise<Entries[K] | undefined> {
     await this.#writing;
-    const sealed = await this.#store.get(name);
+    let sealed: unknown;
+    try {
+      sealed = await this.#store.get(name).catch(() => this.#store.get(name));
+    } catch {
+      // Biri okunamıyor diye ötekilerden vazgeçilmez. Hata geçici olabilir; kayıt silinmez, yenisi üstüne yazılır.
+      this.#lost = true;
+      return undefined;
+    }
     if (sealed === undefined) return undefined;
     try {
       const { iv, data } = sealed as Sealed;
@@ -93,11 +101,13 @@ export class Vault {
     return this.#next(() => this.#store.delete(name));
   }
 
-  /** Her şeyi, şifreleme anahtarını da siler. Bundan sonra bu kasaya yazılamaz. */
+  /** Her şeyi, şifreleme anahtarını da siler. Bundan sonra bu kasaya yazılamaz. Başarısız olursa yeniden istenebilir. */
   clear(): Promise<void> {
-    const done = this.#next(() => this.#store.clear());
     this.#closed = true;
-    return done;
+    return (this.#clearing ??= this.#writing.then(() => this.#store.clear()).catch((error: unknown) => {
+      this.#clearing = undefined;
+      throw error;
+    }));
   }
 
   /** Yazışlar sıraya girer; yavaş kalan eski yazış yenisinin üstüne yazmaz. */

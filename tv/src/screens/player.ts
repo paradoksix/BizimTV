@@ -155,6 +155,10 @@ export function playerScreen(deps: Deps): PlayerScreen {
       arrange();
       return used;
     },
+    shown: () => {
+      // Üstünde açılan ekranlar sürerken yayın kapanmış; boş ekranda kalınmaz. Ekran daha açılırken değiştirilemez.
+      queueMicrotask(() => current.kind === "idle" && el.isConnected && !el.hidden && onLeave());
+    },
     hidden: () => {
       controls.close();
       onHidden();

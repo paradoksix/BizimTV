@@ -79,6 +79,13 @@ test("kısa rehberi boş veren sağlayıcının tam rehberine bakılır; o da ok
 test("programları gönderip saatini tanınmayan biçimde yazan sağlayıcı, bilgi vermiyor sayılmaz", async () => {
   special[1] = () => replied({ title: "QW5h", start: "2027-01-02 20:00:00", end: "2027-01-02 21:00:00" });
   expect([await titles(ch(1)), troubles]).toEqual([[], ["program_bicimi"]]);
+  // Biçim değişmez; büyük olabilen tam rehber dakikada bir istenmez
+  now += 10 * MINUTE - 1;
+  await titles(ch(1));
+  expect(troubles.length).toBe(1);
+  now += 1;
+  await titles(ch(1));
+  expect(troubles.length).toBe(2);
 });
 
 test("hata boş liste verir, 1 dakika sonra yeniden denenir", async () => {
@@ -219,7 +226,7 @@ test("sınama: her kanalın hâli ayrı sayılır, hatalar bildirilir", async ()
     4: () => new Response("", { status: 500 }),
     5: () => new Response("<html>bakım</html>"),
   };
-  expect(await guide.check(source, five)).toEqual({ asked: 5, current: 1, shifted: 1, empty: 1, failed: 2 } satisfies GuideCheck);
+  expect(await guide.check(source, five)).toEqual({ asked: 5, current: 1, shifted: 1, stale: 0, empty: 1, failed: 2 } satisfies GuideCheck);
   expect(troubles).toEqual(["unreachable", "bad_response"]);
   expect([asked, actions.filter((action) => action === "get_simple_data_table").length]).toEqual([[1, 2, 3, 3, 4, 5], 1]);
 });
@@ -237,8 +244,28 @@ test("sınama: bitmiş programlar da saatin tutmadığını gösterir", async ()
 
 test("sınama: kısa rehber boşsa tam rehbere bakılır; okunamayan saatler başarısız sayılır", async () => {
   special = { 1: (full) => replied(...(full ? [row("Ana Haber", -14, 46)] : [])), 2: () => replied({ title: "QW5h", start: "20:00" }) };
-  expect(await guide.check(source, five.slice(0, 2))).toEqual({ asked: 2, current: 1, shifted: 0, empty: 0, failed: 1 });
+  expect(await guide.check(source, five.slice(0, 2))).toEqual({ asked: 2, current: 1, shifted: 0, stale: 0, empty: 0, failed: 1 });
   expect(troubles).toEqual(["program_bicimi"]);
+});
+
+test("sınama: kısa rehber boş, tam rehber okunamıyorsa \"vermiyor\" denmez; o yol hiç yoksa boş sayılır", async () => {
+  const full = (reply: () => Response) => (isFull: boolean) => (isFull ? reply() : replied());
+  special = {
+    1: full(() => new Response("", { status: 503 })),
+    2: full(() => new Response("", { status: 403 })),
+    3: full(() => new Response("", { status: 404 })),
+    4: full(() => new Response("<html>yok</html>")),
+  };
+  expect(await guide.check(source, five.slice(0, 4))).toMatchObject({ asked: 4, empty: 2, failed: 2 });
+  expect(troubles).toEqual(["unreachable", "refused"]);
+  // Kanal gezilirken bu hata sayılmaz; her dakika yeniden istenmez
+  expect([await titles(ch(1)), troubles.length]).toEqual([[], 2]);
+});
+
+test("sınama: kaydırmayla düzelmeyecek kadar eski ya da uzak programlar saat sorunu değildir", async () => {
+  const DAY = 24 * 60;
+  special = { 1: () => replied(row("Eski", -3 * DAY, -3 * DAY + 60)), 2: () => replied(row("Uzak", 2 * DAY, 2 * DAY + 60)), 3: () => replied(row("Dün", -13 * 60, -11 * 60)) };
+  expect(await guide.check(source, five.slice(0, 3))).toMatchObject({ shifted: 1, stale: 2, empty: 0 });
 });
 
 test("sınama: en çok 5 kanal, sırayla sorulur; bellektekini kullanmaz ve değiştirmez", async () => {
@@ -251,7 +278,7 @@ test("sınama: en çok 5 kanal, sırayla sorulur; bellektekini kullanmaz ve değ
   const release = pending;
   pending = undefined;
   release.forEach((done) => done());
-  expect(await checking).toEqual({ asked: 5, current: 0, shifted: 0, empty: 5, failed: 0 });
+  expect(await checking).toEqual({ asked: 5, current: 0, shifted: 0, stale: 0, empty: 5, failed: 0 });
   asked = [];
   expect([await titles(ch(1)), asked]).toEqual([["Ana Haber", "Dizi"], []]);
   listing = [["Ana Haber", -14, 46]];
@@ -274,7 +301,7 @@ test("sınama: hesap değişince biter; geç yanıtı ve hatası yazılmaz", asy
 });
 
 test("sınama: M3U'da ve kanal yokken istek gitmez", async () => {
-  const none = { asked: 0, current: 0, shifted: 0, empty: 0, failed: 0 };
+  const none = { asked: 0, current: 0, shifted: 0, stale: 0, empty: 0, failed: 0 };
   expect([await guide.check({ kind: "m3u", url: "http://liste.example" }, five), await guide.check(source, []), asked]).toEqual([none, none, []]);
 });
 
@@ -287,9 +314,11 @@ test.each<[string, Partial<GuideCheck>]>([
   ["Sağlayıcınız sorulan 1 kanal için program bilgisi vermiyor.", { asked: 1, empty: 1 }],
   ["Program bilgisi okunamadı. Nedeni olaylarda yazar.", { asked: 5, failed: 5 }],
   ["Sorulan 5 kanaldan 3 tanesinin program bilgisi yok, 2 tanesininki okunamadı. Nedeni olaylarda yazar.", { asked: 5, empty: 3, failed: 2 }],
+  ["Programlar geliyor ama bugünü kapsamıyor; sağlayıcınızın rehberi güncel değil.", { asked: 5, stale: 3, empty: 2 }],
+  ["Programlar geliyor ama saatleri tutmuyor. Ayarlar > Program saati’nden kaydırın.", { asked: 5, shifted: 1, stale: 4 }],
   ["Sınanacak kanal yok.", {}],
 ])("sınama sonucu: %s", (text, result) => {
-  const all = { asked: 0, current: 0, shifted: 0, empty: 0, failed: 0, ...result };
+  const all = { asked: 0, current: 0, shifted: 0, stale: 0, empty: 0, failed: 0, ...result };
   expect(checkText(all, "xtream")).toBe(text);
   expect(checkText(all, "m3u")).toBe("M3U listesinde program bilgisi yoktur.");
 });

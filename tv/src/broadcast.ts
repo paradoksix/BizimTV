@@ -74,6 +74,11 @@ export class Broadcast {
     return this.#state;
   }
 
+  /** Açık olan kanal; Ana Ekran'a çıkıldıysa dönünce açılacak olan. */
+  get held(): Channel | undefined {
+    return this.#state.kind !== "idle" ? this.#state.channel : this.#asleep ? this.#channel : undefined;
+  }
+
   /** Şimdikinden önce oynayan kanal. */
   get previous(): Channel | undefined {
     return this.#played?.id === this.#channel?.id ? this.#before : this.#played;

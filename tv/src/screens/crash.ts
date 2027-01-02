@@ -5,7 +5,8 @@ interface Deps {
   /** Yeniden başlatmak yetmedi; kayıtları silmek de önerilir. */
   again: boolean;
   onRestart(): void;
-  onErase(): void;
+  /** Bitince çözülür; başaramazsa hata verir. */
+  onErase(): Promise<void>;
 }
 
 /** Kumandayla kullanılacak bir şey görünüyor mu. */
@@ -43,10 +44,21 @@ export function showCrash({ code, again, onRestart, onErase }: Deps): void {
     "Kayıtlar silinsin mi?",
     "TV’deki hesap, profiller ve bütün kayıtlar silinir. Sunucudaki yedek silinmez; yedekleme açıksa hesabı telefondan yeniden gönderince kayıtlar geri gelir.",
     "",
-    [["Vazgeç", () => explain(1)], ["Sil", onErase]],
+    [["Vazgeç", () => explain(1)], ["Sil", erase]],
     0,
     () => explain(1),
   );
+  /** Silme bitmeden yeniden başlanmaz: yarıda kalırsa hesap TV'de kalırdı. */
+  const erase = () => {
+    show("Kayıtlar siliniyor", "", "", [["Siliniyor", () => {}]], 0);
+    onErase().then(onRestart, () => show(
+      "Kayıtlar silinemedi",
+      "Hesap ve kayıtlar TV’de duruyor olabilir.",
+      "",
+      [["Yeniden dene", erase], ["Yeniden başlat", onRestart]],
+      0,
+    ));
+  };
 
   explain(0);
   document.getElementById("app")!.hidden = true;

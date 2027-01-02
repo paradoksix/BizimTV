@@ -27,6 +27,11 @@ export class Zap {
     this.#deps = deps;
   }
 
+  /** Seçilen kanalın adı ya da yazılan numara ekranda. */
+  get busy(): boolean {
+    return this.#timer !== undefined;
+  }
+
   step(by: 1 | -1): void {
     const list = this.#deps.list();
     if (list.length === 0) return;
