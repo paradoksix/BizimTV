@@ -1186,7 +1186,7 @@ async function run() {
   /** 4.000 filmlik arşivde hızlı gezinme. */
   async function bigShelves() {
     const one = await linked("buyuk-arsiv");
-    const { page, key, focused, tv, shot } = one;
+    const { page, key, sees, focused, tv, shot } = one;
     const asked = new Set();
     page.on("request", (request) => { const [, no] = /\/afis\/(\d+)\.jpg/.exec(request.url()) ?? []; if (no) asked.add(Number(no)); });
     await page.waitForFunction(() => document.getElementById("app").innerText.includes("Filmler"));
@@ -1202,11 +1202,46 @@ async function run() {
     }, [keyCode, times]);
     let size = await hold(39, 60);
     assert.ok(size[0] <= 3 && size[1] <= 12, `${size}`);
-    await focused(`Uydurma Film ${3961 - 60 * 40}`);
-    await page.waitForFunction(() => [...document.querySelectorAll(".raf-ekrani:not([hidden]) .raf .afis.odak canvas")].length === 1);
-    await page.waitForTimeout(200);
+    // Rafta son 20 film durur, sonunda devamını açan kart
+    await focused("Devamını gör, 80 film daha");
+    assert.equal(await header(one), "Film Rafı 1 100 film");
+    await key("left");
+    await focused(`Uydurma Film ${3961 - 19 * 40}`);
+    await key("right");
+    await page.waitForTimeout(400);
     const near = [...asked].filter((no) => !first.has(no));
-    assert.ok(near.length > 0 && near.every((no) => Math.abs((3961 - no) / 40 - 60) <= 9), `${near}`);
+    assert.ok(near.length > 0 && near.every((no) => no > 3961 - 20 * 40), `${near}`);
+    await shot("59-devamini-gor");
+
+    // Kategorinin kendi sayfası kalınan yerden açılır; hızlı gezinirken yalnızca durulan yerin afişleri istenir
+    await key("ok");
+    await focused(`Uydurma Film ${3961 - 20 * 40}`);
+    await sees("Film Rafı 1 · 100 film");
+    await page.waitForFunction(() => document.querySelectorAll(".kategori-sayfasi .afis canvas").length >= 14);
+    await shot("60-kategori");
+    asked.clear();
+    const drawnCards = await tv(() => {
+      for (let i = 0; i < 40; i++) document.body.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 40, repeat: i > 0, bubbles: true, cancelable: true }));
+      return document.querySelectorAll(".kategori-sayfasi .afis").length;
+    });
+    assert.ok(drawnCards <= 28, `${drawnCards}`);
+    await focused("Uydurma Film 1 ");
+    await page.waitForTimeout(600);
+    assert.ok(asked.size > 0 && asked.size <= 28, `istenen afiş: ${asked.size}`);
+    // Ayrıntıdan dönünce yeri durur; sarı tuş favoriye ekler
+    await key("up");
+    await key("left");
+    const here = (await one.focus())[0];
+    await key("ok");
+    await focused("Oynat");
+    await key("back");
+    await focused(here);
+    await key("yellow");
+    await focused(here);
+    await key("yellow");
+    await key("back");
+    await focused("Devamını gör");
+    size = await hold(37, 60);
     asked.clear();
     size = await hold(40, 30);
     assert.ok(size[0] <= 3 && size[1] <= 12, `${size}`);

@@ -10,6 +10,22 @@ export function windowOf(focus: number, top: number, rows: number, count: number
   return { top: first, from: Math.max(0, first - spare), to: Math.min(count, first + rows + spare) };
 }
 
+/** Uzun listenin yanındaki kaydırma göstergesi. */
+export function scrollBar(): { el: HTMLElement; show(top: number, rows: number, count: number): void } {
+  const thumb = make("cubuk-ucu");
+  const el = make("cubuk", "", thumb);
+  return {
+    el,
+    show: (top, rows, count) => {
+      el.hidden = count <= rows;
+      if (count <= rows) return;
+      // Uç, yüzde olarak büyür ve kayar; çok uzun listede de görünür kalır.
+      const size = Math.max(0.06, rows / count);
+      thumb.style.transform = `translateY(${((top / (count - rows)) * (1 - size) * 100).toFixed(3)}%) scaleY(${size.toFixed(4)})`;
+    },
+  };
+}
+
 const SPARE = 2;
 
 interface Options<T> {
@@ -24,8 +40,7 @@ interface Options<T> {
 export class LongList<T> {
   readonly #options: Options<T>;
   readonly #strip = make("serit");
-  readonly #bar = make("cubuk");
-  readonly #thumb = make("cubuk-ucu");
+  readonly #bar = scrollBar();
   readonly #drawn = new Map<number, HTMLElement>();
   #items: T[] = [];
   #index = 0;
@@ -34,8 +49,7 @@ export class LongList<T> {
 
   constructor(host: HTMLElement, options: Options<T>) {
     this.#options = options;
-    this.#bar.append(this.#thumb);
-    host.append(this.#strip, this.#bar);
+    host.append(this.#strip, this.#bar.el);
   }
 
   get index(): number {
@@ -92,12 +106,7 @@ export class LongList<T> {
       row.classList.toggle("secili", index === this.#index);
     }
     this.#strip.style.transform = `translateY(${-top * rowHeight}px)`;
-    this.#bar.hidden = count <= rows;
-    if (count > rows) {
-      // Uç, yüzde olarak büyür ve kayar; çok uzun listede de görünür kalır.
-      const size = Math.max(0.06, rows / count);
-      this.#thumb.style.transform = `translateY(${((top / (count - rows)) * (1 - size) * 100).toFixed(3)}%) scaleY(${size.toFixed(4)})`;
-    }
+    this.#bar.show(top, rows, count);
     const item = this.#items[this.#index];
     if (item !== undefined && this.#active) onFocus?.(item, this.#index);
   }

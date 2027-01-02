@@ -15,9 +15,19 @@ ViTV işine başlayan her oturum önce bunu okur. Kapsam ve kararlar `docs/tizen
 | Logolar | Sağlayıcının kartları dikey, geçişli zeminli ve süslü. Zemini silmek tutmadı (harfler eksildi, süsler kaldı). Logonun bandı bulunuyor, kutu kartın kendi zeminiyle doluyor, yüksek logo küçülüyor (`bandOf`, `drawCard`); kullanıcı hepsini tam gördü |
 | Aynı hesap telefonda | Telefon ve TV bağlantıyı sırayla birbirinden alabiliyor: öteki cihaz 46 saniyeden geç dönerse sayaçlar sıfırlanır, döngü sürer. "5 dakikada üçüncü kesilmede dur" kuralı yazıldı, **kullanıcı istemedi** (yayın başka nedenle de üç kez kopabilir, ViTV kendini durdurmasın) ve geri alındı; yeniden önerme. Eski iki durma kuralı (30 saniye dolmadan üç kez kesilme, beş denemede açılmama) kullanıcının kararıyla kaldı |
 
-**3. dilim (film, dizi ve ana sayfa): kodu yazıldı, TV'ye kuruldu, sonuçları bekleniyor** (2027-01-02, `docs/superpowers/plans/2027-01-02-vitv-film-ve-dizi.md`). Görev 1–9 bitti, 10. görevin 1. adımı (iki bağımsız denetim) yapıldı; kritik ve önemli bulgular önce başarısız testle üretilip düzeltildi. `main`'e alınmadı.
+**3. dilim (film, dizi ve ana sayfa): kodu yazıldı, TV'ye kuruldu, kullanıcı denedi** (2027-01-02, `docs/superpowers/plans/2027-01-02-vitv-film-ve-dizi.md`). Görev 1–9 bitti, 10. görevin 1. adımı (iki bağımsız denetim) yapıldı; kritik ve önemli bulgular önce başarısız testle üretilip düzeltildi. `main`'e alınmadı.
 
-**Sıradaki iş:** 10. görevin 3. adımı: kullanıcı TV'de dener, sonuçlar buraya yazılır. Bakılacaklar planın 3. adımında. Yeniden kurmadan önce yine sorulur (kurulum hesabı, favorileri ve kalınan yerleri siler). TV'deki eski "ViTV" ve "ViTV Deneme" ile `bizimtv-prova` şimdilik kalır: örnek dosyaları (altyazı, çok ses izi, 4K) film denemelerinde gerekebilir; kaldırmak 3. dilimden sonra ayrıca sorulur. `--deneme`den sonra ürün derlemesi alınmalı, yoksa `index.html` depoda değişik kalır (`npm run check` bunu yakalar).
+| TV'de bakılan (2027-01-02) | Kullanıcının söylediği | Yapılan |
+|---|---|---|
+| Afişler ve raflar | Geliyor; raf sonsuza kadar yana gitmesin | Rafta son 20 film, sonunda "Devamını gör" ve kategorinin kendi sayfası |
+| "Devam et" | Doğru yerden açılıyor; seçilen altyazı unutuluyor, görünümü de ayarlansın | Ses ve altyazı filmle birlikte saklanıyor (dosyada dil yazmıyordu, yalnızca dil hatırlanıyordu); altyazıda "Görünüm": boyut, renk, zemin, yer |
+| Sarma | Akıcı; basılı tutunca hızlansın, dakika yazılabilsin | Basılı tutunca hızlanıyor; "Zamana git" düğmesi ve sayı tuşları |
+| Ses ve altyazı değiştirme | Çalışıyor | — |
+| Sıradaki bölüm | Bölüm bittikten sonra değil, bitmesine ayarlanan süre kala köşede saysın | Sağ altta saydam kart; süre ve kendiliğinden açılması yeni **Ayarlar** sekmesinde |
+| Ana Ekran'dan dönüş, sarma | Film duraklamış kalıyor, kendiliğinden sürsün | İkisinden sonra da sürüyor; çıkmadan duraklatıldıysa duraklamış kalıyor |
+| İnternet kesilmesi, oynayan kanala yeniden basma | Sorun yok | — |
+
+**Sıradaki iş:** bu değişiklikler bilgisayarda sınandı, TV'de görülmedi. Kurmadan önce kullanıcıya sorulur (kurulum hesabı, favorileri ve kalınan yerleri siler). Ayarlar ekranı 4. dilimde büyüyecek; bugün yalnızca sıradaki bölüm ve altyazı görünümü var. TV'deki eski "ViTV" ve "ViTV Deneme" ile `bizimtv-prova` şimdilik kalır; kaldırmak 3. dilimden sonra ayrıca sorulur. `--deneme`den sonra ürün derlemesi alınmalı, yoksa `index.html` depoda değişik kalır (`npm run check` bunu yakalar).
 
 **3. dilimin denetimlerinden ertelenenler:** ana sayfadaki kanalın program satırı, kanal değişmedikçe yenilenmez; son bölümü biten dizi, yeni bölüm gelince "devam et"e kendiliğinden dönmez; bölümleri boş gelen dizi 20 dakika boş görünür; süresi bilinmeyen film izlendi olmaz; hiç sarılamayan dosyada eski yer bir dakika sonra silinir ve bu söylenmez; kanal listesi kaydının toplam boyu sınırsızdır (film kaydınınki sınırlı); ilk bağlantı sürerken hesap değişirse eski liste kısa süre yazılabilir; görsel adresleri süzülmez (ev ağındaki bir adrese istek gidebilir).
 

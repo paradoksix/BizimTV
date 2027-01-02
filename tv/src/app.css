@@ -143,6 +143,20 @@ body.oynuyor { background: transparent; }
 .izlendi::before { content: ""; position: absolute; left: 13px; top: 7px; width: 9px; height: 17px; border: solid #fff; border-width: 0 4px 4px 0; transform: rotate(45deg); }
 .raf-ekrani .ipuclari { display: none; }
 
+.devami .afis-resmi { align-content: center; gap: 12px; background: rgb(255 255 255 / .12); }
+.devami-yazisi { font-size: 30px; }
+.devami-sayisi { font-size: 40px; font-weight: 700; font-stretch: 112%; color: var(--soluk); }
+
+/* Kategorinin kendi sayfası */
+.sayfa-adi { position: absolute; left: 96px; top: 56px; font-size: 34px; font-weight: 650; color: var(--soluk); }
+.sayfa-filmi { position: absolute; left: 96px; top: 112px; width: 1700px; }
+.sayfa-filmi .baslik { overflow: hidden; padding-bottom: 8px; white-space: nowrap; text-overflow: ellipsis; font-size: 72px; }
+.sayfa-filmi .ust-not { min-height: 42px; margin-top: 2px; }
+/* Çerçeve kesilmesin diye afişlerin çevresinde pay vardır. */
+.afis-izgarasi { position: absolute; left: 84px; right: 60px; top: 286px; bottom: 0; overflow: hidden; }
+.afis-izgarasi .serit { left: 12px; top: 14px; }
+.afis-izgarasi .cubuk { right: 20px; top: 14px; height: 704px; }
+
 /* Ana sayfa */
 .ana .genis { transition: opacity .2s; }
 .ana.raflarda .genis { opacity: 0; }

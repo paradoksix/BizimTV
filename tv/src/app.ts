@@ -11,6 +11,7 @@ import { acknowledge, newDeviceKey } from "./pairing.ts";
 import { fetchPicture, fetchPoster, Light, Pictures } from "./pictures.ts";
 import { samsung } from "./platform.ts";
 import type { Shape } from "./player.ts";
+import { categoryScreen } from "./screens/category.ts";
 import { filmScreen } from "./screens/film.ts";
 import { homeScreen } from "./screens/home.ts";
 import { type LiveView, liveScreen } from "./screens/live.ts";
@@ -97,7 +98,7 @@ async function main(): Promise<void> {
   function refreshed(): void {
     live.update();
     for (const screen of [home, films, series]) if (!screen.el.hidden && screen.el.isConnected) screen.update();
-    if (detail && !detail.el.hidden) detail.update();
+    for (const screen of [detail, category]) if (screen && !screen.el.hidden) screen.update();
   }
 
   const single = () => account?.library?.account?.maxConnections === 1;
@@ -425,6 +426,7 @@ async function main(): Promise<void> {
   }
 
   let detail: ReturnType<typeof titleScreen> | undefined;
+  let category: ReturnType<typeof categoryScreen> | undefined;
 
   function openTitle(title: Title): void {
     const library = account?.library;
@@ -467,6 +469,23 @@ async function main(): Promise<void> {
     isWatched,
     hints,
     onOpen: openTitle,
+    onMore: (name, items, from) => {
+      category = categoryScreen({
+        name,
+        unit: kind === "movie" ? "film" : "dizi",
+        items,
+        from,
+        pictures: posterPictures,
+        light,
+        playing: () => broadcast.state.kind === "playing",
+        placeOf,
+        isWatched,
+        onOpen: openTitle,
+        onFavorite: favorTitle,
+        onSearch: search,
+      });
+      navigator.open(category);
+    },
     onFavorite: favorTitle,
     onSearch: search,
     onRetry: () => account && void readArchive(account),

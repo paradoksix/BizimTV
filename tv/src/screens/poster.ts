@@ -6,6 +6,8 @@ export const POSTER = { width: 220, height: 330 };
 /** Afişler ve ışık, kaydırma bu kadar durunca istenir. */
 const SETTLE_MS = 150;
 
+export const keyOf = ({ title, name }: ListedTitle): string => title?.id ?? `?${name}`;
+
 const YEAR = /\s*[([]((?:19|20)\d\d)[)\]]/;
 
 /** Sağlayıcı yılı çoğunlukla filmin adına yazar. Üst bilgide yıl ayrı durur, adda yinelenmez. */

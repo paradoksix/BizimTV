@@ -147,7 +147,7 @@ Görünüm kuralları yol haritasının 4. bölümündedir; ekranların taslakla
 |---|---|
 | Ana sayfa | Tam ekran son izlenen ve "Devam et"; altında izlemeye devam et, favori kanallar, son kanallar, yeni filmler. Geçmiş yoksa yeni eklenen bir film görünür |
 | Canlı TV | Solda Favoriler, Son izlenenler ve kategoriler; ortada kanallar; sağ altta program. Oynayan kanal varsa arkada sürer |
-| Filmler, Diziler | Kategori başına bir raf; ışık ve üst bilgi seçili afişi izler |
+| Filmler, Diziler | Kategori başına bir raf; ışık ve üst bilgi seçili afişi izler. Rafta son 20 film durur, sonundaki "Devamını gör" kategorinin kendi sayfasını açar (kullanıcı, 2027-01-02) |
 | Film ayrıntısı | Büyük görsel, özet, tür, oyuncular; "Oynat" ya da "Devam et" ve "Baştan başlat", "Favori" |
 | Dizi ayrıntısı | Aynı üst bölüm; solda sezonlar, sağda bölümler, izlenenler işaretli. İlk odak sıradaki bölümdedir |
 | Ara | Üstte yazı alanı (TV'nin klavyesi), altta Kanallar, Filmler, Diziler |
@@ -166,10 +166,10 @@ Görünüm kuralları yol haritasının 4. bölümündedir; ekranların taslakla
 |---|---|---|
 | OK | Denetimleri açar | Duraklatır, oynatır |
 | Yukarı, Aşağı | Denetimleri açar | Denetimleri açar |
-| Sol, Sağ | Kanal listesi; önceki kanala dönüş | 10 saniye sarar; art arda basış tek sarmada birleşir |
+| Sol, Sağ | Kanal listesi; önceki kanala dönüş | 10 saniye sarar; art arda basış tek sarmada birleşir, basılı tutunca giderek hızlanır. Duraklamış film sarılınca sürer |
 | CH yukarı, aşağı | Sonraki, önceki kanal | — |
 | CH'ye basma | Kanal listesi | — |
-| Sayılar | Kanal numarası; 1,5 saniye sonra açılır | — |
+| Sayılar | Kanal numarası; 1,5 saniye sonra açılır | "Zamana git": yazılan dakika ve saniyeye gider; denetimlerde düğmesi de vardır |
 | Geri | Denetimleri kapatır, sonra listeye döner | Denetimleri kapatır, sonra ayrıntıya döner |
 
 Denetimler açıkken OK seçili düğmeyi kullanır; film denetimlerinde ilk odak ilerleme çizgisidir, orada OK yine duraklatır. Denetimler 5 saniyede kapanır. Yukarı/Aşağı ile kanal değişmez: Samsung kılavuzu bu tuşları denetimlere ayırıyor, kanal için CH var **(öneri)**. "Önceki kanal" denetimlerde de düğme olarak bulunur.
@@ -186,10 +186,10 @@ Denetimler açıkken OK seçili düğmeyi kullanır; film denetimlerinde ilk oda
 - Yeni yayın açılmadan eskisi tam kapanır.
 - Biçim: sağlayıcı HLS veriyorsa önce HLS, yoksa TS. İlk açılışta açılmazsa öteki denenir ve tutan biçim hesapla birlikte hatırlanır. Kopmada biçim değişmez.
 - Açılış tamponu 4 saniyedir. Ayarlar > Yayın'daki "Kopmaya karşı tampon" (4, 6, 10, 15 saniye; ilk değer 6) yeniden bağlanırken kullanılır **(öneri)**. Yükseğinin dönüşü uzattığı yanında yazar.
-- Ses ve altyazı dili profilin tercihine göre seçilir; altyazıyı uygulama çizer.
-- Film 60 saniyeden sonra "devam et"e girer, %95'te izlenmiş sayılır. Bölüm bitince sıradaki 8 saniye sonra açılır; Geri vazgeçirir.
+- Ses ve altyazı dili profilin tercihine göre seçilir; altyazıyı uygulama çizer. Bir filmde seçilen ses ve altyazı o filmin kalınan yeriyle saklanır ve "Devam et"te geri gelir; kapatılan altyazı da kapalı kalır. Altyazının boyutu, rengi, zemini ve yeri altyazı listesinden ve Ayarlar'dan değişir (kullanıcı, 2027-01-02).
+- Film 60 saniyeden sonra "devam et"e girer, %95'te izlenmiş sayılır. Bölümün bitmesine ayarlanan süre kala (ilk değer 10 saniye) sıradaki bölüm sağ altta saydam bir kartta görünür ve sayım başlar; bölüm bitince açılır. OK beklemeden açar, Geri kartı kapatır ve bölümden sonra sıradaki açılmaz. Süre ve kendiliğinden açılması Ayarlar'dadır (kullanıcı, 2027-01-02).
 - Video oynarken ekran koruyucu kapalıdır; duraklayınca, durunca ve hatada açılır.
-- Arka plana geçince canlı yayın kapanır, dönünce baştan açılır. Film de kapanır, dönünce kaldığı yerde duraklamış açılır.
+- Arka plana geçince canlı yayın kapanır, dönünce baştan açılır. Film de kapanır, dönünce kaldığı yerden kendiliğinden sürer; çıkmadan duraklatılmışsa duraklamış açılır (kullanıcı, 2027-01-02).
 
 **Yeniden bağlanma**
 
