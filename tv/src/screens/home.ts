@@ -60,7 +60,7 @@ const ofChannel = (channel: Channel): Item => ({ key: channel.id, channel });
 const nameOf = (item: Item): string => item.entry?.name ?? item.channel!.name;
 
 /** Ana sayfa: üstte en son izlenen, altında kalınanlar, kanallar ve yeni filmler. Yayın başlatmaz. */
-export function homeScreen(deps: Deps): Screen & { update(): void } {
+export function homeScreen(deps: Deps): Screen & { update(): void; /** Program bilgisini yeniden sorar. */ tell(): void } {
   const { light } = deps;
   let rows: Row[] = [];
   /** Odağın yeri; sayı rafın sırasıdır. */
@@ -71,7 +71,7 @@ export function homeScreen(deps: Deps): Screen & { update(): void } {
   let heroKey = "";
   let heroPicture: string | undefined;
   let waiting = false;
-  let ticking: ReturnType<typeof setInterval> | undefined;
+  let ticking: ReturnType<typeof setInterval>[] = [];
   const places = new Map<string, { key: string | undefined; index: number }>();
   const drawn = new Map<string, { el: HTMLElement; row: PosterRow<Item> }>();
 
@@ -133,6 +133,16 @@ export function homeScreen(deps: Deps): Screen & { update(): void } {
 
   const heroTitle = (): ListedTitle | undefined => latest?.entry ?? (latest ? undefined : newest);
 
+  /** Vitrindeki kanalın süren programı. */
+  function tell(): void {
+    const channel = latest?.channel;
+    if (!channel) return;
+    void deps.programmes(channel).then((list) => {
+      const { current } = nowAndNext(list, Date.now());
+      if (latest?.channel?.id === channel.id) note.textContent = current ? `${current.title} · ${remaining(list, Date.now())}` : "";
+    });
+  }
+
   /** Vitrinin yazısı, düğmesi ve görseli. */
   function drawHero(): void {
     const title = heroTitle();
@@ -156,10 +166,7 @@ export function homeScreen(deps: Deps): Screen & { update(): void } {
     heroPicture = undefined;
     image.clear();
     if (channel) {
-      void deps.programmes(channel).then((list) => {
-        const { current } = nowAndNext(list, Date.now());
-        if (heroKey === key && current) note.textContent = `${current.title} · ${remaining(list, Date.now())}`;
-      });
+      tell();
     } else if (title?.title) {
       void deps.background(title.title).then((url) => {
         if (heroKey !== key || !url) return;
@@ -261,6 +268,7 @@ export function homeScreen(deps: Deps): Screen & { update(): void } {
   return {
     el,
     update,
+    tell,
     press: (action) => {
       if (action === "back") return false;
       const listed = !el.classList.contains("bos");
@@ -290,13 +298,15 @@ export function homeScreen(deps: Deps): Screen & { update(): void } {
     shown: () => {
       deps.onShown();
       top.tick();
-      ticking = setInterval(top.tick, 5_000);
+      ticking = [setInterval(top.tick, 5_000), setInterval(tell, 60_000)];
       if (focus === "menu") focus = "hero";
+      // Ekran kapalıyken program değişmiş olabilir.
+      if (heroKey !== "") tell();
       update();
       if (heroPicture) void image.show(heroPicture);
     },
     hidden: () => {
-      clearInterval(ticking);
+      ticking.forEach(clearInterval);
       keep();
       image.clear();
       cards.stop();

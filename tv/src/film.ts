@@ -1,4 +1,3 @@
-import { REOPEN_BUFFER_SEC } from "./broadcast.ts";
 import { Comeback } from "./comeback.ts";
 import { playerText, stopText } from "./messages.ts";
 import type { AvPlay } from "./platform.ts";
@@ -20,6 +19,8 @@ interface Deps {
   probe(): Promise<boolean>;
   /** Hesap aynı anda tek yayına izin veriyor. */
   single(): boolean;
+  /** Kopan film yeniden açılırken biriktirilecek saniye. */
+  bufferSec(): number;
   onState(state: FilmState): void;
   /** Kalınan yer. */
   onPlace(ms: number, total: number): void;
@@ -71,7 +72,7 @@ export class Film {
       probe: deps.probe,
       single: deps.single,
       reached: () => this.#player.reached,
-      open: () => this.#player.open([this.#url!], { from: this.#ms, ...(this.#played ? { bufferSec: REOPEN_BUFFER_SEC } : {}) }),
+      open: () => this.#player.open([this.#url!], { from: this.#ms, ...(this.#played ? { bufferSec: deps.bufferSec() } : {}) }),
       close: () => this.#player.close(),
       onTrying: () => this.#trying(),
       onOffline: () => this.#set({ kind: "reconnecting", offline: true }),

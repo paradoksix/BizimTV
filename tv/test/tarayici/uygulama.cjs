@@ -981,6 +981,7 @@ async function run() {
     await shot("58-ayarlar");
     // Altyazının görünümü kendi sayfasında, gerçek boyunda denenir
     await key("down");
+    await key("down");
     await focused("Altyazı görünümü");
     await key("ok");
     await focused("Boyut %100");
@@ -1064,7 +1065,7 @@ async function run() {
     await key("ok");
     await focused("Sonraki bölümü kendiliğinden aç Kapalı");
     await key("down");
-    await focused("Altyazı görünümü"); // kapalıyken sayım sorulmaz
+    await focused("Kopmaya karşı tampon"); // kapalıyken sayım sorulmaz
     await tab(one, "Diziler");
     await key("ok");
     await key("up");
@@ -2852,9 +2853,7 @@ async function run() {
     await first.focused("TRT 1");
     await first.key("down");
     await first.key("yellow");
-    await tab(first, "Ayarlar");
-    await first.key("down");
-    await first.key("down");
+    await setting(first, "Altyazı görünümü");
     await first.key("ok");
     await first.sees("Boyut");
     await first.key("right");
@@ -2905,9 +2904,7 @@ async function run() {
     assert.equal(await one.tv(() => window.tv.shape), shape); // görüntü biçimi yeniden açmadan geçerli
     await one.key("back");
     await one.page.waitForSelector(".ana:not([hidden])");
-    await tab(one, "Ayarlar");
-    await one.key("down");
-    await one.key("down");
+    await setting(one, "Altyazı görünümü");
     await one.key("ok");
     await one.sees("Boyut");
     assert.deepEqual(await one.focus(), [size]);
@@ -3628,6 +3625,125 @@ async function run() {
     await one.close();
   }
 
+  /** Ayarlar: tampon, program saati, listeyi yenileme. */
+  async function tuning() {
+    const asked = [];
+    const one = await atHome("kullanici", async (page) => {
+      await withPosters(page);
+      page.on("request", (request) => { const action = new URL(request.url()).searchParams.get("action"); if (action) asked.push(action); });
+      // Süren program hep 14 dakika önce başlamıştır; saat başına yakın koşan deneme de aynı sonucu verir
+      await page.route(/get_short_epg|get_simple_data_table/, async (route) => {
+        const now = await page.evaluate(() => Date.now());
+        const row = (title, from) => ({ title: Buffer.from(title).toString("base64"), start_timestamp: String(Math.round(now / 1000) + from * 60), stop_timestamp: String(Math.round(now / 1000) + (from + 60) * 60) });
+        const all = [row("Önceki Program", -74), row("Süren Program", -14), row("Sonraki Program", 46)];
+        await route.fulfill({ json: { epg_listings: route.request().url().includes("get_short_epg") ? all.slice(1) : all } }).catch(() => {});
+      });
+    });
+    const { page, key, sees, focused, tv, playing, later, text, shot } = one;
+    const hero = () => page.evaluate(() => document.querySelector(".vitrin .ust-not").textContent);
+    const part = () => page.evaluate(() => [...document.querySelectorAll(".ayar-bolumu")].find((el) => el.checkVisibility())?.textContent);
+    await archived(one);
+
+    // Satırlar bölümleriyle dizilir
+    await tab(one, "Ayarlar");
+    const rows = [];
+    for (let last = ""; last !== (await one.focus())[0]; await key("down")) {
+      [last] = await one.focus();
+      const row = `${await part()}: ${last}`;
+      if (rows.at(-1) !== row) rows.push(row);
+      if (rows.length > 30) break;
+    }
+    const names = rows.map((row) => row.replace(/ (Açık|Kapalı|\d+ saniye|Kaydırma yok|Profil 1|Kaldırıldı|Bağlı değil|\d+ \S+ \d\d:\d\d)$/, ""));
+    assert.deepEqual(names.slice(0, 12), [
+      "Oynatma: Sonraki bölümü kendiliğinden aç", "Oynatma: Geri sayım", "Oynatma: Kopmaya karşı tampon", "Görünüm: Altyazı görünümü", "Görünüm: Kategoriler",
+      "Yayın listesi: Program saati", "Yayın listesi: Listeyi yenile", "Kişiler ve yedek: Profiller", "Kişiler ve yedek: Yedek", "Hesap: Hesabı değiştir", "Hesap: Hesabı sil", "Hesap: Her şeyi sil",
+    ]);
+
+    // Tampon
+    await setting(one, "Kopmaya karşı tampon");
+    await focused("Kopmaya karşı tampon 6 saniye");
+    await sees("Kopan yayın bu kadar veri dolunca sürer. Yüksek değer yeniden kopmayı azaltır, dönüşü uzatır.");
+    await key("right");
+    await key("right");
+    await focused("Kopmaya karşı tampon 15 saniye");
+    await shot("94-tampon");
+    await key("back");
+    await toLive(one);
+    await focused("TRT 1");
+    await sees("Süren Program");
+    await key("ok");
+    await playing("/1.m3u8");
+    await page.waitForFunction(() => document.body.classList.contains("oynuyor"));
+    await later(15_000);
+    assert.equal(await tv(() => window.tv.buffers.at(-1)), 4);
+    await one.cutAndBack();
+    assert.equal(await tv(() => window.tv.buffers.at(-1)), 15);
+    await key("back");
+
+    // Ana sayfadaki kanalın programı dakikada bir yenilenir
+    await tab(one, "Ana sayfa");
+    await focused("İzle");
+    await page.waitForFunction(() => /^Süren Program · \d+ dk kaldı, sonra Sonraki Program$/.test(document.querySelector(".vitrin .ust-not").textContent));
+    const before = Number(/(\d+) dk/.exec(await hero())[1]);
+    await later(60_000);
+    await page.waitForFunction((left) => Number(/(\d+) dk/.exec(document.querySelector(".vitrin .ust-not").textContent)?.[1]) < left, before);
+
+    // Program saati: ana sayfa ve canlı liste hemen uyar
+    await setting(one, "Program saati");
+    await focused("Program saati Kaydırma yok");
+    await sees("Programlar yayından bir saat erken yazıyorsa +1 saat seçin.");
+    await key("right");
+    await focused("Program saati +30 dakika");
+    await key("right");
+    await focused("Program saati +1 saat");
+    await shot("95-program-saati");
+    await key("back");
+    await homeReady(one);
+    await sees("Önceki Program · ");
+    await sees("sonra Süren Program");
+    await toLive(one);
+    await sees("Önceki Program");
+    assert.ok(asked.includes("get_simple_data_table"));
+
+    // Listeyi yenile
+    await setting(one, "Listeyi yenile");
+    assert.match((await one.focus())[0], /^Listeyi yenile \d+ \S+ \d\d:\d\d$/);
+    asked.length = 0;
+    let open;
+    const gate = new Promise((resolve) => (open = resolve));
+    const slow = async (route) => { await gate; await route.continue(); };
+    await page.route(/get_series$|get_series&/, slow);
+    await key("ok");
+    await focused("Listeyi yenile Yenileniyor");
+    await page.waitForTimeout(200);
+    await focused("Listeyi yenile Yenileniyor"); // kanallar geldi, diziler bekleniyor
+    open();
+    await page.waitForFunction(() => /Listeyi yenile\s*\d+ \S+ \d\d:\d\d/.test(document.querySelector(".ayarlar").innerText));
+    assert.deepEqual(["get_live_streams", "get_vod_streams", "get_series"].filter((action) => !asked.includes(action)), []);
+    await page.unroute(/get_series$|get_series&/, slow);
+    await page.route(/get_live_streams/, (route) => route.abort());
+    await page.route(/get_vod_streams/, (route) => route.abort());
+    await key("ok");
+    await sees("Sağlayıcı yanıt vermiyor");
+    await sees("Son okunan liste duruyor");
+    await focused("Listeyi yenile");
+    await shot("96-liste-yenilenemedi");
+    await page.unroute(/get_live_streams/);
+    await key("ok");
+    await sees("Film listesi yenilenemedi");
+    assert.doesNotMatch(await text(), SECRET);
+
+    // Yeniden açılınca ayarlar durur
+    await page.waitForTimeout(200);
+    await one.open();
+    await homeReady(one);
+    await setting(one, "Kopmaya karşı tampon");
+    await focused("15 saniye");
+    await seek(one, "Program saati");
+    await focused("+1 saat");
+    await one.close();
+  }
+
   /** 500 kategoride taşırken basılı tutmak takılmaz. */
   async function manyGroups() {
     const count = 500;
@@ -3746,7 +3862,7 @@ async function run() {
   /** Ayarlar'da `name` satırına iner. */
   async function setting(one, name) {
     await tab(one, "Ayarlar");
-    for (let i = 0; i < 12 && !(await one.focus())[0]?.startsWith(name); i++) await one.key("down");
+    for (let i = 0; i < 16 && !(await one.focus())[0]?.startsWith(name); i++) await one.key("down");
     await one.focused(name);
   }
   const storedKeys = (one) => one.page.evaluate(() => new Promise((resolve) => {
@@ -3933,7 +4049,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   const first = chosen(wholeWay, lostAnswer);
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people, ownCategories, hidingByKey, hidingPlayed, sortingByKey, hidingInBigList, groupSettings, adultCategories, manyGroups);
+  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people, ownCategories, hidingByKey, hidingPlayed, sortingByKey, hidingInBigList, groupSettings, adultCategories, manyGroups, tuning);
   const mine = queue.splice(0).filter((_, i) => i % PARTS === PART - 1);
   queue.push(...mine);
   if (PART === PARTS) for (const trial of first) await timed(trial);

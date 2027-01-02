@@ -13,20 +13,26 @@ let listing: [string, number, number][];
 let asked: number[];
 let pending: (() => void)[] | undefined;
 let broken: boolean;
+/** Tam rehber okunamıyor; kısa olan okunuyor. */
+let brokenFull: boolean;
+let actions: string[];
+let shift: number;
 let guide: Guide;
 beforeEach(() => {
   now = START;
   listing = [["Ana Haber", -14, 46], ["Dizi", 46, 100]];
-  [asked, pending, broken] = [[], undefined, false];
+  [asked, pending, broken, brokenFull, actions, shift] = [[], undefined, false, false, [], 0];
   const fetch: Fetch = async (url) => {
-    asked.push(Number(new URL(url).searchParams.get("stream_id")));
+    const query = new URL(url).searchParams;
+    asked.push(Number(query.get("stream_id")));
+    actions.push(query.get("action")!);
     if (pending) await new Promise<void>((resolve) => pending!.push(resolve));
-    if (broken) return new Response("", { status: 500 });
+    if (broken || (brokenFull && actions.at(-1) === "get_simple_data_table")) return new Response("", { status: 500 });
     return Response.json({ epg_listings: listing.map(([title, start, end]) => ({
       title: Buffer.from(title).toString("base64"), start_timestamp: String(START / 1000 + start * 60), stop_timestamp: String(START / 1000 + end * 60),
     })) });
   };
-  guide = new Guide({ fetch, now: () => now });
+  guide = new Guide({ fetch, now: () => now, shiftMin: () => shift });
 });
 const titles = async (channel: Channel) => (await guide.of(source, channel)).map(({ title }) => title);
 
@@ -130,4 +136,44 @@ test("bozuk saatli ve çok uzun programlar atılır, ad kısaltılır, yalnızca
 test("aşırı büyük yanıt okunmaz", async () => {
   listing = Array.from({ length: 20_000 }, (_, i) => [`Program ${i}`, i, i + 1]);
   expect(await guide.of(source, ch(1))).toEqual([]);
+});
+
+const placed = async () => (await guide.of(source, ch(1))).map(({ title, start, end }) => [title, (start - START) / MINUTE, (end - START) / MINUTE]);
+
+test("kaydırma yokken yalnızca kısa rehber istenir", async () => {
+  await titles(ch(1));
+  expect(actions).toEqual(["get_short_epg"]);
+});
+
+test("kaydırma saatleri taşır; süren program tam rehberden bulunur", async () => {
+  listing = [["Önceki", -74, -14], ["Ana Haber", -14, 46], ["Dizi", 46, 100]];
+  shift = 60;
+  expect(await placed()).toEqual([["Önceki", -14, 46], ["Ana Haber", 46, 106], ["Dizi", 106, 160]]);
+  expect(nowAndNext(await guide.of(source, ch(1)), now).current!.title).toBe("Önceki");
+  expect(actions).toEqual(["get_simple_data_table"]);
+  // Değer değişince bellektekiler silinir ve yeniden sorulur
+  shift = -60;
+  guide.clear();
+  expect(await placed()).toEqual([["Dizi", -14, 40]]);
+});
+
+test("tam rehber okunamazsa kısa olan kaydırılır", async () => {
+  brokenFull = true;
+  shift = -30;
+  expect(await placed()).toEqual([["Ana Haber", -44, 16], ["Dizi", 16, 70]]);
+  expect(actions).toEqual(["get_simple_data_table", "get_short_epg"]);
+  brokenFull = false;
+  broken = true;
+  guide.clear();
+  expect(await placed()).toEqual([]);
+});
+
+test("tam rehber uzundur, 2 MB'a kadar okunur", async () => {
+  const days = (count: number) => Array.from({ length: count }, (_, i): [string, number, number] => [`Program ${i}`, (i - 2) * 60, (i - 1) * 60]);
+  listing = days(6_000);
+  shift = 60;
+  expect((await placed()).map(([title]) => title)).toEqual(["Program 1", "Program 2", "Program 3", "Program 4"]);
+  listing = days(40_000);
+  guide.clear();
+  expect(await placed()).toEqual([]);
 });

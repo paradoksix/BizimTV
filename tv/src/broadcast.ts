@@ -22,6 +22,8 @@ interface Deps {
   urls(channel: Channel): { url: string; format?: Format }[];
   /** Hesap aynı anda tek yayına izin veriyor. */
   single(): boolean;
+  /** Kopan yayın yeniden açılırken biriktirilecek saniye. Çoğu yeniden kopma olasılığını azaltır. */
+  bufferSec(): number;
   onState(state: BroadcastState): void;
   /** Tutan biçim. */
   onFormat(format: Format): void;
@@ -29,8 +31,6 @@ interface Deps {
   onWatched(channel: Channel): void;
 }
 
-/** Kopan yayın yeniden açılırken daha çok biriktirilir; yeniden kopma olasılığı azalır. */
-export const REOPEN_BUFFER_SEC = 6;
 const WATCHED_MS = 15_000;
 
 /** Tek yayını yönetir: açar, kopunca geri getirir, Ana Ekran'a çıkınca kapatır. */
@@ -139,7 +139,7 @@ export class Broadcast {
   }
 
   #start(): void {
-    if (this.#working) this.#player.open([this.#working.url], { bufferSec: REOPEN_BUFFER_SEC });
+    if (this.#working) this.#player.open([this.#working.url], { bufferSec: this.#deps.bufferSec() });
     else this.#player.open(this.#urls.map(({ url }) => url));
   }
 

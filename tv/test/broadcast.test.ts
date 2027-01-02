@@ -14,17 +14,20 @@ let formats: Format[];
 let watched: string[];
 let net: { gateway: boolean; server: boolean; probes: number; single: boolean };
 let cast: Broadcast;
+let buffer: number;
 beforeEach(() => {
   vi.useFakeTimers();
   av = new FakeAvPlay();
   [states, formats, watched] = [[], [], []];
   net = { gateway: true, server: true, probes: 0, single: false };
+  buffer = 6;
   cast = new Broadcast({
     av,
     online: () => net.gateway,
     probe: async () => (net.probes++, net.server),
     urls: ({ id }) => [{ url: `${id}.m3u8`, format: "m3u8" }, { url: `${id}.ts`, format: "ts" }],
     single: () => net.single,
+    bufferSec: () => buffer,
     onState: (state) => states.push(state),
     onFormat: (format) => formats.push(format),
     onWatched: ({ id }) => watched.push(id),
@@ -74,7 +77,20 @@ test("açılır ve oynar; tutan biçim bildirilir", async () => {
   expect([last(), formats]).toEqual([{ kind: "playing", channel: A, silent: false, stalled: false }, ["m3u8"]]);
 });
 
-test("kopunca hemen aynı biçimle, 6 saniye tamponla açılır", async () => {
+test("kopan yayın o anda seçili olan tamponla açılır; ilk açılış hep 4 saniyedir", async () => {
+  buffer = 15;
+  await plays(A, 40);
+  await cut();
+  starts();
+  buffer = 10;
+  await runs(61);
+  await cut();
+  starts();
+  cast.open(B);
+  expect(av.log.filter((line) => line.startsWith("PLAYER_BUFFER_FOR_PLAY"))).toEqual([4, 15, 10, 4].map((seconds) => `PLAYER_BUFFER_FOR_PLAY ${seconds}`));
+});
+
+test("kopunca hemen aynı biçimle, seçilen tamponla açılır", async () => {
   cast.open(A);
   av.refuse("InvalidAccessError");
   starts();
@@ -202,7 +218,7 @@ test("hiç açılmayan kanal 2 saniye sonra bir kez daha denenir, sonra nedeni y
 });
 
 test("adresi olmayan kanal beklemeden durur", async () => {
-  const none = new Broadcast({ av, online: () => true, probe: async () => true, urls: () => [], single: () => false, onState: (state) => states.push(state), onFormat: () => {}, onWatched: () => {} });
+  const none = new Broadcast({ av, online: () => true, probe: async () => true, urls: () => [], single: () => false, bufferSec: () => 6, onState: (state) => states.push(state), onFormat: () => {}, onWatched: () => {} });
   none.open(A);
   await quiet(0);
   expect(last()).toMatchObject({ kind: "stopped", code: "NO_ADDRESS" });
@@ -279,7 +295,7 @@ test.each([
 test("geç gelen yoklama yanıtı vazgeçilen yayını açmaz", async () => {
   let answer!: (value: boolean) => void;
   const slow = new Broadcast({
-    av, online: () => true, probe: () => new Promise((resolve) => (answer = resolve)), urls: ({ id }) => [{ url: id }], single: () => false,
+    av, online: () => true, probe: () => new Promise((resolve) => (answer = resolve)), urls: ({ id }) => [{ url: id }], single: () => false, bufferSec: () => 6,
     onState: (state) => states.push(state), onFormat: () => {}, onWatched: () => {},
   });
   for (const value of [true, false]) {

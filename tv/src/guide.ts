@@ -1,5 +1,5 @@
-import type { Channel, Fetch, Programme, Source } from "../../src/core/types.ts";
-import { fetchShortEpg } from "../../src/core/xtream.ts";
+import type { Channel, Fetch, Programme, Source, XtreamSource } from "../../src/core/types.ts";
+import { fetchGuide } from "../../src/core/xtream.ts";
 
 const EMPTY_MS = 10 * 60_000;
 const FAILED_MS = 60_000;
@@ -7,6 +7,8 @@ const KEPT = 200;
 const AT_ONCE = 2;
 /** Dört program istenir; sağlayıcı daha çoğunu, bozuk ya da çok büyük yanıt da gönderebilir. */
 const MAX_BYTES = 256 * 1024;
+/** Saat kaydırılınca günlerce süren tam rehber istenir. */
+const MAX_FULL_BYTES = 2 * 1024 * 1024;
 const MAX_PROGRAMMES = 4;
 const MAX_TITLE = 300;
 const FAR_MS = 48 * 3_600_000;
@@ -17,16 +19,23 @@ interface Entry {
   until?: number;
 }
 
+interface Deps {
+  fetch: Fetch;
+  now(): number;
+  /** Program saatlerine eklenen dakika. Değişince `clear` çağrılır. */
+  shiftMin(): number;
+}
+
 /** Program bilgisi. Yalnızca sorulan kanal için istenir ve yalnızca bellekte durur. */
 export class Guide {
-  readonly #deps: { fetch: Fetch; now(): number };
+  readonly #deps: Deps;
   /** En son sorulan sondadır. */
   #known = new Map<string, Entry>();
   #waiting: (() => Promise<void>)[] = [];
   #running = 0;
 
-  constructor({ fetch, now }: { fetch: Fetch; now(): number }) {
-    this.#deps = { fetch: Object.assign((url: string, init?: RequestInit) => fetch(url, init), { maxBytes: MAX_BYTES }), now };
+  constructor(deps: Deps) {
+    this.#deps = deps;
   }
 
   /** Süren program ve sonrakiler; bilgi yoksa boş. */
@@ -39,7 +48,7 @@ export class Guide {
       const made: Entry = (entry = {
         list: new Promise((resolve) => {
           this.#waiting.push(async () => {
-            const list = all === this.#known ? await fetchShortEpg(source, channel.id, this.#deps.fetch).catch(() => undefined) : [];
+            const list = all === this.#known ? await this.#read(source, channel).catch(() => undefined) : [];
             const left = sane(list ?? [], now());
             made.until = left[0]?.end ?? now() + (list ? EMPTY_MS : FAILED_MS);
             resolve(left);
@@ -56,9 +65,16 @@ export class Guide {
     return all === this.#known ? list.filter(({ end }) => end > now()) : [];
   }
 
-  /** Hesap değişti. */
+  /** Hesap ya da saat kaydırması değişti. */
   clear(): void {
     this.#known = new Map();
+  }
+
+  #read(source: XtreamSource, { id }: Channel): Promise<Programme[]> {
+    const { fetch, now, shiftMin } = this.#deps;
+    const shift = shiftMin();
+    const bounded: Fetch = Object.assign((url: string, init?: RequestInit) => fetch(url, init), { maxBytes: shift === 0 ? MAX_BYTES : MAX_FULL_BYTES });
+    return fetchGuide(source, id, bounded, now(), shift);
   }
 
   /** Son sorulan önce gelir; geçilen kanalların bilgisi beklenmesin. */

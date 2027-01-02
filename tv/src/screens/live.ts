@@ -57,6 +57,8 @@ export interface LiveScreen extends Screen {
   reset(): void;
   /** Yalnızca yayının durumu değişti. */
   status(): void;
+  /** Program bilgisini yeniden sorar. */
+  tell(): void;
   /** Kanalı, açık listede yoksa kendi kategorisinde odaklar. `home`: her durumda kendi kategorisinde. */
   reveal(channel: Channel, home?: boolean): void;
   /** Kanalı favorilerde odaklar; CH favorilerde ilerler. */
@@ -329,6 +331,7 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
       group = undefined;
       update();
     },
+    tell: () => void (told && explain(told)),
     status: () => {
       draw();
       // Arkadaki yayın kesilince zemin yeniden ışıktır.

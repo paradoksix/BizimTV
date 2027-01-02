@@ -1,3 +1,4 @@
+import { ERROR_TEXT, type ErrorCode } from "../../../src/core/errors.ts";
 import type { BackupState } from "../backup.ts";
 import { LongList } from "../long-list.ts";
 import { make, type Screen } from "../navigation.ts";
@@ -16,6 +17,9 @@ interface Deps {
   profile(): { name: string; count: number };
   onPeople(): void;
   onGroups(): void;
+  lists(): ListState;
+  /** Kanalları, filmleri ve dizileri yeniler. */
+  onRefresh(): void;
   backup(): BackupState;
   /** TV daha önce sunucuya bağlanmıştı. */
   wasLinked(): boolean;
@@ -24,6 +28,16 @@ interface Deps {
   onAccount(): void;
   onRemoveAccount(): void;
   onErase(): void;
+}
+
+/** Yayın listesinin durumu. */
+export interface ListState {
+  /** Kanalların son okunduğu an. */
+  at?: number;
+  busy: boolean;
+  problem?: ErrorCode;
+  /** Okunamayan film ya da dizi listesi. */
+  unread: string[];
 }
 
 const moment = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
@@ -41,11 +55,34 @@ function backupRow(state: BackupState, wasLinked: boolean, asked: boolean): { va
   return { value: "at" in state && state.at ? moment.format(state.at) : "Açık", note: asked ? "Yedek güncel." : `${what} Hemen yedeklemek için OK’a basın.` };
 }
 
+function listRow({ at, busy, problem, unread }: ListState): { value: string; note: string } {
+  const value = busy ? "Yenileniyor" : at ? moment.format(at) : "Okunamadı";
+  const wrong = problem ? ERROR_TEXT[problem] : unread.length > 0 ? `${unread.join(" ve ")} listesi yenilenemedi` : undefined;
+  if (wrong && !busy) return { value, note: `${wrong}. ${at ? "Son okunan liste duruyor. " : ""}Yeniden denemek için OK’a basın.` };
+  return { value, note: "Kanallar, filmler ve diziler 12 saatte bir kendiliğinden yenilenir. Şimdi yenilemek için OK’a basın." };
+}
+
 /** Sıradaki bölüm, bölümün bitmesine bu kadar saniye kala sayılmaya başlar. */
 const DEFAULT_LEAD = 10;
 const LEADS = [5, 10, 15, 20, 30, 45, 60, 90, 120].map((seconds) => [seconds, `${seconds} saniye`] as const);
 /** Bilinmeyen kayıt ilk değere döner. */
 const leadOf = ({ lead = DEFAULT_LEAD }: TvSettings): number => (LEADS.some(([seconds]) => seconds === lead) ? lead : DEFAULT_LEAD);
+
+const DEFAULT_BUFFER = 6;
+const BUFFERS = [4, 6, 10, 15].map((seconds) => [seconds, `${seconds} saniye`] as const);
+/** Kopan yayının sürmesi için dolacak tampon. Bilinmeyen kayıt ilk değere döner. */
+export const bufferSec = ({ buffer = DEFAULT_BUFFER }: TvSettings): number => (BUFFERS.some(([seconds]) => seconds === buffer) ? buffer : DEFAULT_BUFFER);
+
+const SHIFT = { step: 30, most: 720 };
+/** Program saatlerine eklenen dakika. Bilinmeyen kayıt kaydırmaz. */
+export const shiftMin = ({ shift = 0 }: TvSettings): number => (shift % SHIFT.step === 0 && Math.abs(shift) <= SHIFT.most ? shift : 0);
+
+/** "+1 saat 30 dakika" */
+export function shiftName(minutes: number): string {
+  if (minutes === 0) return "Kaydırma yok";
+  const [hours, rest] = [Math.floor(Math.abs(minutes) / 60), Math.abs(minutes) % 60];
+  return `${minutes < 0 ? "-" : "+"}${[...(hours ? [`${hours} saat`] : []), ...(rest ? [`${rest} dakika`] : [])].join(" ")}`;
+}
 
 type Row = Choice & { note: string };
 
@@ -59,7 +96,9 @@ export function settingsScreen(deps: Deps): Screen & { update(): void } {
 
   const top = menu(tabItems("settings", tabs, () => (inMenu = false)));
   const host = make("ayarlar");
-  const note = make("ayar-notu");
+  const part = make("ayar-bolumu");
+  const text = make("");
+  const note = make("ayar-notu", "", part, text);
   const main = make("", "", top.el, host, note);
   /** Altyazının görünümü, filmdeki gibi bütün ekranda denenir. */
   const looks = optionList();
@@ -68,19 +107,33 @@ export function settingsScreen(deps: Deps): Screen & { update(): void } {
   const el = make("ekran ayar-ekrani", "", main, scene);
   const list = new LongList<Row>(host, { rowHeight: 98, rows: 8, draw: (row) => choiceRow("ayar", row) });
 
-  function rows(): Row[] {
+  /** Bölümler; satırlar art arda dizilir, bölümün adı açıklamanın üstünde yazar. */
+  function parts(): [string, Row[]][] {
     const now = settings();
     const auto = now.auto ?? true;
+    const shift = shiftMin(now);
     const { name, count } = deps.profile();
-    return [
+    return [["Oynatma", [
       { label: "Sonraki bölümü kendiliğinden aç", note: "Dizide bölüm bitince sıradaki açılır. Kapalıyken bölüm listesine dönülür.", ...cycle(ON_OFF, auto, (value) => onChange({ auto: value })) },
       ...(auto ? [{ label: "Geri sayım", note: "Bölümün bitmesine bu kadar kala sağ altta sıradaki bölüm görünür ve sayım başlar.", ...cycle(LEADS, leadOf(now), (lead) => onChange({ lead })) }] : []),
+      { label: "Kopmaya karşı tampon", note: "Kopan yayın bu kadar veri dolunca sürer. Yüksek değer yeniden kopmayı azaltır, dönüşü uzatır.", ...cycle(BUFFERS, bufferSec(now), (buffer) => onChange({ buffer })) },
+    ]], ["Görünüm", [
       {
         label: "Altyazı görünümü",
         note: "Boyut, yazı tipi, renk, kenar, zemin ve ekrandaki yeri. Film oynarken altyazı listesinden de değişir.",
         more: () => lookChoices(settings().look, (look) => onChange({ look })),
       },
       { label: "Kategoriler", note: "İzlemediğiniz kategorileri gizleyin, sıralarını değiştirin, yetişkin kategorilerini açın ya da kapatın.", act: deps.onGroups },
+    ]], ["Yayın listesi", [
+      {
+        label: "Program saati",
+        note: "Programlar yayından bir saat erken yazıyorsa +1 saat seçin.",
+        value: shiftName(shift),
+        // Uçta durur; basılı tutulunca öteki uca atlamasın.
+        change: (way) => onChange({ shift: Math.max(-SHIFT.most, Math.min(shift + way * SHIFT.step, SHIFT.most)) }),
+      },
+      { label: "Listeyi yenile", ...listRow(deps.lists()), act: deps.onRefresh },
+    ]], ["Kişiler ve yedek", [
       { label: "Profiller", value: name, note: "Evdeki herkesin favorileri, kaldığı yerler ve altyazı ayarı ayrı olur.", act: deps.onPeople },
       ...(count > 1 ? [{ label: "Açılışta kim izliyor diye sor", note: "Kapalıyken ViTV son kullanılan profille açılır.", ...cycle(ON_OFF, now.ask ?? false, (ask) => onChange({ ask })) }] : []),
       {
@@ -91,10 +144,11 @@ export function settingsScreen(deps: Deps): Screen & { update(): void } {
           deps.onBackup();
         },
       },
+    ]], ["Hesap", [
       { label: "Hesabı değiştir", note: "Yeni hesap gelene kadar şimdiki kullanılır.", act: deps.onAccount },
       { label: "Hesabı sil", note: "IPTV hesabı ve kanal listesi TV’den silinir. Favoriler ve profiller kalır.", act: deps.onRemoveAccount },
       { label: "Her şeyi sil", note: "ViTV ilk kurulduğu hâline döner. Sunucudaki yedek durur.", act: deps.onErase },
-    ];
+    ]]];
   }
 
   function draw(): void {
@@ -102,10 +156,13 @@ export function settingsScreen(deps: Deps): Screen & { update(): void } {
     scene.hidden = !looks.isOpen;
     sample.look(settings().look);
     sample.show(SAMPLE_TEXT);
-    list.set(rows(), list.index);
+    const all = parts();
+    list.set(all.flatMap(([, rows]) => rows), list.index);
     list.activate(!inMenu);
     top.activate(inMenu);
-    note.textContent = list.item?.note ?? "";
+    const { item } = list;
+    part.textContent = all.find(([, rows]) => rows.some((row) => row === item))?.[0] ?? "";
+    text.textContent = item?.note ?? "";
   }
 
   return {

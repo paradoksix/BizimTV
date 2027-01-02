@@ -14,6 +14,7 @@ let texts: string[];
 let net: { gateway: boolean; server: boolean };
 let film: Film;
 let clock: number;
+let buffer: number;
 beforeEach(() => {
   vi.useFakeTimers();
   av = new FakeAvPlay();
@@ -22,7 +23,9 @@ beforeEach(() => {
   av.languages = [undefined, "eng", "tur", ""];
   [states, places, texts] = [[], [], []];
   net = { gateway: true, server: true };
+  buffer = 6;
   film = new Film({
+    bufferSec: () => buffer,
     av, online: () => net.gateway, probe: async () => net.server, single: () => false,
     onState: (state) => states.push(state), onPlace: (ms, total) => places.push([ms, total]), onSubtitle: (text) => texts.push(text),
   });
@@ -226,7 +229,17 @@ test("duraklamışken ses izi değişirse sürünce uygulanır", () => {
   expect(since(() => film.toggle())).toEqual(["play", "select AUDIO 2"]);
 });
 
-test("kopunca son konumdan, 6 saniye tamponla ve bekçinin aralıklarıyla açılır; izler yeniden seçilir", async () => {
+test("kopan film seçilen tamponla, yeni film 4 saniyeyle açılır", async () => {
+  buffer = 15;
+  plays();
+  await runs(40);
+  await cut();
+  starts(40_000);
+  film.open(URL, 0);
+  expect(av.log.filter((line) => line.startsWith("PLAYER_BUFFER_FOR_PLAY"))).toEqual([4, 15, 4].map((seconds) => `PLAYER_BUFFER_FOR_PLAY ${seconds}`));
+});
+
+test("kopunca son konumdan, seçilen tamponla ve bekçinin aralıklarıyla açılır; izler yeniden seçilir", async () => {
   plays(10 * MIN);
   await runs(40);
   film.select(film.tracks()[1]);

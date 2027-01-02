@@ -27,7 +27,7 @@ import { peopleScreen, personScreen } from "./screens/people.ts";
 import { playerScreen } from "./screens/player.ts";
 import { searchScreen } from "./screens/search.ts";
 import type { Arranging } from "./screens/arranging.ts";
-import { leadMs, needsLink, settingsScreen } from "./screens/settings.ts";
+import { bufferSec, leadMs, needsLink, settingsScreen, shiftMin } from "./screens/settings.ts";
 import { listed, shelvesScreen } from "./screens/shelves.ts";
 import { POSTER, titleParts } from "./screens/poster.ts";
 import { episodeName, titleScreen } from "./screens/title.ts";
@@ -91,7 +91,7 @@ async function main(): Promise<void> {
   const light = new Light(document.getElementById("isiklar")!);
 
   /** Kullanılan hesap. Yenisi gelince nesne de değişir; eskisinin geç biten işleri böyle ayrılır. */
-  let account: { saved: SavedAccount; library?: Library; problem?: ErrorCode; busy: boolean } | undefined;
+  let account: { saved: SavedAccount; library?: Library; problem?: ErrorCode; busy: boolean; /** Film ve diziler okunuyor. */ reading?: boolean } | undefined;
   let retrying: ReturnType<typeof setTimeout> | undefined;
   let archiving: ReturnType<typeof setTimeout> | undefined;
   /** Ekranda kod var. O sırada "aldım" denirse sunucu o kodu bırakılmış sayar. */
@@ -135,9 +135,7 @@ async function main(): Promise<void> {
       settleWaiting();
     }),
     onRemote: (theirs, more) => profiles.absorb(theirs, more),
-    onState: () => {
-      if (!options.el.hidden && options.el.isConnected) options.update();
-    },
+    onState: () => showOptions(),
   });
 
   const { shared, parts, active, viewer: oldViewer, settings: oldSettings } = known;
@@ -160,6 +158,7 @@ async function main(): Promise<void> {
       const { shape = "auto" } = profiles.settings;
       broadcast.shape(shape);
       film.shape(shape);
+      reshift();
       refreshed();
       askWho();
     },
@@ -199,7 +198,13 @@ async function main(): Promise<void> {
     live.update();
     for (const screen of [home, films, series]) if (!screen.el.hidden && screen.el.isConnected) screen.update();
     if (!people.el.hidden && people.el.isConnected) people.update();
+    showOptions();
     for (const screen of [detail, category, grouping]) if (screen && !screen.el.hidden) screen.update();
+  }
+
+  /** Ayarlar açıksa yedeğin ve listelerin durumu yenilenir. */
+  function showOptions(): void {
+    if (!options.el.hidden && options.el.isConnected) options.update();
   }
 
   const single = () => account?.library?.account?.maxConnections === 1;
@@ -212,7 +217,19 @@ async function main(): Promise<void> {
 
   // Yayın
 
-  const guide = new Guide({ fetch: tvFetch, now: Date.now });
+  const guide = new Guide({ fetch: tvFetch, now: Date.now, shiftMin: () => shiftMin(profiles.settings) });
+  let shifted = shiftMin(profiles.settings);
+
+  /** Program saati değiştiyse eski saatler unutulur, açık ekran yeniden sorar. */
+  function reshift(): void {
+    const shift = shiftMin(profiles.settings);
+    if (shift === shifted) return;
+    shifted = shift;
+    guide.clear();
+    live.tell();
+    home.tell();
+  }
+
   const programmes = async (channel: Channel) => (account ? guide.of(account.saved.source, channel) : []);
 
   /** Oynayan kanala dil tercihi uygulandı. */
@@ -222,6 +239,7 @@ async function main(): Promise<void> {
     av: platform.av,
     online: platform.online,
     probe,
+    bufferSec: () => bufferSec(profiles.settings),
     urls: (channel) => {
       const { saved, library } = account ?? {};
       return saved && library?.account ? streams(saved.source, library.account, channel, saved.format) : [];
@@ -365,6 +383,7 @@ async function main(): Promise<void> {
     online: platform.online,
     probe,
     single,
+    bufferSec: () => bufferSec(profiles.settings),
     onState: (state) => {
       showPicture();
       if (state.kind === "playing" && fresh) {
@@ -720,7 +739,20 @@ async function main(): Promise<void> {
     tabs,
     light,
     settings: () => profiles.settings,
-    onChange: (change) => profiles.setting(change),
+    onChange: (change) => {
+      profiles.setting(change);
+      reshift();
+    },
+    lists: () => {
+      const { library, problem = library?.problem, busy = false, reading = false } = account ?? {};
+      return {
+        ...(library?.at ? { at: library.at } : {}),
+        busy: busy || reading,
+        ...(problem ? { problem } : {}),
+        unread: [...(library?.archiveProblem("movie") ? ["Film"] : []), ...(library?.archiveProblem("series") ? ["Dizi"] : [])],
+      };
+    },
+    onRefresh: () => account && void refresh(account),
     profile,
     onPeople: () => navigator.open(people),
     onGroups: () => openGroups(),
@@ -928,7 +960,11 @@ async function main(): Promise<void> {
     if (account !== mine || !mine.library) return;
     clearTimeout(archiving);
     const { library } = mine;
+    mine.reading = true;
+    showOptions();
     await library.refreshArchive();
+    mine.reading = false;
+    showOptions();
     if (account === mine && (library.archiveProblem("movie") || library.archiveProblem("series"))) archiving = setTimeout(() => void readArchive(mine), ARCHIVE_RETRY_MS);
   }
 
