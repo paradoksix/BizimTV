@@ -5,6 +5,7 @@ import type { Light } from "../pictures.ts";
 import type { Section } from "../types.ts";
 import { type Arranging, SORTS } from "./arranging.ts";
 import { type Choice, choiceRow, cycle, ON_OFF, optionList } from "./options.ts";
+import { undoBar } from "./undo.ts";
 
 interface Deps {
   /** Açılınca gösterilen bölüm. */
@@ -43,7 +44,8 @@ export function groupsScreen(deps: Deps): Screen & { update(): void } {
   const host = make("ayarlar");
   const note = make("ayar-notu");
   const options = optionList();
-  const el = make("ekran kategori-ekrani", "", make("perde"), make("sayfa-adi", "Kategoriler"), host, note, options.el);
+  const undo = undoBar(() => draw());
+  const el = make("ekran kategori-ekrani", "", make("perde"), make("sayfa-adi", "Kategoriler"), host, note, options.el, undo.el);
   const list = new LongList<Row>(host, {
     rowHeight: 98,
     rows: 8,
@@ -83,13 +85,20 @@ export function groupsScreen(deps: Deps): Screen & { update(): void } {
     };
   }
 
+  /** Hepsini gizler ya da gösterir. Tek tek seçilenler bir basışta kaybolmasın diye geri alınabilir. */
+  function hideAll(on: boolean): void {
+    const tools = deps.arranging(section);
+    const changing = groups().filter(({ hidden }) => hidden !== on).map(({ id }) => id);
+    if (changing.length === 0) return;
+    tools.onHide(changing, on);
+    undo.offer(`${changing.length} kategori ${on ? "gizlendi" : "yeniden görünüyor"}`, () => tools.onHide(changing, !on));
+  }
+
   function rows(): Row[] {
     const tools = deps.arranging(section);
     const offered = deps.sections();
     const { name, count } = deps.profile();
     const mine = count > 1 ? ` Buradaki seçimler yalnızca “${name}” profilindedir.` : "";
-    const listed = groups();
-    const all = listed.map(({ id }) => id);
     return [
       ...(offered.length > 1 ? [{
         key: "bolum",
@@ -104,14 +113,14 @@ export function groupsScreen(deps: Deps): Screen & { update(): void } {
         note: "Kategorilerin sırası. Bir kategoriyi taşırsanız “Elle” olur; öteki sıralara geçince elle dizdiğiniz silinmez.",
         ...cycle(SORTS.filter(([sort]) => sort !== "manual" || tools.dealt()), tools.sort(), (sort) => tools.onSort(sort)),
       },
-      { key: "hepsi-gizli", label: "Hepsini gizle", note: "Sonra yalnızca istediklerinizi açın. Favoriler ve yarım kalanlar görünmeye devam eder.", act: () => tools.onHide(all, true) },
-      { key: "hepsi-acik", label: "Hepsini göster", note: `${SECTIONS[section].name} bölümündeki bütün kategoriler yeniden görünür.`, act: () => tools.onHide(all, false) },
-      ...listed.map(groupRow),
+      { key: "hepsi-gizli", label: "Hepsini gizle", note: "Sonra yalnızca istediklerinizi açın. Favoriler ve yarım kalanlar görünmeye devam eder.", act: () => hideAll(true) },
+      { key: "hepsi-acik", label: "Hepsini göster", note: `${SECTIONS[section].name} bölümündeki bütün kategoriler yeniden görünür.`, act: () => hideAll(false) },
+      ...groups().map(groupRow),
     ];
   }
 
   function draw(): void {
-    list.activate(!options.isOpen);
+    list.activate(!options.isOpen && !undo.isOpen);
     note.textContent = list.item?.note ?? "";
   }
 
@@ -153,6 +162,10 @@ export function groupsScreen(deps: Deps): Screen & { update(): void } {
     el,
     update,
     press: (action, held) => {
+      if (undo.isOpen && undo.press(action)) {
+        update();
+        return true;
+      }
       if (options.isOpen) {
         options.press(action, held);
       } else if (moving) {
@@ -182,6 +195,7 @@ export function groupsScreen(deps: Deps): Screen & { update(): void } {
     hidden: () => {
       moving = undefined;
       options.close();
+      undo.close();
     },
   };
 }

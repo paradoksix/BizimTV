@@ -156,7 +156,7 @@ Görünüm kuralları yol haritasının 4. bölümündedir; ekranların taslakla
 | Oynatıcı | Onaylanan taslak. Kanal listesi solda yayının üstünde açılır |
 | Profiller | Ad ve renk; en çok 5. Tek profil varken açılışta çıkmaz |
 | Ayarlar | Tek liste; satırlar bölümlere göre dizilir, bölümün adı sağdaki açıklamanın üstünde yazar: Oynatma (sıradaki bölüm, geri sayım, tampon), Görünüm (altyazı, kategoriler), Yayın listesi (program saati, listeyi yenile), Kişiler ve yedek, Hesap, Hakkında (sürüm, TV modeli, yazı tipi lisansı). Tanılama 5. dilimde eklenir (kullanıcı, 2027-01-02) |
-| Kategoriler | Ayarlar'dan ve yeşil tuşun listesinden açılır. Bölüm, yetişkin kategorileri, sıra, "Hepsini gizle", "Hepsini göster", sonra kategoriler. Sağ ve Sol gizler ya da gösterir; OK "Taşı", "En başa al", "En sona al" seçeneklerini açar |
+| Kategoriler | Ayarlar'dan ve yeşil tuşun listesinden açılır. Bölüm, yetişkin kategorileri, sıra, "Hepsini gizle" ve "Hepsini göster" (ikisi de geri alınabilir), sonra kategoriler. Sağ ve Sol gizler ya da gösterir; OK "Taşı", "En başa al", "En sona al" seçeneklerini açar |
 | Eşleştirme | Kod, QR, üç kısa adım, "Kumandayla gir" |
 
 **Canlı TV sekmesine girmek yayın başlatmaz (öneri).** Tek bağlantılı hesapta yalnızca gezinmek başka cihazdaki yayını keserdi. Yayın OK ile açılır.

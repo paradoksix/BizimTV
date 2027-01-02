@@ -161,9 +161,12 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
     if (channel) telling = setTimeout(() => void explain(channel), TELL_MS);
   }
 
+  /** Kaçıncı soruş; program saati değişince eskisinin yanıtı boş gelir ve sayılmaz. */
+  let asking = 0;
   async function explain(channel: Channel): Promise<void> {
+    const mine = ++asking;
     const list = await programmes(channel);
-    if (told?.id === channel.id) programme.show(list);
+    if (mine === asking && told?.id === channel.id) programme.show(list);
   }
 
   function choose(next: Group | undefined, focus: number): void {

@@ -133,13 +133,16 @@ export function homeScreen(deps: Deps): Screen & { update(): void; /** Program b
 
   const heroTitle = (): ListedTitle | undefined => latest?.entry ?? (latest ? undefined : newest);
 
+  /** Kaçıncı soruş; program saati değişince eskisinin yanıtı boş gelir ve sayılmaz. */
+  let asking = 0;
   /** Vitrindeki kanalın süren programı. */
   function tell(): void {
     const channel = latest?.channel;
     if (!channel) return;
+    const mine = ++asking;
     void deps.programmes(channel).then((list) => {
       const { current } = nowAndNext(list, Date.now());
-      if (latest?.channel?.id === channel.id) note.textContent = current ? `${current.title} · ${remaining(list, Date.now())}` : "";
+      if (mine === asking && latest?.channel?.id === channel.id) note.textContent = current ? `${current.title} · ${remaining(list, Date.now())}` : "";
     });
   }
 

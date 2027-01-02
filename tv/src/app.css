@@ -260,6 +260,7 @@ body.oynuyor { background: transparent; }
 .geri-al { position: absolute; left: 50%; bottom: 44px; display: flex; align-items: center; gap: 36px; max-width: 1100px; padding: 16px 16px 16px 40px; border-radius: 48px; background: #1c1c1e; transform: translateX(-50%); }
 .geri-al-metni { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .geri-al .dugme { flex: none; }
+.kategori-ekrani .geri-al { left: auto; right: 96px; transform: none; }
 /* Kategori adı satıra sığsın diye oynatıcıdakinden geniştir. */
 :is(.canli, .raf-ekrani) > .secenekler { width: 720px; }
 :is(.canli, .raf-ekrani) > .secenekler .secenek { width: 676px; }

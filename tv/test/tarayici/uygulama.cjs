@@ -3379,6 +3379,14 @@ async function run() {
     await sees("“Ulusal Kanallar” aşağı taşı");
     assert.doesNotMatch(await text(), /Elle/);
     await shot("86-sirala");
+    // En baştaki yukarı taşınamaz; sıra da "Elle"ye dönmez
+    await key("down");
+    await key("down");
+    await focused("“Ulusal Kanallar” yukarı taşı");
+    await key("ok");
+    assert.doesNotMatch(await text(), /Elle/);
+    await key("up");
+    await key("up");
     await key("down");
     await focused("Ada göre");
     await key("ok");
@@ -3471,8 +3479,33 @@ async function run() {
     await key("right");
     await focused("Bölüm Canlı TV");
 
+    // Hepsini gizle tek tuşla geri alınır; önceden gizlenen gizli kalır
+    await seek(one, "Spor");
+    await key("right");
+    await seek(one, "Hepsini gizle", "up");
+    await key("ok");
+    await sees("3 kategori gizlendi");
+    await focused("Geri al");
+    await shot("98-hepsini-geri-al");
+    await key("ok");
+    await focused("Hepsini gizle");
+    const hiddenNow = async () => (await groupRows(one)).filter((row) => row.includes("Gizli")).map((row) => row.split(":")[0]);
+    assert.deepEqual(await hiddenNow(), ["Spor"]);
+    await key("down");
+    await focused("Hepsini göster");
+    await key("ok");
+    await sees("1 kategori yeniden görünüyor");
+    await key("ok");
+    assert.deepEqual(await hiddenNow(), ["Spor"]);
+    // Değişecek bir şey yoksa şerit de çıkmaz
+    await key("ok");
+    await key("up");
+    await key("down");
+    await key("ok");
+    assert.equal(await undoShown(one), false);
+
     // Hepsini gizle, sonra ikisini aç
-    await seek(one, "Hepsini gizle");
+    await seek(one, "Hepsini gizle", "up");
     await key("ok");
     assert.deepEqual((await groupRows(one)).slice(5), ["Ulusal Kanallar: Gizli · 3 kanal (soluk)", "Spor: Gizli · 2 kanal (soluk)", "Haber: Gizli · 1 kanal (soluk)", "Çocuk & Aile: Gizli · 1 kanal (soluk)"]);
     await seek(one, "Spor");
@@ -3628,6 +3661,8 @@ async function run() {
   /** Ayarlar: tampon, program saati, listeyi yenileme. */
   async function tuning() {
     const asked = [];
+    /** Sıradaki tam rehber yanıtını bekletir. */
+    let late;
     const one = await atHome("kullanici", async (page) => {
       await withPosters(page);
       page.on("request", (request) => { const action = new URL(request.url()).searchParams.get("action"); if (action) asked.push(action); });
@@ -3636,6 +3671,11 @@ async function run() {
         const now = await page.evaluate(() => Date.now());
         const row = (title, from) => ({ title: Buffer.from(title).toString("base64"), start_timestamp: String(Math.round(now / 1000) + from * 60), stop_timestamp: String(Math.round(now / 1000) + (from + 60) * 60) });
         const all = [row("Önceki Program", -74), row("Süren Program", -14), row("Sonraki Program", 46)];
+        if (late && route.request().url().includes("get_simple_data_table")) {
+          const wait = late;
+          late = undefined;
+          await wait;
+        }
         await route.fulfill({ json: { epg_listings: route.request().url().includes("get_short_epg") ? all.slice(1) : all } }).catch(() => {});
       });
     });
@@ -3692,8 +3732,11 @@ async function run() {
     await setting(one, "Program saati");
     await focused("Program saati Kaydırma yok");
     await sees("Programlar yayından bir saat erken yazıyorsa +1 saat seçin.");
+    let answer;
+    late = new Promise((resolve) => (answer = resolve));
     await key("right");
     await focused("Program saati +30 dakika");
+    for (let i = 0; i < 40 && late; i++) await page.waitForTimeout(25);
     await key("right");
     await focused("Program saati +1 saat");
     await shot("95-program-saati");
@@ -3701,6 +3744,10 @@ async function run() {
     await homeReady(one);
     await sees("Önceki Program · ");
     await sees("sonra Süren Program");
+    // Eski ayarla sorulanın geç gelen yanıtı satırı silmez
+    answer();
+    await page.waitForTimeout(300);
+    assert.match(await hero(), /^Önceki Program · /);
     await toLive(one);
     await sees("Önceki Program");
     assert.ok(asked.includes("get_simple_data_table"));

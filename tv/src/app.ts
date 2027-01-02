@@ -595,7 +595,10 @@ async function main(): Promise<void> {
     const place = (id: string, by: number, seen: readonly { id: string }[]) => {
       const order = account?.library?.order(section) ?? [];
       const known = new Set(seen.map((group) => group.id));
-      profiles.arrange(section, "manual", placed(order, id, by, new Set(order.filter((other) => !known.has(other)))));
+      const next = placed(order, id, by, new Set(order.filter((other) => !known.has(other))));
+      // Yerinden oynamadıysa sıra elle dizilmiş sayılmaz; sağlayıcının sırası izlenmeye devam eder.
+      if (next.every((other, i) => other === order[i])) return;
+      profiles.arrange(section, "manual", next);
       rearranged();
     };
     return {
