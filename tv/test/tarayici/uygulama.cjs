@@ -1939,8 +1939,11 @@ async function run() {
   async function guide() {
     const asked = [];
     let hold;
-    const one = await linked("kullanici", (page) => page.route(/get_short_epg/, async (route) => {
-      const id = new URL(route.request().url()).searchParams.get("stream_id");
+    const one = await linked("kullanici", (page) => page.route(/get_short_epg|get_simple_data_table/, async (route) => {
+      const { searchParams } = new URL(route.request().url());
+      // Kısa rehberi boş olan kanalın tam rehberine de bakılır
+      if (searchParams.get("action") !== "get_short_epg") return route.fulfill({ json: { epg_listings: [] } });
+      const id = searchParams.get("stream_id");
       asked.push(id);
       if (hold) await hold;
       if (id === "3") return route.fulfill({ json: { epg_listings: [] } });

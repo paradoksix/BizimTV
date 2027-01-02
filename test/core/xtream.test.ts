@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 import { type ErrorCode, SourceError } from "../../src/core/errors.ts";
 import { getText, MAX_BYTES } from "../../src/core/http.ts";
 import type { Fetch } from "../../src/core/types.ts";
-import { fetchAccount, fetchGuide, fetchLive, fetchShortEpg, liveUrl } from "../../src/core/xtream.ts";
+import { fetchAccount, fetchGuide, fetchListings, fetchLive, fetchShortEpg, liveUrl } from "../../src/core/xtream.ts";
 import { viaPanel, xtream } from "./helpers.ts";
 
 const reply = (body: unknown, status = 200): Fetch => async () => Response.json(body, { status });
@@ -192,4 +192,11 @@ test("numaralı istenince kanal, sağlayıcının tam listesindeki sırasını t
   expect(numbered.find(({ name }) => name === "TRT 1")).toMatchObject({ no: 1 });
   const plain = (await fetchLive(xtream(), viaPanel)).flatMap(({ channels }) => channels);
   expect(plain.some((channel) => "no" in channel)).toBe(false);
+});
+
+test("okunamayan program satırları da sayılır", async () => {
+  const rows = [{ title: "QW5h", start_timestamp: "1", stop_timestamp: "2" }, { title: "QW5h", start: "20:00" }, "x"];
+  const f: Fetch = async () => Response.json({ epg_listings: rows });
+  expect(await fetchListings(xtream(), "x1", "get_short_epg", f)).toEqual({ rows: 2, list: [{ title: "Ana", start: 1_000, end: 2_000 }] });
+  expect(await fetchListings(xtream(), "x1", "get_short_epg", async () => Response.json([]))).toEqual({ rows: 0, list: [] });
 });

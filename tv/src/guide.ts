@@ -1,18 +1,19 @@
 import { SourceError } from "../../src/core/errors.ts";
 import type { Channel, Fetch, Programme, Source, XtreamSource } from "../../src/core/types.ts";
-import { fetchGuide } from "../../src/core/xtream.ts";
+import { fetchListings } from "../../src/core/xtream.ts";
 
 const EMPTY_MS = 10 * 60_000;
 const FAILED_MS = 60_000;
 const KEPT = 200;
 const AT_ONCE = 2;
-/** Dört program istenir; sağlayıcı daha çoğunu, bozuk ya da çok büyük yanıt da gönderebilir. */
+/** Kısa rehberde dört program istenir; sağlayıcı daha çoğunu, bozuk ya da çok büyük yanıt da gönderebilir. */
 const MAX_BYTES = 256 * 1024;
-/** Saat kaydırılınca günlerce süren tam rehber istenir. */
+/** Tam rehber günlerce sürer. */
 const MAX_FULL_BYTES = 2 * 1024 * 1024;
 const MAX_PROGRAMMES = 4;
 const MAX_TITLE = 300;
 const FAR_MS = 48 * 3_600_000;
+const MAX_CHECKED = 5;
 
 interface Entry {
   list: Promise<Programme[]>;
@@ -27,6 +28,18 @@ interface Deps {
   shiftMin(): number;
   /** Bir kanalın programı okunamadı. */
   onTrouble(code: string): void;
+}
+
+/** Sağlayıcının program bilgisi verip vermediği; sayılar kanal sayısıdır. */
+export interface GuideCheck {
+  asked: number;
+  /** Süren programı gelen. */
+  current: number;
+  /** Programı gelen ama süreni olmayan: saatler kaymış. */
+  shifted: number;
+  empty: number;
+  /** Okunamayan; kodları `onTrouble` ile bildirilir. */
+  failed: number;
 }
 
 /** Program bilgisi. Yalnızca sorulan kanal için istenir ve yalnızca bellekte durur. */
@@ -71,16 +84,48 @@ export class Guide {
     return all === this.#known ? list.filter(({ end }) => end > now()) : [];
   }
 
+  /** Kanalları sırayla sorar; bellektekini kullanmaz ve değiştirmez. Bu arada hesap ya da kaydırma değişirse sonuç yoktur. */
+  async check(source: Source, channels: readonly Channel[]): Promise<GuideCheck | undefined> {
+    const all = this.#known;
+    const { now, onTrouble } = this.#deps;
+    const result: GuideCheck = { asked: 0, current: 0, shifted: 0, empty: 0, failed: 0 };
+    if (source.kind === "m3u") return result;
+    for (const channel of channels.slice(0, MAX_CHECKED)) {
+      const found = await this.#read(source, channel).catch((error: unknown) => codeOf(error));
+      if (all !== this.#known) return undefined;
+      result.asked++;
+      if (typeof found === "string") {
+        result.failed++;
+        onTrouble(found);
+      } else {
+        result[found.length === 0 ? "empty" : nowAndNext(sane(found, now()), now()).current ? "current" : "shifted"]++;
+      }
+    }
+    return result;
+  }
+
   /** Hesap ya da saat kaydırması değişti. */
   clear(): void {
     this.#known = new Map();
   }
 
-  #read(source: XtreamSource, { id }: Channel): Promise<Programme[]> {
-    const { fetch, now, shiftMin } = this.#deps;
-    const shift = shiftMin();
-    const bounded: Fetch = Object.assign((url: string, init?: RequestInit) => fetch(url, init), { maxBytes: shift === 0 ? MAX_BYTES : MAX_FULL_BYTES });
-    return fetchGuide(source, id, bounded, now(), shift);
+  /** Kaydırılmış saatlerle; bitmiş programlar da bulunur. */
+  async #read(source: XtreamSource, { id }: Channel): Promise<Programme[]> {
+    const { fetch, shiftMin } = this.#deps;
+    const shift = shiftMin() * 60_000;
+    const bounded = (maxBytes: number): Fetch => Object.assign((url: string, init?: RequestInit) => fetch(url, init), { maxBytes });
+    const short = () => fetchListings(source, id, "get_short_epg", bounded(MAX_BYTES));
+    const full = () => fetchListings(source, id, "get_simple_data_table", bounded(MAX_FULL_BYTES)).catch(() => ({ list: [], rows: 0 }));
+    // Kısa rehber sağlayıcının "şimdi"sinden başlar; kaydırılınca süren program onun dışında kalır. Onu boş veren sağlayıcının da tam rehberi dolu olabilir.
+    const order = shift === 0 ? [short, full] : [full, short];
+    let unread = false;
+    for (const ask of order) {
+      const { list, rows } = await ask();
+      if (list.length > 0) return list.map(({ title, start, end }) => ({ title, start: start + shift, end: end + shift }));
+      unread ||= rows > 0;
+    }
+    if (unread) throw new Unreadable();
+    return [];
   }
 
   /** Son sorulan önce gelir; geçilen kanalların bilgisi beklenmesin. */
@@ -95,7 +140,10 @@ export class Guide {
   }
 }
 
-const codeOf = (error: unknown): string => (error instanceof SourceError ? error.code : "bad_response");
+/** Programlar geldi ama adları ya da saatleri tanınan biçimde değil. */
+class Unreadable extends Error {}
+
+const codeOf = (error: unknown): string => (error instanceof Unreadable ? "program_bicimi" : error instanceof SourceError ? error.code : "bad_response");
 
 /** Süren ve yakındaki programlar; saati bozuk olanlar atılır. */
 const sane = (list: Programme[], now: number): Programme[] =>
@@ -118,4 +166,16 @@ export function remaining(list: Programme[], now: number): string {
   const hours = Math.floor(minutes / 60);
   const left = [...(hours > 0 ? [`${hours} sa`] : []), ...(minutes % 60 > 0 || hours === 0 ? [`${minutes % 60} dk`] : [])].join(" ");
   return `${left} kaldı${next ? `, sonra ${next.title}` : ""}`;
+}
+
+/** Sınamanın ekrandaki sonucu. */
+export function checkText({ asked, current, shifted, empty, failed }: GuideCheck, kind: Source["kind"]): string {
+  const why = "Nedeni olaylarda yazar.";
+  if (kind === "m3u") return "M3U listesinde program bilgisi yoktur.";
+  if (asked === 0) return "Sınanacak kanal yok.";
+  if (current > 0) return `Program bilgisi geliyor.${current < asked ? ` Süren programı olan kanal: ${current} / ${asked}` : ""}`;
+  if (shifted > 0) return "Programlar geliyor ama saatleri tutmuyor. Ayarlar > Program saati’nden kaydırın.";
+  if (failed === asked) return `Program bilgisi okunamadı. ${why}`;
+  if (failed > 0) return `Sorulan ${asked} kanaldan ${empty} tanesinin program bilgisi yok, ${failed} tanesininki okunamadı. ${why}`;
+  return `Sağlayıcınız sorulan ${asked} kanal için program bilgisi vermiyor.`;
 }

@@ -96,15 +96,15 @@ const streamId = (channelId: string): string => channelId.slice(1);
 const EPG_STALL_MS = 4_000;
 
 /** Süren program ve sonrakiler, sağlayıcının saatine göre. */
-export function fetchShortEpg(source: XtreamSource, channelId: string, f: Fetch, stallMs = EPG_STALL_MS): Promise<Programme[]> {
-  return listings(source, f, "get_short_epg", { stream_id: streamId(channelId), limit: "4" }, stallMs);
+export async function fetchShortEpg(source: XtreamSource, channelId: string, f: Fetch, stallMs = EPG_STALL_MS): Promise<Programme[]> {
+  return (await fetchListings(source, channelId, "get_short_epg", f, stallMs)).list;
 }
 
 /** Saatleri kaydırılmış rehber; bitmiş programlar atılır. */
 export async function fetchGuide(source: XtreamSource, channelId: string, f: Fetch, now: number, shiftMin: number): Promise<Programme[]> {
   if (shiftMin === 0) return fetchShortEpg(source, channelId, f);
   // Kısa rehber sağlayıcının "şimdi"sinden başlar; kaydırılınca süren program onun dışında kalır.
-  const full = await listings(source, f, "get_simple_data_table", { stream_id: streamId(channelId) }, EPG_STALL_MS).catch(() => []);
+  const full = await fetchListings(source, channelId, "get_simple_data_table", f).then(({ list }) => list, () => []);
   const list = full.length > 0 ? full : await fetchShortEpg(source, channelId, f);
   const shift = shiftMin * 60_000;
   // Tam rehber günlerce uzayabilir; sayfa yalnızca ilk ikisini gösterir.
@@ -114,16 +114,17 @@ export async function fetchGuide(source: XtreamSource, channelId: string, f: Fet
     .slice(0, 4);
 }
 
-async function listings(
+/** Kısa rehber süren programı ve sonrakileri, tam rehber günleri verir. `rows`: okunamayanlarla birlikte gelen program sayısı. */
+export async function fetchListings(
   source: XtreamSource,
+  channelId: string,
+  action: "get_short_epg" | "get_simple_data_table",
   f: Fetch,
-  action: string,
-  query: Record<string, string>,
-  stallMs: number,
-): Promise<Programme[]> {
-  const reply = await api(source, f, action, query, stallMs);
+  stallMs = EPG_STALL_MS,
+): Promise<{ list: Programme[]; rows: number }> {
+  const reply = await api(source, f, action, { stream_id: streamId(channelId), ...(action === "get_short_epg" ? { limit: "4" } : {}) }, stallMs);
   const found = isFields(reply) && Array.isArray(reply.epg_listings) ? reply.epg_listings.filter(isFields) : [];
-  return found
+  const list = found
     .map((row) => ({
       title: decodeTitle(row.title),
       start: Number(text(row.start_timestamp)) * 1000,
@@ -131,6 +132,7 @@ async function listings(
     }))
     .filter((p) => p.title !== "" && p.start > 0 && p.end > p.start)
     .sort((a, b) => a.start - b.start);
+  return { list, rows: found.length };
 }
 
 export function liveUrl(source: XtreamSource, channelId: string, format: Format): string {
