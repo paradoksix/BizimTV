@@ -162,7 +162,11 @@ async function run() {
 
   /** Ana sayfa: boşken, geçmişle, kumandayla; canlı yayın ve film aynı anda bağlanmaz. */
   async function homePage() {
-    const one = await atHome("kullanici", withPosters);
+    const guided = [];
+    const one = await atHome("kullanici", (page) => {
+      page.on("request", (request) => { if (request.url().includes("get_short_epg")) guided.push(request.url()); });
+      return withPosters(page);
+    });
     const { page, key, sees, focused, tv, playing, later, text, shot } = one;
     const rows = () => page.evaluate(() => [...document.querySelectorAll(".ana .raf-adi")].map((el) => el.textContent));
     const hero = () => page.evaluate(() => document.querySelector(".vitrin").innerText.replace(/\s+/g, " ").trim());
@@ -190,6 +194,8 @@ async function run() {
     await key("down");
     await focused("Ayrıntılar");
 
+    await later(1_000);
+    assert.equal(guided.length, 0); // açılmamış canlı TV'nin programı istenmez
     // Kanal izlenir, favori olur, film ve dizi yarım kalır
     await toLive(one);
     await focused("TRT 1");
@@ -1658,7 +1664,7 @@ async function run() {
     await focused("TRT 1");
     await sees("Ara");
     await key("blue");
-    await focused("Kanal ara");
+    await focused("ara");
     assert.ok(await typing());
     // Yazdıkça gelir; klavyede Bitti ilk sonuca geçer
     for (const query of ["simsek", "ŞİMŞEK", "şimşek spor"]) {
@@ -1677,12 +1683,12 @@ async function run() {
     await key("up");
     await key("ok");
     assert.ok(await typing());
-    await write("gece");
+    await write("gece denemesi");
     await key("done");
     await sees("Bulunamadı. Gizli kategorilerde aranmadı.");
-    await focused("Kanal ara");
+    await focused("ara");
     await key("down");
-    await focused("Kanal ara");
+    await focused("ara");
     await shot("26-bulunamadi");
     await key("ok");
     await write("yedek");
@@ -1690,10 +1696,10 @@ async function run() {
     await sees("Spor Yedek");
     // Klavyenin kendi yön tuşları odağı alandan ayırmaz
     await key("down");
-    await focused("Kanal ara");
+    await focused("ara");
     assert.ok(await typing());
     await key("cancel");
-    await focused("Kanal ara");
+    await focused("ara");
     await later(200);
     await key("down");
     await focused("8 Spor Yedek");
@@ -1765,13 +1771,95 @@ async function run() {
     await one.close();
   }
 
+  /** Film ve dizide arama: bölümler, ayrıntı, geri dönüş. */
+  async function searchingTitles() {
+    const one = await atHome("kullanici", withPosters);
+    const { page, key, sees, focused, tv, later, text, shot } = one;
+    const write = (value) => page.evaluate((value) => { document.activeElement.value = value; document.activeElement.dispatchEvent(new Event("input")); }, value);
+    const sections = () => page.evaluate(() => [...document.querySelectorAll(".sonuclar .raf-adi")].map((el) => el.textContent));
+    await archived(one);
+    await key("blue");
+    await focused("Kanal, film, dizi ara");
+    await write("köy");
+    await key("done");
+    await focused("Köyün Traktörü");
+    assert.deepEqual(await sections(), ["Filmler", "Diziler"]);
+    await key("down");
+    await focused("Köy Günlükleri");
+    await shot("54-arama-film");
+    await key("ok");
+    await focused("1 Sabah");
+    await key("back");
+    await focused("Köy Günlükleri");
+    await key("up");
+    await key("ok");
+    await focused("Oynat");
+    await key("back");
+    await focused("Köyün Traktörü");
+    await key("yellow");
+    await key("up");
+    await focused("ara");
+
+    // Üç bölüm bir arada; Aşağı listenin sonundan, Sağ her yerden sonraki bölüme geçer
+    await page.route(/get_vod_info/, (route) => route.fulfill({ status: 500 }));
+    await key("ok");
+    await write("e");
+    await key("done");
+    await sees("Kanallar");
+    assert.deepEqual(await sections(), ["Kanallar", "Filmler", "Diziler"]);
+    assert.doesNotMatch(await text(), /Gece Denemesi|Gece Filmi/); // gizli raf ve kategori
+    await focused("Deneme Kanalı");
+    await shot("55-arama-hepsi");
+    await key("right");
+    await focused("Yaşayan");
+    await key("right");
+    await focused("Yaşayan");
+    await key("up");
+    await focused("Deneme Kanalı");
+    for (let i = 0; i < 4; i++) await key("down");
+    await focused("Yaşayan");
+    await key("down");
+    await focused("Köy Günlükleri");
+    await key("down"); // uçta durur
+    await focused("Köy Günlükleri");
+    await key("up");
+    await key("up");
+    await key("ok");
+    await page.waitForFunction(() => document.body.classList.contains("oynuyor"));
+    await key("back");
+    await sees("Kanallar");
+    await key("back");
+    await homeReady(one);
+    assert.equal(await tv(() => window.tv.state), "NONE");
+    assert.doesNotMatch(await text(), SECRET);
+    await one.close();
+  }
+
+  /** 20.000 kanal, 4.000 film, 2.000 dizide arama. */
+  async function bigTitles() {
+    const one = await atHome("buyuk-arsiv");
+    const { page, key, focused } = one;
+    await archived(one);
+    await key("blue");
+    await focused("ara");
+    for (const [query, first] of [["uydurma film 77", "Uydurma Film 77"], ["uydurma", "Uydurma Kanal 0"], ["dizi 1999", "Uydurma Dizi 1999"]]) {
+      const started = Date.now();
+      await page.evaluate((text) => { document.activeElement.value = text; document.activeElement.dispatchEvent(new Event("input")); }, query);
+      await page.waitForFunction((name) => document.querySelector(".sonuclar .ad, .sonuclar .afis")?.textContent.startsWith(name), first, { polling: 20 });
+      const ms = Date.now() - started - 200;
+      assert.ok(ms < 300, `arama ${ms} ms sürdü`);
+    }
+    assert.ok((await page.locator(".sonuclar .afis").count()) <= 24);
+    await one.close();
+  }
+
   /** 20.000 kanalda arama. */
   async function bigSearch() {
     const one = await linked("buyuk");
     const { page, key, focused } = one;
     await focused("1 Uydurma Kanal 0");
     await key("blue");
-    await focused("Kanal ara");
+    await focused("ara");
     // Saat gerçekten akar; 200 ms yazma beklemesi süreye girer
     for (const [query, first] of [["199", "199"], ["uydurma kanal 77", "Uydurma Kanal 77"]]) {
       const started = Date.now();
@@ -2329,7 +2417,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   const first = chosen(wholeWay, lostAnswer);
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
+  const queue = chosen(measures, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
   const mine = queue.splice(0).filter((_, i) => i % PARTS === PART - 1);
   queue.push(...mine);
   if (PART === PARTS) for (const trial of first) await timed(trial);

@@ -397,6 +397,9 @@ async function main(): Promise<void> {
   const placeOf = ({ title }: ListedTitle) => title && viewer.progressOf(title);
   const isWatched = ({ title }: ListedTitle) => title !== undefined && viewer.isWatched(title.id);
 
+  /** Listede olmayan kayıt yalnızca çıkarılabilir. */
+  const favorTitle = (entry: ListedTitle): void => void (entry.title ? viewer.toggleTitle(entry.title) : viewer.remove(entry));
+
   const shelvesOf = (kind: Kind) => shelvesScreen({
     kind,
     tabs,
@@ -411,7 +414,7 @@ async function main(): Promise<void> {
     isWatched,
     hints,
     onOpen: openTitle,
-    onFavorite: (entry: ListedTitle) => void (entry.title ? viewer.toggleTitle(entry.title) : viewer.remove(entry)),
+    onFavorite: favorTitle,
     onSearch: search,
     onRetry: () => account && void readArchive(account),
   });
@@ -420,9 +423,15 @@ async function main(): Promise<void> {
 
   const finder = searchScreen({
     channels: () => account?.library?.categories.flatMap(({ name, channels }) => channels.map((channel) => ({ channel, category: name }))) ?? [],
+    titles: (kind) => listed(kind, account?.library?.shelves(kind).flatMap(({ titles }) => titles) ?? []),
     pictures,
+    posters: posterPictures,
     light,
     playing: () => broadcast.state.kind === "playing",
+    placeOf,
+    isWatched,
+    onTitle: openTitle,
+    onFavorite: favorTitle,
     // CH bundan sonra kanalın kendi kategorisinde ilerler.
     onOpen: (channel) => {
       live.reveal(channel, true);
@@ -485,7 +494,7 @@ async function main(): Promise<void> {
       showPlayer();
     },
     onBrowse: () => tabs.go("live"),
-    onFavorite: (item) => void ("kind" in item ? (item.title ? viewer.toggleTitle(item.title) : viewer.remove(item)) : viewer.toggle(item)),
+    onFavorite: (item) => ("kind" in item ? favorTitle(item) : void viewer.toggle(item)),
     onSearch: search,
     onRetry: () => account && void refresh(account),
     onChangeAccount: () => navigator.open(pairing()),

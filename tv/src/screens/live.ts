@@ -100,6 +100,9 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
   const keys = hintBar(hints);
   const el = make("ekran canli", "", make("perde"), top.el, groupHost, channelHost, empty, programme.el, keys);
 
+  // Gösterilene kadar ışık yakmaz, program istemez.
+  el.hidden = true;
+
   const groupList = new LongList<Group>(groupHost, {
     rowHeight: 78,
     rows: 9,
@@ -150,7 +153,7 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
     channelHost.style.setProperty("--basamak", String(Math.max(2, String(longest).length)));
     channelList.set(rows, focus);
     // Görünmeyen ekranın logoları istenmez; açık ekranınkilerin sırasını bozardı.
-    if (el.isConnected && !el.hidden) logos.settle();
+    if (!el.hidden) logos.settle();
   }
 
   /** Kanal sütununa geçer; boş listede kategoride kalır. */

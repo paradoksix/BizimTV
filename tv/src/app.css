@@ -101,7 +101,8 @@ body.oynuyor { background: transparent; }
 .arama input { flex: 1; min-width: 0; height: 64px; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: 36px; font-weight: 600; }
 .arama.odak { background: #fff; color: #000; }
 .arama.odak .etiket { color: rgb(0 0 0 / .6); }
-.sonuclar { left: 72px; top: 284px; width: 1210px; height: 582px; }
+.sonuclar { position: absolute; left: 0; right: 0; top: 276px; bottom: 0; overflow: hidden; }
+.sonuc-kanallari { position: absolute; left: -24px; top: 60px; width: 1210px; overflow: hidden; }
 .sonuclar .kanal { width: 1184px; }
 .ara .liste-bos { left: 96px; top: 300px; width: 1100px; }
 .kategori-adi { flex: none; max-width: 380px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--soluk); }
