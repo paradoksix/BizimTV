@@ -6,7 +6,7 @@ import { Broadcast } from "./broadcast.ts";
 import { reconnectingText, STALLED_TEXT } from "./messages.ts";
 import { Film } from "./film.ts";
 import { checkText, Guide } from "./guide.ts";
-import { Journal, type Where } from "./journal.ts";
+import { Journal, plainCode, type Where } from "./journal.ts";
 import { COLORS } from "./merge.ts";
 import { placed } from "./layout.ts";
 import { connect, Library, SECTIONS, streams, tvFetch } from "./library.ts";
@@ -18,6 +18,7 @@ import { Profiles } from "./profiles.ts";
 import type { Shape } from "./player.ts";
 import { aboutScreen } from "./screens/about.ts";
 import { categoryScreen } from "./screens/category.ts";
+import { hasFocus, showCrash } from "./screens/crash.ts";
 import { diagnosisScreen, type LastStream } from "./screens/diagnosis.ts";
 import { groupsScreen } from "./screens/groups.ts";
 import { filmScreen } from "./screens/film.ts";
@@ -56,6 +57,14 @@ const REREAD_MS = 5 * 60_000;
 const UNLINK_MS = 4_000;
 /** Oynamaya başlayan yayının teknik bilgisine bu kadar sonra bir kez daha bakılır. */
 const SAMPLE_MS = 5_000;
+/** Açılış bu kadarda bitmezse neden beklendiği yazılır. Kayıtlı listeyle TV'de 1,3 saniye sürüyordu. */
+const STARTUP_MS = 20_000;
+/** Ekranda bu kadar süre odak olmazsa kumanda işe yaramıyordur. */
+const LOST_MS = 2_000;
+/** Yeniden başladıktan sonra bu kadar geçmeden yine çökerse kayıtları silmek de önerilir. */
+const AGAIN_MS = 60_000;
+/** Çöktükten sonra kayıtların silinmesi en çok bu kadar beklenir. */
+const WIPE_MS = 4_000;
 /** Çıkarken son değişikliğin gitmesi en çok bu kadar beklenir. */
 const LEAVE_MS = 1_000;
 
@@ -87,6 +96,86 @@ async function openVault() {
   }
 }
 
+/** Uygulama yarıda kalsa da hata ekranının kullandıkları. */
+const running: {
+  vault?: Vault;
+  journal?: Journal;
+  /** Açık yayını kapatır. */
+  quiet?(): void;
+  /** Yayın bütün ekranda; odak olmaması olağandır. */
+  watching?(): boolean;
+} = {};
+
+/** Hatanın yalnızca adı alınır; iletisi adres taşıyabilir. */
+const nameOf = (error: unknown): string => plainCode((error as { name?: unknown } | null | undefined)?.name);
+
+/** Hata ekranından yeniden başlatıldığı an. Yalnızca saattir; uygulama kapanınca silinir. */
+const restartedAt = {
+  read(): number {
+    try {
+      return Number(sessionStorage.getItem("yeniden"));
+    } catch {
+      return 0;
+    }
+  },
+  write(at: number): void {
+    try {
+      sessionStorage.setItem("yeniden", String(at));
+    } catch {
+      // Yazılamazsa silme seçeneği çıkmaz; yeniden başlatma yine çalışır.
+    }
+  },
+};
+
+let crashed = false;
+
+/** Uygulama sürdürülemiyor; boş ekran yerine nedeni görünür. */
+function crash(code: string): void {
+  if (crashed) return;
+  crashed = true;
+  const { vault, journal, quiet } = running;
+  try {
+    quiet?.();
+  } catch {
+    // Kapatılamayan yayın, hata ekranını engellemesin.
+  }
+  journal?.flush();
+  const leave = (work: Promise<unknown> | undefined, most: number) => void Promise.race([Promise.resolve(work).catch(() => {}), wait(most)]).then(() => {
+    restartedAt.write(Date.now());
+    location.reload();
+  });
+  showCrash({
+    code,
+    again: Date.now() - restartedAt.read() < AGAIN_MS,
+    onRestart: () => leave(vault?.settled, LEAVE_MS),
+    onErase: () => leave(vault ? vault.clear() : indexedStore().clear(), WIPE_MS),
+  });
+}
+
+let suspect = "NO_FOCUS";
+let looking: ReturnType<typeof setTimeout> | undefined;
+
+/** Bir hatadan ya da tuştan sonra ekranda odak kaldı mı diye bakar. `code`: kalmadıysa yazılacak olan. */
+function look(code = suspect): void {
+  suspect = code;
+  clearTimeout(looking);
+  looking = setTimeout(() => {
+    if (document.hidden || hasFocus() || (running.watching?.() ?? true)) {
+      suspect = "NO_FOCUS";
+      return;
+    }
+    if (suspect === "NO_FOCUS") running.journal?.add("uygulama", suspect);
+    crash(suspect);
+  }, LOST_MS);
+}
+
+/** Yakalanmamış hata. Uygulama çoğunlukla sürer; yalnızca günlüğe düşer. */
+function stray(error: unknown): void {
+  const code = nameOf(error);
+  running.journal?.add("uygulama", code);
+  look(code);
+}
+
 async function main(): Promise<void> {
   const platform = TRIAL ? listenTo(samsung()) : samsung();
   const root = document.getElementById("app")!;
@@ -95,6 +184,7 @@ async function main(): Promise<void> {
   const posterPictures = new Pictures(fetchPoster, ({ bitmap }) => bitmap.close());
   const light = new Light(document.getElementById("isiklar")!);
   const journal = new Journal(known.journal, { now: Date.now, save: (all) => void vault.write("gunluk", all).catch(() => {}) });
+  Object.assign(running, { vault, journal });
   let diagnosis: ReturnType<typeof diagnosisScreen> | undefined;
 
   /** Günlüğe düşer; tanılama açıksa orada da görünür. */
@@ -1178,8 +1268,17 @@ async function main(): Promise<void> {
     const action = actionOf(event.keyCode, names);
     if (!action || (event.target instanceof HTMLInputElement && !inField(action))) return;
     event.preventDefault();
+    look();
     navigator.press(action, event.repeat);
   });
+
+  const isOpen = ({ el }: { el: HTMLElement }) => el.isConnected && !el.hidden;
+  const isOn = ({ kind }: { kind: string }) => kind !== "idle" && kind !== "stopped";
+  running.watching = () => (isOpen(full) && isOn(broadcast.state)) || (isOpen(theatre) && isOn(film.state));
+  running.quiet = () => {
+    broadcast.close();
+    film.close();
+  };
 
   await vault.write("cihaz", deviceKey).catch(() => {});
   if (known.saved) {
@@ -1191,4 +1290,11 @@ async function main(): Promise<void> {
   setInterval(() => account && void refresh(account), REFRESH_MS);
 }
 
-void main();
+addEventListener("error", ({ error }) => stray(error));
+addEventListener("unhandledrejection", ({ reason }) => stray(reason));
+const starting = setTimeout(() => crash("STARTUP_TIMEOUT"), STARTUP_MS);
+main().catch((error: unknown) => {
+  const code = nameOf(error);
+  running.journal?.add("uygulama", code);
+  crash(code);
+}).finally(() => clearTimeout(starting));

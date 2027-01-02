@@ -150,6 +150,11 @@ body.oynuyor { background: transparent; }
 .olay { position: absolute; left: 0; top: 0; max-width: 1700px; height: 62px; padding: 0 24px; border-radius: 20px; line-height: 62px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; color: var(--soluk); }
 .olay.odak { background: #fff; color: #000; }
 .olay-yok { position: absolute; left: 96px; top: 544px; color: var(--soluk); }
+/* Beklenmeyen hata */
+.cokme { background: #000; }
+.cokme .neden { max-width: 1200px; text-wrap: pretty; }
+.cokme .dugme { background: rgb(255 255 255 / .16); }
+.cokme .dugme.odak { background: #fff; }
 /* Açık ve koyu görüntüde de denensin diye iki yanı farklıdır. */
 .ayar-sahnesi { position: absolute; inset: 0; background: linear-gradient(100deg, #0d1014, #2c3b47 35%, #8a7a63 70%, #e9e2d4); }
 .ayar-sahnesi .altyazi { right: 640px; }

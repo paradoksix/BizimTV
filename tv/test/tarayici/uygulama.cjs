@@ -111,7 +111,7 @@ async function run() {
     /** Denemenin bilerek çıkardığı konsol hatası. */
     const expected = (pattern) => {
       const place = problems.findIndex((text) => pattern.test(text));
-      assert.ok(place >= 0, `beklenen hata çıkmadı: ${pattern}`);
+      assert.ok(place >= 0, `beklenen hata çıkmadı: ${pattern} ${JSON.stringify(problems)}`);
       problems.splice(place, 1);
     };
     const close = async () => {
@@ -4202,6 +4202,142 @@ async function run() {
     await one.close();
   }
 
+  /** Beklenmeyen hata ekranı uygulamanın dışındadır; `sees` ve `text` onu görmez. */
+  const crashed = async (one, ...wanted) => {
+    await one.page.waitForFunction(() => document.querySelector(".cokme")).catch(async () => assert.fail(`hata ekranı gelmedi: ${await one.text()}`));
+    const shown = await one.page.evaluate(() => document.body.innerText);
+    for (const text of wanted) assert.ok(shown.includes(text), `${text}\n${shown}`);
+    assert.doesNotMatch(shown, SECRET);
+  };
+  const isCrashed = (one) => one.page.evaluate(() => document.querySelector(".cokme") !== null);
+
+  /** Açılış tamamlanamazsa boş ekran yerine nedeni görünür; yeniden başlatmak yetmezse kayıtlar silinebilir. */
+  async function crashing() {
+    const one = await atHome("kullanici");
+    const { page, key, focused, sees, shot } = one;
+    await archived(one);
+    await page.waitForTimeout(300);
+    // Çözülen ama içi bozuk kayıt
+    await page.evaluate(async () => {
+      const wait = (request) => new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+      const database = await wait(indexedDB.open("vitv"));
+      const store = () => database.transaction("kayit", "readwrite").objectStore("kayit");
+      const key = await wait(store().get("anahtar"));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode("liste") }, key, new TextEncoder().encode(JSON.stringify({ at: 1, account: {}, categories: { adres: "http://panel.example/live/kullanici/parola" } })));
+      await wait(store().put({ iv, data }, "liste"));
+      database.close();
+    });
+    await one.open();
+    await crashed(one, "ViTV bir sorunla karşılaştı", "Hata kodu: TypeError");
+    await focused("Yeniden başlat");
+    await shot("A0-beklenmeyen-hata");
+    // Tek düğme vardır; öteki tuşlar bir şey yapmaz
+    for (const name of ["right", "down", "left", "up", "back"]) await key(name);
+    await focused("Yeniden başlat");
+    assert.ok(!(await page.evaluate(() => document.body.innerText)).includes("Kayıtları sil"));
+    assert.deepEqual(await journalled(one, "uygulama TypeError"), ["uygulama TypeError"]);
+
+    // Yeniden başlayınca da çökerse kayıtları silmek önerilir
+    await Promise.all([page.waitForNavigation(), key("ok")]);
+    await crashed(one, "ViTV bir sorunla karşılaştı", "Kayıtları sil ve yeniden başlat");
+    await focused("Yeniden başlat");
+    await shot("A1-yeniden-cokme");
+    await key("right");
+    await focused("Kayıtları sil ve yeniden başlat");
+    await key("ok");
+    await crashed(one, "Kayıtlar silinsin mi?", "Sunucudaki yedek silinmez");
+    await focused("Vazgeç");
+    await shot("A2-kayitlari-sil");
+    await key("back");
+    await crashed(one, "ViTV bir sorunla karşılaştı");
+    await focused("Kayıtları sil ve yeniden başlat");
+    await key("ok");
+    await key("ok"); // Vazgeç
+    await focused("Kayıtları sil ve yeniden başlat");
+    await key("ok");
+    await key("right");
+    await focused("Sil");
+    await Promise.all([page.waitForNavigation(), key("ok")]);
+    await sees("Hesabı telefondan gönderin");
+    assert.equal(await isCrashed(one), false);
+    assert.ok(!(await storedKeys(one)).some((name) => ["hesap", "liste", "arsiv", "gunluk"].includes(name)));
+    await one.approve("kullanici");
+    await homeReady(one);
+
+    // Uygulama daha TV'ye ulaşamadan çökerse; iletideki adres görünmez
+    await page.addInitScript((address) => Object.defineProperty(window, "webapis", { get() { throw new Error(address); } }), `${PANEL}/live/kullanici/parola/1.ts`);
+    await one.open();
+    await crashed(one, "ViTV bir sorunla karşılaştı", "Hata kodu: Error");
+    await focused("Yeniden başlat");
+    await one.close();
+
+    // Depo hiç yanıt vermezse boş ekranda beklenmez
+    const stuck = await newTv();
+    await stuck.page.addInitScript(() => { IDBFactory.prototype.open = () => ({}); });
+    await stuck.open();
+    await stuck.later(10_000);
+    assert.equal(await isCrashed(stuck), false);
+    await stuck.later(10_000);
+    await crashed(stuck, "Hata kodu: STARTUP_TIMEOUT");
+    await stuck.focused("Yeniden başlat");
+    await stuck.close();
+  }
+
+  /** Çalışırken çıkan hata günlüğe düşer; ekran yalnızca odak kalmadıysa değişir. */
+  async function focusless() {
+    const one = await linked("kullanici");
+    const { page, key, focused, tv, playing, later, expected } = one;
+    const fail = () => page.evaluate((address) => {
+      queueMicrotask(() => { throw new RangeError(address); });
+      void Promise.reject(new DOMException(address, "AbortError"));
+    }, "http://panel.example/live/gizli");
+    const failed = async () => {
+      await page.waitForTimeout(100);
+      expected(/sayfa hatası: .*panel\.example/);
+      expected(/sayfa hatası: .*panel\.example/);
+    };
+    await focused("TRT 1");
+    // Liste açıkken: odak yerinde, ekran aynı
+    await fail();
+    await failed();
+    await later(5_000);
+    assert.equal(await isCrashed(one), false);
+    await focused("TRT 1");
+    // Yayın sürerken ekranda zaten odak yoktur
+    await key("ok");
+    await playing("/1.m3u8");
+    await blank(one);
+    await fail();
+    await failed();
+    await later(31_000);
+    await journalled(one, "uygulama RangeError", "uygulama AbortError");
+    await key("red"); // işlevi olmayan tuş da bir şey değiştirmez
+    await key("back");
+    await later(5_000);
+    await focused("TRT 1");
+    assert.deepEqual([await isCrashed(one), await tv(() => window.tv.state), await tv(() => window.tv.opened.length)], [false, "PLAYING", 1]);
+
+    // Odak kaybolursa kumanda işe yaramaz: yayın kapanır, hata ekranı gelir
+    await setting(one, "Hakkında");
+    await key("ok");
+    await focused("Kapat");
+    await page.evaluate(() => document.querySelectorAll(".odak").forEach((el) => el.classList.remove("odak")));
+    await key("down");
+    await later(1_000);
+    assert.equal(await isCrashed(one), false);
+    await later(1_500);
+    await crashed(one, "ViTV bir sorunla karşılaştı", "Hata kodu: NO_FOCUS");
+    await focused("Yeniden başlat");
+    assert.equal(await tv(() => window.tv.state), "NONE");
+    assert.equal(await page.evaluate(() => document.getElementById("app").checkVisibility()), false);
+    await journalled(one, "uygulama NO_FOCUS");
+    await Promise.all([page.waitForNavigation(), key("ok")]);
+    await homeReady(one);
+    assert.equal(await isCrashed(one), false);
+    await one.close();
+  }
+
   /** Ayarlar: yedek, hesabı değiştirme ve silme, her şeyi silme. */
   async function managing() {
     await mobile.erase();
@@ -4381,7 +4517,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   const first = chosen(wholeWay, lostAnswer);
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people, ownCategories, hidingByKey, hidingPlayed, sortingByKey, hidingInBigList, groupSettings, adultCategories, manyGroups, tuning, about, journal, diagnosis, adultPlaying);
+  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people, ownCategories, hidingByKey, hidingPlayed, sortingByKey, hidingInBigList, groupSettings, adultCategories, manyGroups, tuning, about, journal, diagnosis, crashing, focusless, adultPlaying);
   const mine = queue.splice(0).filter((_, i) => i % PARTS === PART - 1);
   queue.push(...mine);
   if (PART === PARTS) for (const trial of first) await timed(trial);
