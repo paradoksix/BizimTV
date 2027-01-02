@@ -117,3 +117,37 @@ test("yedekteki profil kaydı sayısı sınırlıdır: en yeni 30'u okunur", () 
   const read = readShared({ v: 1, profiles }, NOW).profiles;
   expect([read.length, read[0]!.id, read.at(-1)!.id]).toEqual([30, "p9970", "p9999"]);
 });
+
+test("iki TV'de gizlenen ayrı kategoriler birleşir; birinde sonradan açılan geri gizlenmez", () => {
+  const merged = both(
+    profile({ prefs: { "hide-c1": { value: true, at: 5 }, "hide-c3": { value: true, at: 5 }, "sort-live": { value: "name", at: 9 }, "manual-live": { value: ["c1", "c2"], at: 3 } } }),
+    profile({ prefs: { "hide-c2": { value: true, at: 6 }, "hide-c3": { value: null, at: 7 }, "sort-live": { value: "manual", at: 4 } } }),
+  );
+  expect(merged.prefs).toEqual({
+    "hide-c1": { value: true, at: 5 }, "hide-c2": { value: true, at: 6 }, "hide-c3": { value: null, at: 7 },
+    "manual-live": { value: ["c1", "c2"], at: 3 }, "sort-live": { value: "name", at: 9 },
+  });
+});
+
+test("bozuk kategori seçimleri atılır, sağlamları kalır", () => {
+  const at = 4;
+  const ids = (count: number) => Array.from({ length: count }, (_, i) => `c${i}`);
+  const fine = {
+    adult: { value: true, at }, "hide-c1": { value: true, at }, "hide-f2": { value: null, at }, "sort-live": { value: "name", at }, "sort-movie": { value: "manual", at },
+    "manual-movie": { value: ids(5_000), at }, "sort-radio": { value: "yeni", at },
+  };
+  const broken = {
+    "hide-c2": { value: "evet", at }, "hide-c3": { value: false, at }, "hide-": { value: true, at }, [`hide-${"c".repeat(33)}`]: { value: true, at },
+    "sort-series": { value: "ters", at }, "manual-live": { value: [5], at }, "manual-series": { value: ids(10_000), at },
+  };
+  expect(readProfile({ v: 1, prefs: { ...fine, ...broken } }, NOW).prefs).toEqual(fine);
+  expect(readProfile({ v: 1, prefs: { adult: { value: "evet", at }, "manual-live": { value: ["c".repeat(33)], at } } }, NOW).prefs).toEqual({});
+});
+
+test("tampon ve program saati ortak parçadadır, bozuğu atılır", () => {
+  const read = (settings: object) => readShared({ v: 1, settings }, NOW).settings;
+  const fine = { buffer: { value: 10, at: 1 }, shift: { value: -90, at: 1 } };
+  expect(read(fine)).toEqual(fine);
+  for (const value of ["10", -1, 1e9, null]) expect(read({ buffer: { value, at: 1 } })).toEqual(value === null ? { buffer: { value, at: 1 } } : {});
+  for (const value of ["60", 721, -750, 0.5]) expect(read({ shift: { value, at: 1 } })).toEqual({});
+});

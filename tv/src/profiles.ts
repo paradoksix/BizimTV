@@ -1,5 +1,6 @@
-import { canon, COLORS, emptyProfile, isEmpty, mergeProfile, mergeShared, PROFILE_ID, profileName } from "./merge.ts";
-import type { Prefs, ProfileColor, ProfileMark, ProfilePart, ProfileSettings, SharedPart, SharedSettings, TvSettings, ViewerData } from "./types.ts";
+import type { Layout } from "./layout.ts";
+import { canon, COLORS, emptyProfile, HIDE, isEmpty, MAX_ORDER, mergeProfile, mergeShared, PROFILE_ID, profileName } from "./merge.ts";
+import type { LayoutPrefs, Prefs, ProfileColor, ProfileMark, ProfilePart, ProfileSettings, Section, SharedPart, SharedSettings, SortMode, TvSettings, ViewerData } from "./types.ts";
 
 export const MAX_PROFILES = 5;
 
@@ -23,8 +24,19 @@ interface Deps {
   onChange(): void;
 }
 
-const SHARED: readonly string[] = ["shape", "auto", "lead", "ask"] satisfies (keyof SharedSettings)[];
-const OWN: readonly string[] = ["audio", "subtitle", "look"] satisfies (keyof ProfileSettings)[];
+const SHARED: readonly string[] = ["shape", "auto", "lead", "ask", "buffer", "shift"] satisfies (keyof SharedSettings)[];
+const OWN: readonly string[] = ["audio", "subtitle", "look", "adult"] satisfies (keyof ProfileSettings)[];
+
+/** Kategori seçimlerini kayıttan çıkarır. */
+function layoutOf(prefs: ProfilePart["prefs"]): Layout {
+  const each = <T>(read: (section: Section) => T): Record<Section, T> => ({ live: read("live"), movie: read("movie"), series: read("series") });
+  return {
+    adult: prefs.adult?.value ?? false,
+    hidden: new Set(Object.entries(prefs).flatMap(([key, timed]) => (key.startsWith(HIDE) && timed?.value ? [key.slice(HIDE.length)] : []))),
+    sort: each((section) => prefs[`sort-${section}`]?.value ?? "provider"),
+    manual: each((section) => prefs[`manual-${section}`]?.value ?? []),
+  };
+}
 
 const isLive = ({ gone }: ProfileMark): boolean => !gone;
 
@@ -33,6 +45,8 @@ export class Profiles {
   #shared: SharedPart;
   #parts: Parts;
   #active: string;
+  /** Son okunan kategori seçimi ve çıktığı kayıt. */
+  #layout: { from: ProfilePart["prefs"]; key: string; value: Layout } | undefined;
   readonly #deps: Deps;
 
   constructor({ shared, parts, active, viewer, settings }: Saved, deps: Deps) {
@@ -86,8 +100,33 @@ export class Profiles {
     return Object.fromEntries(all.flatMap(([key, { value }]) => (value === null ? [] : [[key, value]]))) as TvSettings;
   }
 
+  /** Açık profilin kategori seçimi; değişmedikçe aynı nesnedir. */
+  get layout(): Layout {
+    const { prefs } = this.part;
+    if (this.#layout?.from !== prefs) {
+      const value = layoutOf(prefs);
+      const key = canon({ ...value, hidden: [...value.hidden].sort() });
+      this.#layout = { from: prefs, key, value: this.#layout?.key === key ? this.#layout.value : value };
+    }
+    return this.#layout!.value;
+  }
+
+  /** Kategorileri gizler ya da (`on: false`) yeniden gösterir; hepsi tek kayıtta yazılır. */
+  hide(ids: readonly string[], on: boolean): void {
+    this.#write(Object.fromEntries(ids.map((id) => [`${HIDE}${id}`, on || undefined])));
+  }
+
+  /** `manual` verilmezse elle dizilen sıra olduğu gibi kalır. */
+  arrange(section: Section, sort: SortMode, manual?: readonly string[]): void {
+    this.#write({ [`sort-${section}`]: sort, ...(manual ? { [`manual-${section}`]: manual.slice(0, MAX_ORDER) } : {}) } satisfies { [K in keyof LayoutPrefs]: unknown });
+  }
+
   /** Her ayar kendi yerine yazılır: ortak ya da açık profile. `undefined` ayarı kaldırır. */
   setting(change: { [K in keyof TvSettings]?: TvSettings[K] | undefined }): void {
+    this.#write(change);
+  }
+
+  #write(change: Record<string, unknown>): void {
     const { part } = this;
     const [shared, prefs]: [Prefs<Record<string, unknown>>, Prefs<Record<string, unknown>>] = [{ ...this.#shared.settings }, { ...part.prefs }];
     for (const [key, value] of Object.entries(change)) {

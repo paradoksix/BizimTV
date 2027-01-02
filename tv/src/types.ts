@@ -113,7 +113,17 @@ export interface TvSettings {
   lead?: number;
   /** Açılışta "Kim izliyor?" sorulsun. */
   ask?: boolean;
+  /** Yetişkin kategorileri görünsün. */
+  adult?: boolean;
+  /** Kopan yayının sürmesi için dolacak tampon, saniye. */
+  buffer?: number;
+  /** Program saatlerine eklenen dakika. */
+  shift?: number;
 }
+
+/** Kategorilerin ayrı dizildiği bölümler. */
+export type Section = "live" | "movie" | "series";
+export type SortMode = "provider" | "name" | "manual";
 
 /** Değer ve son değiştiği an. `null`: kaldırıldı. */
 export interface Timed<T> {
@@ -123,9 +133,14 @@ export interface Timed<T> {
 export type Prefs<T> = { [K in keyof T]?: Timed<Exclude<T[K], undefined> | null> };
 
 /** Evdeki herkes için geçerli ayarlar. */
-export type SharedSettings = Pick<TvSettings, "shape" | "auto" | "lead" | "ask">;
+export type SharedSettings = Pick<TvSettings, "shape" | "auto" | "lead" | "ask" | "buffer" | "shift">;
 /** Profile özel ayarlar. */
-export type ProfileSettings = Pick<TvSettings, "audio" | "subtitle" | "look">;
+export type ProfileSettings = Pick<TvSettings, "audio" | "subtitle" | "look" | "adult">;
+/** Profilin kategori seçimleri. Her kategori kendi anahtarındadır; iki TV'de gizlenenler böyle birleşir. */
+export type LayoutPrefs =
+  & { [K in `hide-${string}`]?: Timed<true | null> }
+  & { [K in `sort-${Section}`]?: Timed<SortMode | null> }
+  & { [K in `manual-${Section}`]?: Timed<readonly string[] | null> };
 
 export type ProfileColor = "red" | "orange" | "yellow" | "green" | "cyan" | "blue" | "purple" | "pink";
 
@@ -151,7 +166,7 @@ export interface SharedPart {
 /** Yedeğin bir profile ait parçası. */
 export interface ProfilePart extends Required<ViewerData> {
   v: number;
-  prefs: Prefs<ProfileSettings>;
+  prefs: Prefs<ProfileSettings> & LayoutPrefs;
 }
 
 export interface SavedAccount {

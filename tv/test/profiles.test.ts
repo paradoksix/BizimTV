@@ -159,3 +159,62 @@ test("profil listesi kaybolsa da kayıtlar kaybolmaz", () => {
   start({ parts: { abc: withMarks("x1"), def: withMarks("x2") }, active: "def" });
   expect([names(), one.active.id, favorites(), Object.keys(kept.parts!)]).toEqual([["Profil 1", "Profil 2"], "def", ["x2"], ["abc", "def"]]);
 });
+
+const shape = ({ adult, hidden, sort, manual }: Profiles["layout"]) => [adult, [...hidden].sort(), sort.live, manual.live];
+
+test("gizleme, sıra ve yetişkin seçimi yalnızca açık profildedir", () => {
+  const first = one.active.id;
+  one.hide(["c1", "f2"], true);
+  one.arrange("live", "manual", ["c2", "c1"]);
+  one.setting({ adult: true });
+  expect(shape(one.layout)).toEqual([true, ["c1", "f2"], "manual", ["c2", "c1"]]);
+  one.open(one.add("Ayşe", "pink")!.id);
+  expect(shape(one.layout)).toEqual([false, [], "provider", []]);
+  start(kept);
+  one.open(first);
+  expect(shape(one.layout)).toEqual([true, ["c1", "f2"], "manual", ["c2", "c1"]]);
+  expect([one.layout.sort.movie, one.layout.manual.series]).toEqual(["provider", []]);
+  // Ayarların arasına karışmaz
+  expect(one.settings).toEqual({ adult: true });
+});
+
+test("topluca gizlemek tek kayıttır; gösterilen yeniden görünür", () => {
+  let saves = 0;
+  const some = new Profiles(kept, { now: () => now, newId: () => "q", save: () => void saves++, onChange: () => {} });
+  some.hide(Array.from({ length: 500 }, (_, i) => `c${i}`), true);
+  expect([saves, some.layout.hidden.size]).toEqual([1, 500]);
+  some.hide(["c1", "c2"], false);
+  expect([some.layout.hidden.size, some.layout.hidden.has("c1")]).toEqual([498, false]);
+});
+
+test("kip değişince elle dizilen sıra durur", () => {
+  one.arrange("live", "manual", ["b", "a"]);
+  one.arrange("live", "name");
+  expect(shape(one.layout)).toEqual([false, [], "name", ["b", "a"]]);
+  one.arrange("live", "manual");
+  expect(shape(one.layout)).toEqual([false, [], "manual", ["b", "a"]]);
+});
+
+test("seçim yapılmadan kimsenin kategorileri değişmez", () => {
+  one.absorb(remote(["a1", "Deniz"], ["a2", "Ayşe"]), { a1: withMarks("f9") });
+  one.hide(["c1"], true);
+  one.arrange("live", "name");
+  one.setting({ adult: true });
+  expect([one.parts.profiles.a1!.prefs, shape(one.layout)]).toEqual([{}, [false, [], "provider", []]]);
+});
+
+test("kategori seçimi değişmedikçe aynı nesne verilir", () => {
+  one.hide(["c1"], true);
+  const { layout } = one;
+  one.keep(data("x1"));
+  one.setting({ audio: "tr", lead: 30 });
+  one.absorb(undefined, { [one.active.id]: withMarks("x2") });
+  expect(one.layout).toBe(layout);
+  one.hide(["c2"], true);
+  expect(one.layout).not.toBe(layout);
+});
+
+test("elle sıra, yedeğin okuyacağından uzun yazılmaz", () => {
+  one.arrange("live", "manual", Array.from({ length: 6_000 }, (_, i) => `c${i}`));
+  expect(one.layout.manual.live.length).toBe(5_000);
+});

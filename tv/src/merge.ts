@@ -1,4 +1,4 @@
-import type { Mark, Picked, ProfileColor, ProfileMark, ProfilePart, ProfileSettings, Progress, SharedPart, SharedSettings, Timed } from "./types.ts";
+import type { Mark, Picked, ProfileColor, ProfileMark, ProfilePart, ProfileSettings, Progress, Section, SharedPart, SharedSettings, Timed } from "./types.ts";
 
 /** Bu uygulamanın bildiği parça biçimi. Yeni alan eklemek onu artırmaz, kaydın biçimi değişirse artar. */
 export const VERSION = 1;
@@ -73,28 +73,54 @@ function readProgress(raw: unknown, now: number): Progress | undefined {
   return { ...rest, ms, total, ...(episode ? { episode } : {}), ...(voice ? { audio: voice } : {}), ...(text !== undefined ? { subtitle: text } : {}) } as Progress;
 }
 
+type Check = (value: unknown) => boolean;
+
+/** Kategorinin kimliği anahtarın parçası da olur. */
+const MAX_GROUP_ID = 32;
+/** Elle dizilen sırada en çok bu kadar kategori bulunur. */
+export const MAX_ORDER = 5_000;
+/** Gizlenen kategorilerin anahtarının başı. */
+export const HIDE = "hide-";
+
 /** Tanınan ayarın değeri denetlenir; tanınmayan ayar olduğu gibi kalır. */
-function readPrefs(raw: unknown, checks: Record<string, (value: unknown) => boolean>, now: number): Record<string, Timed<unknown>> {
+function readPrefs(raw: unknown, checks: Record<string, Check>, now: number): Record<string, Timed<unknown>> {
+  const passes = (key: string, value: unknown): boolean => {
+    if (key.startsWith(HIDE)) return key.length > HIDE.length && key.length <= HIDE.length + MAX_GROUP_ID && (value === null || value === true);
+    return value === null || !Object.hasOwn(checks, key) || checks[key]!(value);
+  };
   return Object.fromEntries(Object.entries(fieldsOf(raw)).flatMap(([key, timed]) => {
     const { value } = fieldsOf(timed);
     const at = momentOf(fieldsOf(timed).at, now);
-    const fine = at !== undefined && value !== undefined && (value === null || !Object.hasOwn(checks, key) || checks[key]!(value));
-    return fine ? [[key, { value, at }]] : [];
+    return at !== undefined && value !== undefined && passes(key, value) ? [[key, { value, at }]] : [];
   }));
 }
 
-const isBoolean = (value: unknown): boolean => typeof value === "boolean";
-const SHARED_CHECKS: Record<keyof SharedSettings, (value: unknown) => boolean> = {
+const isBoolean: Check = (value) => typeof value === "boolean";
+const isSort: Check = (value) => value === "provider" || value === "name" || value === "manual";
+const isOrder: Check = (value) => Array.isArray(value) && value.length <= MAX_ORDER && value.every((id) => short(id, MAX_GROUP_ID));
+/** Program saati en çok yarım gün kayar. */
+const MAX_SHIFT = 720;
+
+const SHARED_CHECKS: Record<keyof SharedSettings, Check> = {
   shape: (value) => value === "auto" || value === "fit" || value === "fill",
   auto: isBoolean,
   lead: count,
   ask: isBoolean,
+  buffer: (value) => count(value) && value <= 60,
+  shift: (value) => Number.isInteger(value) && Math.abs(value as number) <= MAX_SHIFT,
 };
-const PROFILE_CHECKS: Record<keyof ProfileSettings, (value: unknown) => boolean> = {
+const PROFILE_CHECKS: Record<keyof ProfileSettings | `sort-${Section}` | `manual-${Section}`, Check> = {
   audio: isLanguage,
   subtitle: isLanguage,
   // İçindeki değerleri çizen kod denetler.
   look: (value) => isFields(value) && canon(value).length < 2_000,
+  adult: isBoolean,
+  "sort-live": isSort,
+  "sort-movie": isSort,
+  "sort-series": isSort,
+  "manual-live": isOrder,
+  "manual-movie": isOrder,
+  "manual-series": isOrder,
 };
 
 const versionOf = ({ v }: Fields): number => (count(v) && v >= 1 ? v : 1);
