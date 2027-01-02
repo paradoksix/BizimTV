@@ -3702,7 +3702,7 @@ async function run() {
     // Tampon
     await setting(one, "Kopmaya karşı tampon");
     await focused("Kopmaya karşı tampon 6 saniye");
-    await sees("Kopan yayın bu kadar veri dolunca sürer. Yüksek değer yeniden kopmayı azaltır, dönüşü uzatır.");
+    await sees("Kopan yayın bu kadar veri dolunca sürer. Yüksek değer yeniden kopmayı azaltır, dönüşü uzatır. Kanal ve film açılışını etkilemez.");
     await key("right");
     await key("right");
     await focused("Kopmaya karşı tampon 15 saniye");

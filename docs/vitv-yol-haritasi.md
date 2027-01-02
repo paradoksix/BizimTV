@@ -35,14 +35,27 @@ ViTV işine başlayan her oturum önce bunu okur. Kapsam ve kararlar `docs/tizen
 |---|---|
 | Profiller | Kullanıcı: "çok iyi şekilde çalışıyor" |
 | Üstüne yeni sürüm kurup yedekten geri gelme | Sorunsuz: kod onaylanınca kayıtlar geri geldi |
-| Altyazı ayarları | Beğenildi. Üç istek geldi, üçü yapıldı ve kuruldu: 32 renklik tablo, paketteki 15 yazı tipi (`tv/yazi-tipleri.mjs`), dört yöne ok tuşlarıyla konum (`tv/src/screens/look-panels.ts`). TV'deki sonuçları daha söylenmedi |
+| Altyazı ayarları | Beğenildi. Üç istek geldi, üçü yapıldı ve kuruldu: 32 renklik tablo, paketteki 15 yazı tipi (`tv/yazi-tipleri.mjs`), dört yöne ok tuşlarıyla konum (`tv/src/screens/look-panels.ts`). Üçü de beğenildi |
 | Üst menü | Ayarlar, kullanıcının isteğiyle çark düğmesi olarak profilin yanında |
 
 Kurulum artık kayıtları kaybettirmiyor: kurmadan önce Ayarlar > Yedek'te tarih ve saat göründüğüne baktırılır, sonra telefondan kod onaylanır. Kurmadan önce yine sorulur. Ertelenen: saati bir günden çok geri kalan TV, yedekten aldığı kayıtların sırasını düzler.
 
-**4. dilimin 2. bölümü (kategoriler ve ayarlar): kodu yazıldı, 0.4.0 sürümüyle TV'ye kuruldu, kullanıcının sonucu bekleniyor** (2027-01-02, `docs/superpowers/plans/2027-01-02-vitv-kategori-ve-ayarlar.md`). Görev 1–7 bitti, 8. görevin 1. adımı (iki bağımsız denetim) yapıldı; kritik bulgu yoktu, önemli bulgular önce başarısız testle üretilip düzeltildi (kapatılan yetişkin kanalın sürmesi ve "önceki kanal"la dönmesi, listede bulunmayan yetişkin kaydın adının görünmesi, profil seçilmeden başkasının yetişkin onayının geçmesi, "Hepsini gizle"nin geri alınamaması, program saati değişince satırın boşalması, yerinden oynamayan kategorinin sırayı "Elle"ye çevirmesi). `main`'e alınmadı.
+**4. dilimin 2. bölümü (kategoriler ve ayarlar) bitti** (2027-01-02, `docs/superpowers/plans/2027-01-02-vitv-kategori-ve-ayarlar.md`): kodu yazıldı, iki bağımsız denetimden geçti, 0.4.0 sürümüyle TV'ye kuruldu ve kullanıcı denedi.
 
-**Sıradaki iş:** kullanıcının TV sonuçlarını (planın 8. görevi, 3. adım) buraya yazmak ve beğenmediklerini düzeltmek. Önceki sürümden renk tablosu, 15 yazı tipi ve konum penceresinin sonucu da soruldu. Yeniden kurulacaksa önce onay alınır ve sürüm artırılır. Sonra 5. dilimin (dayanıklılık ve tanılama) planı yazılır. Eklenti sayfasındaki bağlantı (`public/`) yayında değildir; PR 22'deki gibi `main`'den açılan ayrı bir dalla ve ancak onayla yayına alınır.
+| TV'de bakılan (2027-01-02) | Sonuç |
+|---|---|
+| Kurulumdan sonra yedekten dönüş | Kayıtlar eksiksiz geri geldi |
+| Gizleme, "Geri al", sıralama, taşıma | Sorunsuz, takılma yok |
+| "Hepsini gizle", sonra istenenleri açmak | Kolay, "fena değil" |
+| İki profilin ayrı sırası, yetişkin seçimi | Ayrı; kapatınca her yerden kalkıyor |
+| Program saati | **Denenemedi:** kullanıcı TV'de hiç program bilgisi görmedi. ViTV bilgiyi sağlayıcıdan ister (`get_short_epg`); sağlayıcı vermiyor mu, istek mi başarısız, daha bilinmiyor |
+| Tampon | Kullanıcı 4 saniyeyi istiyor: kanal ve film neredeyse hemen açılıyor ve böyle kalsın. Ayar açılışı etkilemez, yalnızca kopan yayın içindir; açıklamasına bu eklendi (TV'ye daha kurulmadı). 15 saniyeyle kopma görülmedi |
+| Raflardaki tuş ipuçlarının yeri | "Fena değil"; daha iyi bir yer bulunursa konuşulur |
+| Renk tablosu, 15 yazı tipi, konum penceresi | Üçü de beğenildi |
+
+Gizlenen kategorilerin yedekten geri gelmesi sonraki kurulumda görülecek; tarayıcı denemesinde geliyor.
+
+**Sıradaki iş:** 5. dilimin (dayanıklılık ve tanılama) planını yazmak (`superpowers:writing-plans`) ve kullanıcıya onaylatmak. Plana girecekler: 1. bölümdeki 5. dilim; tasarımın "Hata ve boş durumlar" bölümündeki tanılama ekranı; program bilgisinin neden gelmediğini gösteren bir tanılama satırı; aşağıdaki "ertelenenler"den hangilerinin şimdi kapanacağı.
 
 **4. dilimin 2. bölümünün denetimlerinden ertelenenler:** geçici olarak listeden kalkan kategori, o sırada başka biri taşınırsa elle sıradaki yerini kaybeder; yedekten iki profil gelip hangisi olduğu seçilmeden kategori sayfasında kırmızı tuşa basılırsa gizlenmediği hâlde "gizlendi" yazar; yetişkinler öteki TV'den kapatılınca bu TV'de o an açık olan arama sonucu ya da ayrıntı kendiliğinden kapanmaz; gizleme kayıtları süresiz durur (yaklaşık 18.000 kategoriden sonra yedek sınırı aşılır).
 
@@ -86,6 +99,7 @@ Her aşama bitti ölçütü sağlanınca kapanır. 2. aşamanın tasarımı onay
 - Desktop Commander yavaş kalırsa yedek yol, Claude'u doğrudan Windows'ta yerel oturumla açmaktır; orada `tizen-*` becerileri TV'ye kendisi ulaşır.
 - **Kod yeri:** `tv/`, `src/` altında değil. `src/` altındaki her dosya Worker'ın tür denetimine girer ve canlı eklentinin yayına çıkmasını durdurabilir. Klasörün kendi `tsconfig`'i, vitest projesi ve derleme adımı vardır; `npm run check` hepsini kapsar. Cloudflare yayından önce `check` koştuğu için `tv/`'de kırılan test de eklentinin yayınını durdurur.
 - **Paketleme:** SDK proje klasöründe ne varsa pakete koyar. TypeScript kaynağı ve testler proje klasörünün dışında durur, içine yalnızca tek dosyalık derleme çıkar; derleme hedefi `chrome120`. `config.xml` elle oluşturulmaz (eklenti engeller), `tizen-create-project` açar, sonra düzenlenir.
+- **Dallar:** her dilim bitince dal, kullanıcının onayıyla ve birleştirme commit'iyle `main`'e alınır; sonraki dilim `main`'in o hâlinden sürer. Kod ayrı bir dala kopyalanarak `main`'e taşınmaz: PR 21 ve 22 böyle yapıldığı için iki geçmiş ayrıldı ve PR 23 çakıştı. 2027-01-02'de `main` çalışma dalına alınarak düzeltildi; `main`'de dalda olmayan hiçbir içerik yoktu.
 - Arayüz ve kodun tamamı `.wgt` içindedir. Uzak sunucudan kod yükleyen uygulama mağazaya kabul edilmez.
 
 **Hangi beceri ne işe yarar**

@@ -118,7 +118,7 @@ export function settingsScreen(deps: Deps): Screen & { update(): void } {
     return [["Oynatma", [
       { label: "Sonraki bölümü kendiliğinden aç", note: "Dizide bölüm bitince sıradaki açılır. Kapalıyken bölüm listesine dönülür.", ...cycle(ON_OFF, auto, (value) => onChange({ auto: value })) },
       ...(auto ? [{ label: "Geri sayım", note: "Bölümün bitmesine bu kadar kala sağ altta sıradaki bölüm görünür ve sayım başlar.", ...cycle(LEADS, leadOf(now), (lead) => onChange({ lead })) }] : []),
-      { label: "Kopmaya karşı tampon", note: "Kopan yayın bu kadar veri dolunca sürer. Yüksek değer yeniden kopmayı azaltır, dönüşü uzatır.", ...cycle(BUFFERS, bufferSec(now), (buffer) => onChange({ buffer })) },
+      { label: "Kopmaya karşı tampon", note: "Kopan yayın bu kadar veri dolunca sürer. Yüksek değer yeniden kopmayı azaltır, dönüşü uzatır. Kanal ve film açılışını etkilemez.", ...cycle(BUFFERS, bufferSec(now), (buffer) => onChange({ buffer })) },
     ]], ["Görünüm", [
       {
         label: "Altyazı görünümü",
