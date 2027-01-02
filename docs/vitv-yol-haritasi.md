@@ -29,13 +29,26 @@ ViTV işine başlayan her oturum önce bunu okur. Kapsam ve kararlar `docs/tizen
 
 İkinci kurulumda (2027-01-02) kullanıcı yedisini de denedi: "Devamını gör", altyazının hatırlanması, "Zamana git", sıradaki bölüm kartı, süresinin değişmesi ve kendiliğinden sürme istediği gibi. İki isteği daha oldu: altyazıda çok daha geniş özelleştirme (14 satır, `tv/src/screens/subtitle-look.ts`) ve uzun içerikte daha yüksek en son sarma hızı (`tv/src/hold.ts`: her uzunlukta sona yaklaşık 10 saniyede varılır).
 
-**Sıradaki iş:** 4. dilimin 1. bölümü, profil ve yedek (`docs/superpowers/plans/2027-01-02-vitv-profil-ve-yedek.md`); kullanıcı onayladı, görevler ve iki bağımsız denetim bitti, önemli bulgular düzeltildi, bilgisayarda sınandı. 2027-01-02'de TV'ye kuruldu: profiller iyi çalışıyor, altyazı ayarları beğenildi. Kullanıcı üç şey istedi, üçü de yapıldı ve bilgisayarda sınandı: gözden geçirilmiş renkler (tablo), bilinen yazı tipleri, dört yöne ok tuşlarıyla konum. Ayarlar sekmesi çark düğmesi olarak profilin yanına taşındı. Hepsi 2027-01-02'de üstüne kuruldu (kurmadan önce yedeğin saati görünüyordu); kullanıcının sonucu bekleniyor: kod onaylanınca profiller, favoriler ve kalınan yerler geri geliyor mu. Bakılacaklar planın 7. görevinde. Ertelenen küçük madde: saati bir günden çok geri kalan TV, yedekten aldığı kayıtların sırasını düzler. Yukarıdaki iki değişiklik TV'de görülmedi: kullanıcı onları yedekle birlikte tek seferde kurmayı seçti (2027-01-02), çünkü her kurulum hesabı, favorileri ve kalınan yerleri siler. 2. bölüm (kategori gizleme ve sıralama, yetişkin kategorileri, buffer, program saati, hakkında, eklenti sayfasına bağlantı) ayrı planla gelir. Ayarlar ekranı 4. dilimde büyüyecek; bugün sıradaki bölüm, altyazı görünümü, profiller, yedek ve hesap var. TV'deki eski "ViTV" ve "ViTV Deneme" ile `bizimtv-prova` şimdilik kalır; kaldırmak 3. dilimden sonra ayrıca sorulur. `--deneme`den sonra ürün derlemesi alınmalı, yoksa `index.html` depoda değişik kalır (`npm run check` bunu yakalar).
+**4. dilimin 1. bölümü (profil ve yedek) bitti** (2027-01-02, `docs/superpowers/plans/2027-01-02-vitv-profil-ve-yedek.md`): kodu yazıldı, iki bağımsız denetimden geçti, TV'ye iki kez kuruldu ve kullanıcı denedi. `main`'e alınmadı.
+
+| TV'de bakılan (2027-01-02) | Sonuç |
+|---|---|
+| Profiller | Kullanıcı: "çok iyi şekilde çalışıyor" |
+| Üstüne yeni sürüm kurup yedekten geri gelme | Sorunsuz: kod onaylanınca kayıtlar geri geldi |
+| Altyazı ayarları | Beğenildi. Üç istek geldi, üçü yapıldı ve kuruldu: 32 renklik tablo, paketteki 15 yazı tipi (`tv/yazi-tipleri.mjs`), dört yöne ok tuşlarıyla konum (`tv/src/screens/look-panels.ts`). TV'deki sonuçları daha söylenmedi |
+| Üst menü | Ayarlar, kullanıcının isteğiyle çark düğmesi olarak profilin yanında |
+
+Kurulum artık kayıtları kaybettirmiyor: kurmadan önce Ayarlar > Yedek'te tarih ve saat göründüğüne baktırılır, sonra telefondan kod onaylanır. Kurmadan önce yine sorulur. Ertelenen: saati bir günden çok geri kalan TV, yedekten aldığı kayıtların sırasını düzler.
+
+**Sıradaki iş:** 4. dilimin 2. bölümü, kategoriler ve ayarlar (`docs/superpowers/plans/2027-01-02-vitv-kategori-ve-ayarlar.md`): plan yazıldı, kullanıcının onayı bekleniyor; **yeni bir oturumda uygulanacak**. Planın "Yeni oturum için notlar" bölümü denemelerin nasıl koşulacağını anlatır. Kod ve belgeler `claude/friendly-fermat-9r52s5` dalındadır; yeni oturum o daldan başlar.
+
+TV'deki eski "ViTV" ve "ViTV Deneme" ile `bizimtv-prova` şimdilik kalır; kaldırmak ayrıca sorulur. `--deneme`den sonra ürün derlemesi alınmalı, yoksa `index.html` depoda değişik kalır (`npm run check` bunu yakalar).
 
 **3. dilimin denetimlerinden ertelenenler:** ana sayfadaki kanalın program satırı, kanal değişmedikçe yenilenmez; son bölümü biten dizi, yeni bölüm gelince "devam et"e kendiliğinden dönmez; bölümleri boş gelen dizi 20 dakika boş görünür; süresi bilinmeyen film izlendi olmaz; hiç sarılamayan dosyada eski yer bir dakika sonra silinir ve bu söylenmez; kanal listesi kaydının toplam boyu sınırsızdır (film kaydınınki sınırlı); ilk bağlantı sürerken hesap değişirse eski liste kısa süre yazılabilir; görsel adresleri süzülmez (ev ağındaki bir adrese istek gidebilir).
 
 **2. dilimin denetimleri** (2027-01-01, iki bağımsız denetçi): kritik bulgu yok; önemli bulgular ve güvenlik bulgularının biri dışında hepsi düzeltildi. Ertelenenler: logolar tarayıcının disk önbelleğine düz yazılır (`no-store` her açılışta logoları yeniden indirir; TV'de hızına bakıp karar verilir); listenin arkasında kopan kanal, zeminin ışığını kısa süre kendi rengine çevirebilir.
 
-**4. dilimin planına kalanlar:** eklenti sayfasına ViTV bağlantısı ve "Her şeyi sil"in ViTV'ye dokunmadığını yazan not. Uygulamanın konuşacağı yollar sunucu planının "Sunucu yolları" tablosundadır.
+Uygulamanın konuşacağı yollar sunucu planının "Sunucu yolları" tablosundadır.
 
 **`/iptv` sayfasında ertelenen küçük kusurlar:** gönderme yanıtı beklenirken yeni kod yazılırsa sonuç görünmez; art arda aramada düğme "Aranıyor…" yazısında kalabilir; "Kaldır" onayı açıkken oturum düşerse TV'nin kaldırılmadığı yazmaz; TV bulununca ekran okuyucuya haber verilmez. 1 MB'a yakın yedek parçasının işlemci süresi yayından sonra ölçülür.
 

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Durum:** kullanıcı onayladı (2027-01-02); `superpowers:executing-plans` ile tek oturumda yapılır.
+**Durum:** bitti (2027-01-02); TV'de denendi, yedek sorunsuz geri geldi.
 
 **Goal:** Yeni sürüm kurulup telefondan kod onaylanınca favoriler, kalınan yerler, izlendi işaretleri, ayarlar ve profiller kendiliğinden geri gelsin; evdeki herkesin kendi profili olsun.
 
@@ -194,9 +194,9 @@ export class Backup {
 **Files:** Modify `docs/vitv-yol-haritasi.md`.
 
 - [x] **Step 1: Bağımsız denetim** (`superpowers:requesting-code-review`) ve güvenlik denetimi. Önemli bulgular önce başarısız testle üretilip düzeltilir; `npm run check`, `npm run e2e`, `npm run tv:e2e` yeniden geçer.
-- [ ] **Step 2: TV'ye kurma, kullanıcıya sorulur** (`tvde-dene`). Bu kurulum son kez siler: TV'deki sürümde yedek yoktur.
-- [ ] **Step 3: TV'de bakılacaklar:** favori ve yarım film oluşturulur, Ayarlar'da yedeğin saati görülür; aynı sürüm **ikinci kez** kurulur, kod onaylanınca hepsi geri gelir; Ana Ekran'a çıkarken giden son yazma yetişiyor mu; profil değiştirme; 3. dilimden bekleyen altyazı görünümü ve sarma hızı.
-- [ ] **Step 4: Sonuç** yol haritasına yazılır; 4. dilimin ikinci bölümünün planına geçilir.
+- [x] **Step 2: TV'ye kurma, kullanıcıya sorulur** (`tvde-dene`). Bu kurulum son kez siler: TV'deki sürümde yedek yoktur.
+- [x] **Step 3: TV'de bakılacaklar:** favori ve yarım film oluşturulur, Ayarlar'da yedeğin saati görülür; aynı sürüm **ikinci kez** kurulur, kod onaylanınca hepsi geri gelir; Ana Ekran'a çıkarken giden son yazma yetişiyor mu; profil değiştirme; 3. dilimden bekleyen altyazı görünümü ve sarma hızı.
+- [x] **Step 4: Sonuç** yol haritasına yazılır; 4. dilimin ikinci bölümünün planına geçilir.
 
 ## Bu bölümde bitti sayılması için
 
