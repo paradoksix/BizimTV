@@ -37,6 +37,8 @@ async function phone() {
       : { kind: "xtream", server: PANEL, username, password: "parola" } }),
     backupOnly: (kod) => ask("gonder", { kod, yalnizYedek: true }),
     tvs: async () => (await ask("durum")).tvler,
+    erase: () => ask("yedek-sil", {}),
+    remove: (id) => ask("kaldir", { id }),
   };
 }
 
@@ -50,9 +52,10 @@ async function run() {
   const mobile = await phone();
 
   const launch = { executablePath: process.env.TIZEN9 ?? "/usr/local/bin/tizen9-chromium", viewport: { width: 1920, height: 1080 }, args: ["--no-sandbox", "--disable-web-security", "--allow-file-access-from-files"] };
-  /** Boş bir TV: kaydı olmayan yeni uygulama. */
-  async function newTv(folder = out) {
+  /** Boş bir TV: kaydı olmayan yeni uygulama. Yedek olağan denemelerde kapalıdır: hepsi aynı sunucuyu kullanır, kayıtları karışırdı. */
+  async function newTv(folder = out, { backup = false } = {}) {
     const context = await chromium.launchPersistentContext("", launch);
+    if (!backup) await context.route(`${SITE}/tv/yedek/**`, (route) => route.fulfill({ status: 401, json: { hata: "tanimsiz" } }));
     const page = context.pages()[0];
     page.setDefaultTimeout(8_000);
     const problems = [];
@@ -2745,6 +2748,126 @@ async function run() {
     await one.close();
   }
 
+  /** Kurulumdan sonra telefondan onaylanınca her şey geri gelir. */
+  async function restoring() {
+    await mobile.erase();
+    const first = await newTv(out, { backup: true });
+    await withPosters(first.page);
+    await first.open();
+    await first.approve("kullanici");
+    await archived(first);
+    await toLive(first);
+    await first.focused("TRT 1");
+    await first.key("down");
+    await first.key("yellow");
+    await tab(first, "Ayarlar");
+    await first.key("down");
+    await first.key("down");
+    await first.key("ok");
+    await first.sees("Boyut");
+    await first.key("right");
+    const [size] = await first.focus();
+    await first.key("back");
+    await tab(first, "Filmler");
+    await first.key("down");
+    await first.key("right");
+    await first.focused("Köyün Traktörü");
+    await first.key("ok");
+    await first.focused("Oynat");
+    await first.key("ok");
+    await filming(first, "/3.mkv");
+    await forward(first, 600);
+    await first.later(5_000); // denetimler kapanır
+    await saved(first, () => first.key("back")); // filmden çıkınca beklemeden gider
+    await first.key("back");
+    await first.focused("Köyün Traktörü");
+    await tab(first, "Ana sayfa");
+    await first.focused("Devam et");
+    const mark = await place(first);
+    assert.match(mark, /kaldı$/);
+    await first.close();
+
+    // Yeni kurulum: kayıt yok, yalnızca kod onaylanır
+    const one = await newTv(out, { backup: true });
+    await withPosters(one.page);
+    const writes = [];
+    one.page.on("request", (request) => { if (request.method() === "PUT") writes.push(request.url()); });
+    await one.open();
+    await one.approve("kullanici");
+    await homeReady(one);
+    await archived(one);
+    await one.focused("Devam et");
+    assert.equal(writes.length, 0); // dolu yedek geldi, yazacak yeni bir şey yoktu
+    assert.equal(await place(one), mark);
+    assert.deepEqual((await one.page.evaluate(() => [...document.querySelectorAll(".ana .raf-adi")].map((el) => el.textContent))).slice(0, 2), ["İzlemeye devam et", "Favori kanallar"]);
+    await one.key("ok");
+    await filming(one, "/3.mkv");
+    assert.ok(await one.tv(() => Math.abs(window.tv.seeks.at(-1) - 600_000) < 8_000));
+    await one.key("back");
+    await one.page.waitForSelector(".ana:not([hidden])");
+    await tab(one, "Ayarlar");
+    await one.key("down");
+    await one.key("down");
+    await one.key("ok");
+    await one.sees("Boyut");
+    assert.deepEqual(await one.focus(), [size]);
+    await one.close();
+  }
+  /** Ana sayfadaki yarım filmin kalan süresi. */
+  const place = (one) => one.page.evaluate(() => document.querySelector(".vitrin .ust-not").textContent);
+  /** `work` sırasında yedeğe yazılmasını bekler. */
+  const saved = async (one, work) => {
+    await Promise.all([one.page.waitForResponse((reply) => reply.request().method() === "PUT" && reply.ok() && reply.url().includes("/tv/yedek/profil-")), work()]);
+  };
+
+  /** Yedek okunamadan yapılan değişiklik eskisini ezmez; sunucu yokken uygulama çalışır. */
+  async function backupTroubles() {
+    await mobile.erase();
+    const first = await newTv(out, { backup: true });
+    await first.open();
+    await first.approve("kullanici");
+    await toLive(first);
+    await first.focused("TRT 1");
+    await first.key("yellow");
+    await saved(first, () => first.later(30_000));
+    await first.close();
+
+    const one = await newTv(out, { backup: true });
+    const { page, key, focused, later, sees } = one;
+    await page.route(`${SITE}/tv/yedek/**`, () => {}); // yanıt hiç gelmez
+    await one.open();
+    await one.approve("kullanici");
+    await sees("Favorileriniz ve kaldığınız yerler geliyor");
+    await one.shot("70-yedek-geliyor");
+    await later(8_000);
+    await homeReady(one);
+    await toLive(one);
+    await focused("TRT 1");
+    await key("down");
+    await focused("Deneme Kanalı");
+    await key("yellow");
+    await later(30_000); // istek zaman aşımına uğrar
+    assert.equal((await favouriteNames(one)).join(), "Deneme Kanalı");
+    await page.unrouteAll();
+    await saved(one, () => later(60_000));
+    for (let i = 0; i < 40 && (await favouriteNames(one)).length < 2; i++) await page.waitForTimeout(50);
+    assert.deepEqual((await favouriteNames(one)).sort(), ["Deneme Kanalı", "TRT 1"]);
+    // Ana Ekran'a çıkınca 30 saniye beklenmez
+    await key("down");
+    await key("yellow");
+    await saved(one, () => hide(one.tv, true));
+    await hide(one.tv, false);
+    // Telefondan kaldırılan TV çalışmayı sürdürür
+    for (const { id } of await mobile.tvs()) await mobile.remove(id);
+    await key("yellow");
+    await Promise.all([page.waitForResponse((reply) => reply.status() === 401), later(30_000)]);
+    await tab(one, "Ana sayfa");
+    await homeReady(one);
+    await focused("Ayrıntılar");
+    await one.close();
+  }
+  const favouriteNames = (one) => one.page.evaluate(() => [...document.querySelectorAll(".kanal")].filter((row) => row.querySelector(".yildiz")?.checkVisibility()).map((row) => row.querySelector(".ad").textContent));
+
   const started = Date.now();
   const times = [];
   const failures = [];
@@ -2764,6 +2887,8 @@ async function run() {
   const mine = queue.splice(0).filter((_, i) => i % PARTS === PART - 1);
   queue.push(...mine);
   if (PART === PARTS) for (const trial of first) await timed(trial);
+  // Yedek sunucuda tektir; bu denemeler başka TV yokken, sırayla koşar.
+  if (PART === 1) for (const trial of chosen(restoring, backupTroubles)) await timed(trial);
   await Promise.all([1, 2, 3].map(async () => {
     for (let trial = queue.shift(); trial; trial = queue.shift()) await timed(trial);
   }));

@@ -21,6 +21,8 @@ export interface LiveView {
   /** Listenin arkasındaki yayının sorunu. */
   lost?: string;
   busy: boolean;
+  /** Yeni gelen hesabın yedeği bekleniyor; yalnızca ana sayfa bekler. */
+  restoring?: boolean;
 }
 
 interface Deps {

@@ -67,10 +67,10 @@ test.each([undefined, null, "x", 7, [], {}, { v: 2 }, { v: 1, favorites: "x", pr
   expect(readShared(raw, NOW).profiles).toEqual([]);
 });
 
-test("okurken bozuk kayıt atılır, sağlamı kalır; gelecekteki an şimdiye çekilir, uzun ad kesilir", () => {
+test("okurken bozuk kayıt atılır, sağlamı kalır; bir günden ilerideki an şimdiye çekilir, uzun ad kesilir", () => {
   const part = readProfile({
     v: 1,
-    favorites: [mark("x1", NOW + DAY, { name: "A".repeat(5_000) }), { id: "x2" }, { ...mark("x3", 5), at: "dün" }, { ...mark("x4", 5), id: "9".repeat(500) }],
+    favorites: [mark("x0", NOW + DAY / 2), mark("x1", NOW + 2 * DAY, { name: "A".repeat(5_000) }), { id: "x2" }, { ...mark("x3", 5), at: "dün" }, { ...mark("x4", 5), id: "9".repeat(500) }],
     progress: [
       { ...place("d7", 5), episode: { id: "99", season: 1, episode: 2, ext: "mp4" }, audio: { order: 1 }, subtitle: null },
       { ...place("d8", 6), episode: { id: "../x", season: 1, episode: 2, ext: "mp4" } },
@@ -80,7 +80,7 @@ test("okurken bozuk kayıt atılır, sağlamı kalır; gelecekteki an şimdiye �
     ],
     prefs: { audio: { value: "tr", at: 4 }, subtitle: { value: 5, at: 4 }, look: "x" },
   }, NOW);
-  expect(part.favorites).toEqual([mark("x1", NOW, { name: "A".repeat(200) })]);
+  expect(part.favorites).toEqual([mark("x0", NOW + DAY / 2), mark("x1", NOW, { name: "A".repeat(200) })]);
   expect(part.progress).toEqual([{ ...place("d7", 5), episode: { id: "99", season: 1, episode: 2, ext: "mp4" }, audio: { order: 1 }, subtitle: null }, place("f10", 9)]);
   expect(part.prefs).toEqual({ audio: { value: "tr", at: 4 } });
   expect(readShared({ profiles: [{ id: "p1", name: "B".repeat(90), color: "mor", at: 3 }, { id: "P/1", name: "x", color: "red", at: 3 }], settings: { shape: { value: "yan", at: 1 }, auto: { value: false, at: 1 } } }, NOW))

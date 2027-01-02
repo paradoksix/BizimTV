@@ -1,6 +1,7 @@
 import { type ErrorCode, SourceError } from "../../src/core/errors.ts";
 import type { Channel, Fetch, Kind, Source, Title } from "../../src/core/types.ts";
 import { fileUrl, type Episode } from "../../src/core/library.ts";
+import { Backup } from "./backup.ts";
 import { Broadcast } from "./broadcast.ts";
 import { reconnectingText, STALLED_TEXT } from "./messages.ts";
 import { Film } from "./film.ts";
@@ -39,6 +40,10 @@ const RETRY_MS = 60_000;
 /** Okunamayan film ya da dizi listesi için. Bazı sağlayıcılarda bu liste hiç yoktur; sık sorulmaz. */
 const ARCHIVE_RETRY_MS = 10 * 60_000;
 const PROBE_TIMEOUT_MS = 5_000;
+/** Yeni gelen hesapta ana sayfa yedeği en çok bu kadar bekler. */
+const RESTORE_MS = 8_000;
+/** Çıkarken son değişikliğin gitmesi en çok bu kadar beklenir. */
+const LEAVE_MS = 1_000;
 
 const episodeText = (episode: Episode): string => [episodeName(episode), episode.title].filter(Boolean).join(" · ");
 /** Ana sayfadaki yeni filmler. */
@@ -87,6 +92,23 @@ async function main(): Promise<void> {
   const names = platform.keys(KEYS);
   const has = (key: string) => [...names.values()].includes(key);
 
+  const deviceKey = known.device ?? newDeviceKey();
+
+  /** Oynayan filmin yeri yazılıyor; yedeğe seyrek gider. */
+  let placing = false;
+  /** Yeni gelen hesabın yedeği bekleniyor. */
+  let restoring = false;
+
+  const backup: Backup = new Backup({
+    server: SERVER,
+    deviceKey,
+    fetch: serverFetch,
+    now: Date.now,
+    local: () => profiles.parts,
+    onRemote: (theirs, more) => profiles.absorb(theirs, more),
+    onState: () => {},
+  });
+
   const { shared, parts, active, viewer: oldViewer, settings: oldSettings } = known;
   const profiles = new Profiles({
     ...(shared ? { shared } : {}), ...(parts ? { parts } : {}), ...(active === undefined ? {} : { active }),
@@ -98,6 +120,7 @@ async function main(): Promise<void> {
       if (change.parts) void vault.write("profiller", change.parts).catch(() => {});
       if (change.shared) void vault.write("ortak", change.shared).catch(() => {});
       if (change.active !== undefined) void vault.write("acik", change.active).catch(() => {});
+      backup.changed(placing);
     },
     onChange: () => {
       viewer.load(profiles.part);
@@ -124,7 +147,7 @@ async function main(): Promise<void> {
   const navigator = new Navigator(root, () => {
     broadcast.close();
     film.close();
-    platform.exit();
+    void Promise.race([backup.flush(), wait(LEAVE_MS)]).then(() => platform.exit());
   });
 
   // Yayın
@@ -238,6 +261,7 @@ async function main(): Promise<void> {
     onHidden: () => {
       zap.cancel();
       if (broadcast.state.kind !== "playing") broadcast.close();
+      void backup.flush();
     },
   });
 
@@ -252,6 +276,7 @@ async function main(): Promise<void> {
     // Kimse yokken sıradaki bölüm açılmaz.
     if (theatre.cancel()) navigator.back();
     film.sleep();
+    void backup.flush();
   });
 
   // Film
@@ -299,7 +324,9 @@ async function main(): Promise<void> {
 
   function savePlace(ms: number, total: number): void {
     const { title, episode, picked } = watching!;
+    placing = true;
     viewer.saveProgress(title, ms, total, episode && { id: episode.id, season: episode.season, episode: episode.episode, ext: episode.ext }, picked);
+    placing = false;
   }
 
   /** Bu filmde seçilen ses ve altyazı, yoksa hatırlanan dil. */
@@ -344,7 +371,10 @@ async function main(): Promise<void> {
 
   const theatre = filmScreen({
     light,
-    onToggle: () => film.toggle(),
+    onToggle: () => {
+      film.toggle();
+      if (film.state.kind === "playing" && film.state.paused) void backup.flush();
+    },
     onSeek: (ms) => film.seekBy(ms),
     onGo: (ms) => film.seekTo(ms),
     onRetry: () => film.retry(),
@@ -352,6 +382,7 @@ async function main(): Promise<void> {
     onHidden: () => {
       film.close();
       watching = undefined;
+      void backup.flush();
     },
     onFavorite: () => viewer.toggleTitle(watching!.title),
     shape: () => profiles.settings.shape ?? "auto",
@@ -537,6 +568,7 @@ async function main(): Promise<void> {
       ...(problem ? { problem } : {}),
       ...(lost ? { lost } : {}),
       busy,
+      restoring,
     };
   }
 
@@ -688,25 +720,48 @@ async function main(): Promise<void> {
     if (account === mine && (library.archiveProblem("movie") || library.archiveProblem("series"))) archiving = setTimeout(() => void readArchive(mine), ARCHIVE_RETRY_MS);
   }
 
+  /** Yeni gelen hesapta ana sayfa yedeği bekler. */
+  function hold(): void {
+    restoring = true;
+    setTimeout(release, RESTORE_MS);
+  }
+
+  function release(): void {
+    if (!restoring) return;
+    restoring = false;
+    refreshed();
+  }
+
+  /** TV sunucuya bağlanınca yedeği okur. Hiç bağlanmamış TV'de sunucu "tanımıyorum" der, yedek kapalı kalır. */
+  async function connectBackup(mine: NonNullable<typeof account>): Promise<void> {
+    await link(mine);
+    if (account !== mine) return;
+    await backup.start();
+    release();
+  }
+
   /** "Aldım" der; sunucuya ulaşılana kadar dener. Denmezse TV yedeğe bağlanmaz ve sayfa bunu sorun sayar. */
   async function link(mine: NonNullable<typeof account>): Promise<void> {
     while (account === mine && mine.saved.linked === undefined) {
       const linked = pairingOpen ? undefined : await acknowledge(SERVER, deviceKey, serverFetch);
       if (linked !== undefined) return keep(mine, { linked });
+      // Sunucuya ulaşılamıyor; ana sayfa yedeği beklemez.
+      release();
       await wait(LINK_MS);
     }
   }
 
-  function start(saved: SavedAccount, list?: LiveList, archive?: Archive): void {
+  function start(saved: SavedAccount, list?: LiveList, archive?: Archive, isNew = false): void {
     broadcast.forget();
     film.close();
     guide.clear();
     const mine: NonNullable<typeof account> = (account = { saved, busy: false });
     if (list) mine.library = library(mine, list, archive);
+    if (isNew) hold();
     refreshed();
     navigator.replace(home);
     void refresh(mine);
-    void link(mine);
+    void connectBackup(mine);
   }
 
   /** Yeni hesap. Önce kasaya yazılır: uygulama o anda kapansa da hesap kaybolmaz. */
@@ -722,7 +777,7 @@ async function main(): Promise<void> {
       account = previous;
       throw error;
     }
-    start(saved);
+    start(saved, undefined, undefined, true);
   }
 
   const pairing = (reason?: string) => pairingScreen({
@@ -754,7 +809,6 @@ async function main(): Promise<void> {
     navigator.press(action, event.repeat);
   });
 
-  const deviceKey = known.device ?? newDeviceKey();
   await vault.write("cihaz", deviceKey).catch(() => {});
   if (known.saved) start(known.saved, known.list, known.archive);
   else navigator.replace(pairing(vault.lost ? "Kayıtlı bilgiler açılamadı, hesabı yeniden gönderin." : undefined));

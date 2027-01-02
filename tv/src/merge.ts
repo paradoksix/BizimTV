@@ -17,8 +17,9 @@ const isFields = (value: unknown): value is Fields => typeof value === "object" 
 const fieldsOf = (value: unknown): Fields => (isFields(value) ? value : {});
 const short = (value: unknown, max: number): value is string => typeof value === "string" && value.length <= max;
 const count = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
-/** Saati ileride olan TV'nin kaydı sonsuza dek kazanmasın. */
-const momentOf = (value: unknown, now: number): number | undefined => (count(value) ? Math.min(value, now) : undefined);
+const DAY_MS = 86_400_000;
+/** Saati çok ileride olan TV'nin kaydı sonsuza dek kazanmasın; küçük fark olağandır. */
+const momentOf = (value: unknown, now: number): number | undefined => (count(value) ? (value > now + DAY_MS ? now : value) : undefined);
 
 /** Alan sırasından bağımsız metin; iki kopyanın eş olup olmadığı buradan anlaşılır. */
 export function canon(value: unknown): string {

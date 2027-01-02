@@ -48,6 +48,7 @@ interface Row {
   items: Item[];
 }
 
+const RESTORING = "Favorileriniz ve kaldığınız yerler geliyor";
 const LOGO = { width: 220, height: 124 };
 /** Afiş ve kanal raflarının boyu; `app.css` ile aynıdır. */
 const HEIGHTS = { posters: 440, channels: 270 };
@@ -167,15 +168,15 @@ export function homeScreen(deps: Deps): Screen & { update(): void } {
 
   function draw(): void {
     const view = deps.view();
-    const listed = Boolean(view.categories?.length);
+    const listed = Boolean(view.categories?.length) && !view.restoring;
     // Liste ilk kez geldi: odak düğmelerden ana sayfanın kendisine iner.
     if (listed && el.classList.contains("bos")) focus = "hero";
     if (!listed) focus = "menu";
     el.classList.toggle("bos", !listed);
     if (typeof focus === "number") focus = rows.length > 0 ? Math.min(focus, rows.length - 1) : "hero";
     const inRows = typeof focus === "number";
-    top.status.textContent = troubleText(view);
-    top.status.hidden = !isTroubled(view);
+    top.status.textContent = view.restoring && !view.problem ? RESTORING : troubleText(view);
+    top.status.hidden = !view.restoring && !isTroubled(view);
     top.activate(focus === "menu");
     hero.hidden = !listed || inRows;
     button.classList.toggle("odak", focus === "hero");

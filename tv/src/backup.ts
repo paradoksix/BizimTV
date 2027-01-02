@@ -66,6 +66,8 @@ export class Backup {
   #due = Infinity;
   /** Daha gönderilmemiş değişiklik var. */
   #dirty = false;
+  /** Yedekten gelenler birleştiriliyor; farkı aynı iş yazar, değişiklik sayılmaz. */
+  #absorbing = false;
   #failures = 0;
   #at: number | undefined;
 
@@ -90,7 +92,7 @@ export class Backup {
 
   /** `place`: yalnızca kalınan yer değişti. */
   changed(place = false): void {
-    if (!this.#linked) return;
+    if (!this.#linked || this.#absorbing) return;
     this.#dirty = true;
     // Ulaşılamıyorsa sıradaki deneme onu da götürür.
     if (this.#failures === 0) this.#schedule(place ? PLACE_MS : SOON_MS);
@@ -198,7 +200,13 @@ export class Backup {
     if (run !== this.#run) return;
     for (const [part, state] of found) this.#known.set(part, state);
     const parts = Object.fromEntries(read.flatMap(([id, raw]) => (raw === null || gone.has(id) ? [] : [[id, readProfile(raw, now())]])));
-    if (shared || Object.keys(parts).length > 0) onRemote(shared, parts);
+    if (!shared && Object.keys(parts).length === 0) return;
+    this.#absorbing = true;
+    try {
+      onRemote(shared, parts);
+    } finally {
+      this.#absorbing = false;
+    }
   }
 
   /** Sunucudakinden farklı parçaları yazar. Bu arada başka TV yazmışsa `true`. */
@@ -253,19 +261,26 @@ export class Backup {
   /** Sorun yalnızca koduyla anılır. */
   async #call<T>(method: string, part: string, body?: object): Promise<T> {
     const { server, deviceKey, fetch } = this.#deps;
-    const signal = AbortSignal.any([this.#abort.signal, AbortSignal.timeout(TIMEOUT_MS)]);
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    const timer = setTimeout(cancel, TIMEOUT_MS);
+    const ending = this.#abort.signal;
+    ending.addEventListener("abort", cancel);
     let reply: Response;
     let data: unknown;
     try {
       reply = await fetch(`${server}/tv/yedek/${part}`, {
         method,
         headers: { authorization: `Bearer ${deviceKey}`, ...(body ? { "content-type": "application/json" } : {}) },
-        signal,
+        signal: controller.signal,
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
       data = await reply.json().catch(() => undefined);
     } catch {
       throw new Halt({ kind: "waiting" });
+    } finally {
+      clearTimeout(timer);
+      ending.removeEventListener("abort", cancel);
     }
     if (reply.status === 401) throw new Halt({ kind: "removed" });
     if (reply.ok && typeof data === "object" && data !== null) return data as T;

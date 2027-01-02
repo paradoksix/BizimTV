@@ -46,8 +46,8 @@ let tvs: Tv[];
 let ids: number;
 function tv(saved: ConstructorParameters<typeof Profiles>[0] = {}): Tv {
   const states: BackupState[] = [];
-  const profiles = new Profiles(saved, { now: Date.now, newId: () => `p${++ids}`, save: () => {}, onChange: () => {} });
-  const backup = new Backup({
+  const profiles = new Profiles(saved, { now: Date.now, newId: () => `p${++ids}`, save: () => {}, onChange: () => backup.changed() });
+  const backup: Backup = new Backup({
     server: "https://sunucu.example",
     deviceKey: KEY,
     fetch: server,
@@ -323,4 +323,18 @@ test("gövdede anahtar yoktur, anahtar yalnızca başlıktadır", async () => {
   expect(bodies.length).toBeGreaterThan(0);
   expect(bodies.join()).not.toContain(KEY);
   expect(headers.every((one) => one.get("authorization") === `Bearer ${KEY}`)).toBe(true);
+});
+
+test("yedekten gelen kayıtlar değişiklik sayılmaz; sonraki kalınan yer 5 dakikayı bekler", async () => {
+  await filled("x1");
+  const second = tv();
+  await second.backup.start();
+  log = [];
+  expect(favorites(second)).toEqual(["x1"]);
+  second.profiles.keep({ ...second.profiles.part, progress: [{ ...mark("f1"), ms: 1, total: 100 }] });
+  second.backup.changed(true);
+  await sleep(60_000);
+  expect(log).toEqual([]);
+  await sleep(240_000);
+  expect(log).toEqual(["PUT profil-p1"]);
 });
