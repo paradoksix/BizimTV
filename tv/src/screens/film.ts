@@ -29,6 +29,9 @@ interface Deps {
   chosen(type: Track["type"]): Track | undefined;
   /** `undefined`: altyazı kapalı. */
   onTrack(type: Track["type"], track: Track | undefined): void;
+  /** Sıradaki bölüm biliniyor mu. */
+  hasNext(): boolean;
+  onNext(): void;
 }
 
 export interface FilmScreen extends Screen {
@@ -36,12 +39,17 @@ export interface FilmScreen extends Screen {
   show(view: FilmView): void;
   state(state: FilmState): void;
   subtitle(text: string): void;
+  /** Bölüm bitti: sıradakini söyler, vazgeçilmezse birazdan açar. */
+  offer(label: string, title: string): void;
+  /** Sayımı bırakır; sürüyorduysa `true`. */
+  cancel(): boolean;
 }
 
 const OPEN_MS = 5_000;
 const STEP_MS = 10_000;
 const SILENT_MS = 8_000;
 const NOTICE_MS = 2_000;
+const NEXT_MS = 8_000;
 const clock = new Intl.DateTimeFormat("tr-TR", { hour: "2-digit", minute: "2-digit" });
 
 /** 1:05:09 ya da 5:09. */
@@ -76,6 +84,13 @@ export function filmScreen(deps: Deps): FilmScreen {
   const notice = make("bildirim");
   const subtitle = make("altyazi");
 
+  const nextLabel = make("baslik");
+  const nextTitle = make("ust-not");
+  const nextIn = make("sayim");
+  const next = make("siradaki", "", nextLabel, nextTitle, nextIn, make("dugmeler", "", make("dugme buyuk odak", "Şimdi aç")));
+  next.hidden = true;
+  let counting: ReturnType<typeof setInterval>[] = [];
+
   const time = make("saat");
   const title = make("baslik");
   const episode = make("bolum-adi");
@@ -104,9 +119,10 @@ export function filmScreen(deps: Deps): FilmScreen {
     button(make("dugme", "", make("", "Ses"), sound), () => offers("audio"), () => menu.open(choicesOf("audio"), false)),
     button(make("dugme", "", make("", "Altyazı"), caption), () => offers("subtitle"), () => menu.open(choicesOf("subtitle"), false)),
     button(make("dugme", "", make("", "Görüntü"), shape), () => true, () => menu.open(choicesOf("shape"), false)),
+    button(make("dugme", "Sonraki bölüm"), deps.hasNext, deps.onNext),
   ];
   const controls = make("denetimler", "", time, make("denetim-ustu", "", title, episode, make("zaman", "", sign, passed, line, left)), make("dugmeler", "", ...buttons.map(({ el }) => el)), menu.el);
-  const el = make("ekran oynatici film", "", make("golge"), opening, foot, failed, subtitle, waiting, silent, controls, notice);
+  const el = make("ekran oynatici film", "", make("golge"), opening, foot, failed, next, subtitle, waiting, silent, controls, notice);
   notice.hidden = true;
 
   const offered = () => buttons.filter(({ shown }) => shown());
@@ -163,7 +179,22 @@ export function filmScreen(deps: Deps): FilmScreen {
     noticed = setTimeout(() => (notice.hidden = true), NOTICE_MS);
   }
 
+  function cancel(): boolean {
+    const was = counting.length > 0;
+    counting.forEach(clearInterval);
+    counting = [];
+    next.hidden = true;
+    return was;
+  }
+
   function press(action: Action): boolean {
+    if (counting.length > 0) {
+      if (action === "ok") {
+        cancel();
+        deps.onNext();
+      }
+      return action !== "back";
+    }
     if (current.kind === "stopped") {
       if (action === "left" || action === "right") failedChoice = action === "right" ? 1 : 0;
       if (action === "ok") (failedChoice === 0 ? deps.onRetry : deps.onLeave)();
@@ -216,14 +247,14 @@ export function filmScreen(deps: Deps): FilmScreen {
 
   return {
     el,
-    show: (next) => {
-      view = next;
-      opening.textContent = next.name;
-      foot.firstElementChild!.textContent = next.episode ?? "";
-      title.textContent = next.name;
-      episode.textContent = next.episode ?? "";
-      light.show(undefined, next.name);
-      void next.poster?.then((picture) => picture && view === next && !el.hidden && light.show(picture, next.name));
+    show: (shown) => {
+      view = shown;
+      opening.textContent = shown.name;
+      foot.firstElementChild!.textContent = shown.episode ?? "";
+      title.textContent = shown.name;
+      episode.textContent = shown.episode ?? "";
+      light.show(undefined, shown.name);
+      void shown.poster?.then((picture) => picture && view === shown && !el.hidden && light.show(picture, shown.name));
     },
     state: (state) => {
       const before = current;
@@ -247,6 +278,20 @@ export function filmScreen(deps: Deps): FilmScreen {
       }
       draw();
     },
+    offer: (label, title) => {
+      cancel();
+      nextLabel.textContent = label;
+      nextTitle.textContent = title;
+      const until = performance.now() + NEXT_MS;
+      const tick = () => (nextIn.textContent = `${Math.max(1, Math.ceil((until - performance.now()) / 1_000))} saniye sonra açılır`);
+      tick();
+      next.hidden = false;
+      counting = [setInterval(tick, 250), setTimeout(() => {
+        cancel();
+        deps.onNext();
+      }, NEXT_MS)];
+    },
+    cancel,
     subtitle: (text) => (subtitle.textContent = text),
     press: (action) => {
       const used = press(action);
@@ -254,6 +299,7 @@ export function filmScreen(deps: Deps): FilmScreen {
       return used;
     },
     hidden: () => {
+      cancel();
       close();
       deps.onHidden();
     },

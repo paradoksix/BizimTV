@@ -233,6 +233,7 @@ export class Film {
       this.#comeback.cancel();
       if (this.#total > 0) this.#ms = this.#total;
       this.#place();
+      this.#played = false;
       return this.#set({ kind: "ended" });
     }
     this.#place();

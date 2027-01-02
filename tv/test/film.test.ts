@@ -288,6 +288,9 @@ test("bitime 30 saniyeden az kala biter, daha erken gelen bitiş kopmadır", asy
   expect([last(), av.state, places.at(-1)]).toEqual([{ kind: "ended" }, "NONE", [TOTAL, TOTAL]]);
   await quiet(60);
   expect(av.opened).toHaveLength(2);
+  const count = places.length;
+  film.close(); // biten filmin yeri bir daha yazılmaz
+  expect(places).toHaveLength(count);
 });
 
 test("süresi bilinmeyen filmin bitişi bitiştir", () => {

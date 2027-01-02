@@ -1,5 +1,6 @@
 // ViTV'yi Chromium 120'de, yerel sunucu ve uydurma sağlayıcıyla, yalnızca kumanda tuşlarıyla kullanır.
 //   node tv/test/tarayici/uygulama.cjs     E2E_SHOTS=<klasör> ekran görüntülerini yazar
+//   E2E_PARCA=1/2 denemelerin yarısını koşar; parçalar ayrı bağlantı noktaları kullanır, yan yana koşabilir
 const assert = require("node:assert/strict");
 const { mkdirSync, mkdtempSync, readFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
@@ -8,12 +9,14 @@ const jsQR = require("jsqr").default ?? require("jsqr");
 const { chromium } = require("playwright");
 const { finish, serve } = require("../../../test/e2e/sunucu.cjs");
 
-const SITE = "http://localhost:8811";
-const PANEL = "http://localhost:8812";
+const [PART, PARTS] = (process.env.E2E_PARCA ?? "1/1").split("/").map(Number);
+const PORT = 8811 + (PART - 1) * 20;
+const SITE = `http://localhost:${PORT}`;
+const PANEL = `http://localhost:${PORT + 1}`;
 const KEYS = { red: 403, green: 404, up: 38, down: 40, left: 37, right: 39, ok: 13, back: 10009, done: 65376, cancel: 65385, next: 427, previous: 428, list: 458, yellow: 405, blue: 406 };
 /** Uygulama kaydetmezse TV'nin göndermediği tuşlar. */
 const NAMED = ["next", "previous", "list", "red", "green", "yellow", "blue"];
-const SECRET = /\bparola\b|kullanici|localhost|8811|8812/;
+const SECRET = /\bparola\b|kullanici|localhost|88[1-9]\d/;
 
 /** Ana Ekran tuşu uygulamaya gizlenme olayı olarak gelir. */
 const hide = (tv, hidden) => tv((value) => {
@@ -411,7 +414,7 @@ async function run() {
     await shot("41-ses");
     await key("ok");
     await focused("Ses Türkçe");
-    assert.equal(await tv(() => window.tv.selected.AUDIO), 2);
+    await page.waitForFunction(() => window.tv.selected.AUDIO === 2); // süren sarma bitince uygulanır
     await key("right");
     await focused("Altyazı Kapalı");
     await tv(() => window.tv.say("Görünmez"));
@@ -513,6 +516,108 @@ async function run() {
     await key("back");
     assert.doesNotMatch(await text(), /İzlemeye devam et/);
     assert.ok(opened >= 4);
+    await one.close();
+  }
+
+  /** Bölüm bitince sıradaki; son bölüm, vazgeçme, düğmeyle geçiş. */
+  async function nextEpisodes() {
+    const one = await linked("kullanici", withPosters);
+    const { page, key, sees, focused, tv, later, text, shot } = one;
+    const seen = () => page.evaluate(() => [...document.querySelectorAll(".bolum")].map((el) => [el.querySelector(".no").textContent, el.querySelectorAll(".izlendi").length, el.querySelectorAll(".ilerleme").length]));
+    /** Bölümün sonuna sarar, yayın biter. */
+    const finishIt = async () => {
+      await forward(one, 6_200);
+      await tv(() => window.tv.end());
+    };
+    await archived(one);
+    await tab(one, "Diziler");
+    await key("right");
+    await focused("Pioneer One");
+    await key("ok");
+    await focused("1 Earthfall");
+    await tv(() => { window.tv.tracks = ["VIDEO", "AUDIO", "TEXT", "TEXT"]; window.tv.languages = []; });
+    await key("ok");
+    await filming(one, "/series/kullanici/parola/101.mp4");
+    await key("green");
+    await key("down");
+    await key("down");
+    await focused("Altyazı 2");
+    await key("ok");
+    await key("up");
+    await sees("1. sezon 1. bölüm · Earthfall");
+    await sees("Sonraki bölüm");
+    await shot("47-bolum");
+
+    // Sayım sürerken Ana Ekran: bölüm açılmaz, ayrıntıya dönülür
+    await finishIt();
+    await sees("Sıradaki: 2. bölüm");
+    await sees("The Man From Mars");
+    await sees("8 saniye");
+    await focused("Şimdi aç");
+    await shot("48-siradaki");
+    await later(3_000);
+    await sees("5 saniye");
+    await hide(tv, true);
+    await hide(tv, false);
+    await later(8_000);
+    await focused("2 The Man From Mars");
+    assert.deepEqual([await tv(() => window.tv.opened.length), await tv(() => window.tv.state), await seen()], [1, "NONE", [["1", 1, 0], ["2", 0, 0]]]);
+
+    // Geri vazgeçirir
+    await key("up");
+    await key("ok");
+    await filming(one, "/101.mp4");
+    await finishIt();
+    await sees("Sıradaki: 2. bölüm");
+    await key("back");
+    await focused("2 The Man From Mars");
+    await later(8_000);
+    assert.equal(await tv(() => window.tv.opened.length), 2);
+
+    // Beklenince açılır; altyazı seçimi sürer. Son bölümden sonra ayrıntıya dönülür
+    await key("up");
+    await key("ok");
+    await filming(one, "/101.mp4");
+    await key("green");
+    await key("down");
+    await key("down");
+    await key("ok");
+    await finishIt();
+    await sees("Sıradaki: 2. bölüm");
+    await later(8_000);
+    await filming(one, "/102.mp4");
+    await page.waitForFunction(() => window.tv.selected.TEXT === 3);
+    await key("up");
+    await sees("1. sezon 2. bölüm");
+    assert.doesNotMatch(await text(), /Sonraki bölüm/);
+    await finishIt();
+    await focused("2 The Man From Mars");
+    assert.deepEqual(await seen(), [["1", 1, 0], ["2", 1, 0]]);
+    await key("back");
+    assert.doesNotMatch(await text(), /İzlemeye devam et/);
+
+    // Düğme beklemeden geçer, izlenen bölümün yeri durur; OK sayımı beklemez
+    await key("ok");
+    await key("up");
+    await focused("1 Earthfall");
+    await key("ok");
+    await filming(one, "/101.mp4");
+    await forward(one, 300);
+    await key("down");
+    for (let i = 0; i < 4; i++) await key("right");
+    await focused("Sonraki bölüm");
+    await key("ok");
+    await filming(one, "/102.mp4");
+    await key("back");
+    await focused("1 Earthfall");
+    assert.deepEqual((await seen())[0], ["1", 1, 1]);
+    await key("ok");
+    await filming(one, "/101.mp4");
+    assert.ok(await tv(() => Math.abs(window.tv.time - 300_000) < 8_000));
+    await finishIt();
+    await focused("Şimdi aç");
+    await key("ok");
+    await filming(one, "/102.mp4");
     await one.close();
   }
 
@@ -2000,17 +2105,26 @@ async function run() {
   }
 
   const started = Date.now();
+  const times = [];
+  const timed = async (trial) => {
+    const from = Date.now();
+    await trial();
+    times.push([trial.name, Math.round((Date.now() - from) / 1000)]);
+  };
   // Yalnızca adı verilenler: node uygulama.cjs bigList troubles
   const only = process.argv.slice(2);
   const chosen = (...all) => all.filter(({ name }) => only.length === 0 || only.includes(name));
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
-  for (const trial of chosen(wholeWay, lostAnswer)) await trial();
+  const first = chosen(wholeWay, lostAnswer);
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, watching, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
+  const queue = chosen(measures, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
+  const mine = queue.splice(0).filter((_, i) => i % PARTS === PART - 1);
+  queue.push(...mine);
+  if (PART === PARTS) for (const trial of first) await timed(trial);
   await Promise.all([1, 2, 3].map(async () => {
-    for (let trial = queue.shift(); trial; trial = queue.shift()) await trial();
+    for (let trial = queue.shift(); trial; trial = queue.shift()) await timed(trial);
   }));
-  console.log(`${Math.round((Date.now() - started) / 1000)} sn`);
+  console.log(`${Math.round((Date.now() - started) / 1000)} sn (en uzunları: ${times.sort((a, b) => b[1] - a[1]).slice(0, 4).map((one) => one.join(" ")).join(", ")})`);
 }
 
 finish(run);
