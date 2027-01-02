@@ -90,7 +90,7 @@ archiveProblem(kind: Kind): boolean; // son okuma başarısız, liste eskisidir
 
 ```ts
 // types.ts
-export interface EpisodeRef { id: string; season: number; episode: number } // id: sağlayıcının dosya numarası
+export interface EpisodeRef { id: string; season: number; episode: number; ext: string } // id: dosya numarası; ext: ana sayfadan ayrıntı beklemeden oynasın
 export interface Progress extends Mark { ms: number; total: number; episode?: EpisodeRef }
 export interface ViewerData { favorites: Mark[]; recent: Mark[]; progress?: Progress[]; watched?: Mark[] }
 // viewer.ts
