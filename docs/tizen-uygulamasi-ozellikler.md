@@ -20,7 +20,7 @@ Canlı TV, film ve dizi birlikte gelir.
 **Canlı TV**
 - Kategoriler, kanal listesi, arama (var)
 - Kategori gizleme ve sıralama (yeni yazılır; eklentideki seçim Stremio'nun sınırlarına göredir ve büyük listede kategori düşürür); yetişkin kategorileri baştan gizli (tanıma var)
-- Gizli kategorinin içeriği aramada, son izlenenlerde ve CH ile geçişte çıkmaz; gizlenenler Ayarlar'dan açılır (öneri)
+- Gizli kategorinin içeriği aramada, son izlenenlerde ve CH ile geçişte çıkmaz; favoriler ve yarım kalanlar görünmeye devam eder, yetişkin kategorisininkiler görünmez (kullanıcı, 2027-01-02). Gizlenenler Ayarlar'dan açılır
 - Favoriler, son izlenenler, son kanala dönme
 - CH tuşlarıyla ve numarayla kanal değiştirme
 - Oynatırken açılan kanal listesi ve bilgi çubuğu

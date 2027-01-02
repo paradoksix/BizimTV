@@ -1,0 +1,32 @@
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; font: 28px/1.4 sans-serif; color: #fff; }
+body { background: #10141c; }
+body.oynuyor { background: transparent; }
+#oynatici { position: absolute; inset: 0; width: 1920px; height: 1080px; z-index: -1; }
+#menu { position: absolute; left: 40px; top: 30px; width: 660px; }
+#menu h1 { font-size: 40px; margin-bottom: 14px; }
+#menu ol { list-style: none; padding: 0; }
+#menu li { padding: 9px 16px; border: 4px solid transparent; }
+#menu li.secili { border-color: #ffd15c; background: #26304a; }
+#menu li.calisiyor::after { content: " …"; }
+#menu li.bitti::after { content: " ✓"; }
+#menu p { margin-top: 14px; opacity: .8; }
+.oynuyor #menu { display: none; }
+#kayit { position: absolute; left: 740px; right: 40px; top: 30px; height: 1020px; overflow: hidden; display: flex; flex-direction: column-reverse; font: 22px/1.35 monospace; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: rgba(0,0,0,.55); }
+.oynuyor #kayit { left: 1060px; height: 700px; }
+#altyazi { position: absolute; left: 0; width: 1040px; bottom: 60px; text-align: center; font-size: 48px; text-shadow: 0 0 8px #000, 0 0 4px #000; }
+#soru { position: absolute; left: 60px; bottom: 160px; width: 940px; padding: 24px; font-size: 34px; background: #ffd15c; color: #111; white-space: pre-line; }
+#izgara { position: absolute; inset: 0; background: #10141c; overflow: hidden; }
+#izgara > div { position: absolute; will-change: transform; top: 0; left: 0; }
+#izgara img { width: 200px; height: 300px; display: block; background: #26304a; }
+#izgara .oge { position: absolute; width: 220px; font-size: 20px; overflow: hidden; }
+#izgara .satir { position: absolute; width: 1800px; height: 60px; font-size: 30px; }
+#menu li { padding: 5px 16px; }
+#secim, #form { position: absolute; inset: 0; padding: 40px 80px; background: #10141c; font-size: 32px; }
+#secim[hidden], #form[hidden] { display: none; }
+#secim h2, #form h2 { font-size: 38px; margin-bottom: 20px; }
+#secim div { padding: 8px 16px; border: 4px solid transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#form { font-size: 28px; }
+#form .satir_ { display: block; width: 1300px; padding: 8px 16px; border: 4px solid transparent; }
+#form input { display: block; width: 100%; height: 56px; padding: 0 14px; font-size: 32px; }
+#secim .secili, #form .secili { border-color: #ffd15c; background: #26304a; }

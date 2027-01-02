@@ -22,8 +22,8 @@ function within<T>(work: Promise<T>, ms: number): Promise<T> {
   });
 }
 
-async function readBody(response: Response, stallMs: number, deadline: number): Promise<string> {
-  if (Number(response.headers.get("content-length")) > MAX_BYTES) throw new SourceError("too_large");
+async function readBody(response: Response, stallMs: number, deadline: number, maxBytes: number): Promise<string> {
+  if (Number(response.headers.get("content-length")) > maxBytes) throw new SourceError("too_large");
   const reader = response.body?.getReader();
   if (!reader) return "";
   const decoder = new TextDecoder();
@@ -33,7 +33,7 @@ async function readBody(response: Response, stallMs: number, deadline: number): 
     const { done, value } = await within(reader.read(), Math.min(stallMs, deadline - Date.now()));
     if (done) return text + decoder.decode();
     bytes += value.byteLength;
-    if (bytes > MAX_BYTES) throw new SourceError("too_large");
+    if (bytes > maxBytes) throw new SourceError("too_large");
     text += decoder.decode(value, { stream: true });
   }
 }
@@ -45,7 +45,7 @@ export async function getText(url: string, f: Fetch, stallMs = STALL_MS): Promis
   try {
     const response = await within(f(url, { headers: HEADERS, signal: controller.signal }), stallMs);
     if (!response.ok) throw statusError(response.status);
-    return await readBody(response, stallMs, deadline);
+    return await readBody(response, stallMs, deadline, f.maxBytes ?? MAX_BYTES);
   } catch (error) {
     controller.abort();
     // Ağ hatalarının iletisi adresi, adres de şifreyi içerebilir; yalnızca kodu taşırız.

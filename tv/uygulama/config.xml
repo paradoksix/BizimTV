@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://vitv.example/ViTVPlayer" version="0.4.0" viewmodes="maximized">
+   <name>ViTV</name>
+   <icon src="icon.png"></icon>
+   <content src="index.html"></content>
+   <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"></feature>
+   <tizen:setting screen-orientation="landscape" context-menu="enable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"></tizen:setting>
+   <tizen:application id="2UOiGZEVee.ViTVPlayer" package="2UOiGZEVee" required_version="9.0"></tizen:application>
+   <access origin="*" subdomains="true"></access>
+   <tizen:privilege name="http://tizen.org/privilege/internet"></tizen:privilege>
+   <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"></tizen:privilege>
+   <tizen:privilege name="http://developer.samsung.com/privilege/network.public"></tizen:privilege>
+   <tizen:privilege name="http://developer.samsung.com/privilege/productinfo"></tizen:privilege>
+   <tizen:metadata key="http://samsung.com/tv/metadata/prelaunch.support" value="false"></tizen:metadata>
+   <tizen:metadata key="http://samsung.com/tv/metadata/devel.api.version" value="9.0"></tizen:metadata>
+   <tizen:metadata key="http://tizen.org/metadata/app_ui_type/base_screen_resolution" value="extensive"></tizen:metadata>
+   <tizen:profile name="tv-samsung"></tizen:profile>
+</widget>

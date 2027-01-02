@@ -2,9 +2,70 @@
 
 ViTV işine başlayan her oturum önce bunu okur. Kapsam ve kararlar `docs/tizen-uygulamasi-ozellikler.md`, kurulum değerleri `docs/tizen-kurulum.md` içindedir.
 
-**Şu an:** Aşama 0 ve 1 bitti (2026-12-27); D1–D13 ve G1–G3 sonuçları ve tasarıma etkileri 3. bölümde. 2. aşama bitti: tasarımı kullanıcı onayladı (`docs/superpowers/specs/2026-12-27-vitv-design.md`). **3. aşama sürüyor:** sunucu ve `/iptv` sayfasının planını kullanıcı onayladı, kodu çalışma dalında yazıldı, sınandı, iki bağımsız denetimden geçti ve önemli bulguları düzeltildi (2026-12-31, `docs/superpowers/plans/2026-12-27-vitv-sunucu.md`); **iki yayını da çıktı** (2027-01-01): önce PR 21 ile yalnızca `Tv` sınıfı, sonra yollar ve `/iptv`. PR 21'den önceki sürüme geri dönülemez; sorun olursa ona dönülür. Sonra TV uygulamasının planı yazılır. TV uygulamasının kodu yok. "ViTV Deneme" 1.0.2 TV'de, `bizimtv-prova` yayında; yeni deneme gerekmezse ikisi de `tv-deneme/` ile birlikte kaldırılır. Deneme uygulaması (`tv-deneme/`), uydurma yayın sunucusu (`mock/prova.ts`) ve testi `main`'de değil, `claude/friendly-fermat-9r52s5` dalındadır.
+**Şu an:** Aşama 0 ve 1 bitti (2026-12-27); D1–D13 ve G1–G3 sonuçları ve tasarıma etkileri 3. bölümde. 2. aşama bitti: tasarımı kullanıcı onayladı (`docs/superpowers/specs/2026-12-27-vitv-design.md`). **3. aşama sürüyor:** sunucu ve `/iptv` sayfasının planını kullanıcı onayladı, kodu çalışma dalında yazıldı, sınandı, iki bağımsız denetimden geçti ve önemli bulguları düzeltildi (2026-12-31, `docs/superpowers/plans/2026-12-27-vitv-sunucu.md`); **iki yayını da çıktı** (2027-01-01): önce PR 21 ile yalnızca `Tv` sınıfı, sonra PR 22 ile yollar ve `/iptv`. PR 21'den önceki sürüme geri dönülemez; sorun olursa ona dönülür. Canlıda uydurma bir TV eşleşti, hesabı aldı, yedek yazıp okudu ve kendisi ayrıldı; süresi dolan kod da denendi. Sayfadaki "Kaldır" canlıda denenmedi, tarayıcı testinde geçiyor. **TV uygulamasının 1. dilim planı yazıldı** (`docs/superpowers/plans/2027-01-01-vitv-iskelet.md`), onaylandı, kodu çalışma dalında yazıldı ve iki bağımsız denetimin önemli bulguları düzeltildi (2027-01-01), TV'ye kuruldu ve çalıştı: hesap telefondan geçti, kanallar açıldı, açılırken vazgeçip başka kanala geçildi (2027-01-01). Açık kalan: kesik ses bir kez duyuldu, ölçüm sırasında yinelenmedi; eski çözünürlüklü kanallarda görüntü dardı, düzeltildi ama TV'de daha görülmedi; sonraki dilimlerin planı TV sonucundan sonra yazılır. "ViTV Deneme" 1.0.2 TV'de, `bizimtv-prova` yayında; yeni deneme gerekmezse ikisi de `tv-deneme/` ile birlikte kaldırılır. Deneme uygulaması (`tv-deneme/`), uydurma yayın sunucusu (`mock/prova.ts`) ve testi `main`'de değil, `claude/friendly-fermat-9r52s5` dalındadır.
 
-**TV uygulamasının planına kalanlar:** `src/core`'un Chromium 120 uyarlaması (5. bölüm), sızıntı taramasının yeni kalıpları, QR üreteci, eklenti sayfasına ViTV bağlantısı ve "Her şeyi sil"in ViTV'ye dokunmadığını yazan not. Uygulamanın konuşacağı yollar sunucu planının "Sunucu yolları" tablosundadır.
+**2. dilim (canlı TV) bitti** (2027-01-02, `docs/superpowers/plans/2027-01-01-vitv-canli-tv.md`): kodu yazıldı, iki bağımsız denetimden geçti, TV'ye kuruldu ve kullanıcı denedi. `main`'e alınmadı.
+
+| TV'de bakılan | Sonuç |
+|---|---|
+| İçerik güvenlik ilkesi | Uygulama ilkeyle açılıyor, yayın oynuyor |
+| CH, renkli tuşlar, arama, görüntü seçenekleri | Kullanıcı: "her şey çalışıyor" |
+| Ana Ekran'dan dönüş, internet kesilip gelmesi | Yayın kendisi açılıyor |
+| 20 dakika izleme | Sorunsuz |
+| Logolar | Sağlayıcının kartları dikey, geçişli zeminli ve süslü. Zemini silmek tutmadı (harfler eksildi, süsler kaldı). Logonun bandı bulunuyor, kutu kartın kendi zeminiyle doluyor, yüksek logo küçülüyor (`bandOf`, `drawCard`); kullanıcı hepsini tam gördü |
+| Aynı hesap telefonda | Telefon ve TV bağlantıyı sırayla birbirinden alabiliyor: öteki cihaz 46 saniyeden geç dönerse sayaçlar sıfırlanır, döngü sürer. "5 dakikada üçüncü kesilmede dur" kuralı yazıldı, **kullanıcı istemedi** (yayın başka nedenle de üç kez kopabilir, ViTV kendini durdurmasın) ve geri alındı; yeniden önerme. Eski iki durma kuralı (30 saniye dolmadan üç kez kesilme, beş denemede açılmama) kullanıcının kararıyla kaldı |
+
+**3. dilim (film, dizi ve ana sayfa): kodu yazıldı, TV'ye kuruldu, kullanıcı denedi** (2027-01-02, `docs/superpowers/plans/2027-01-02-vitv-film-ve-dizi.md`). Görev 1–9 bitti, 10. görevin 1. adımı (iki bağımsız denetim) yapıldı; kritik ve önemli bulgular önce başarısız testle üretilip düzeltildi. `main`'e alınmadı.
+
+| TV'de bakılan (2027-01-02) | Kullanıcının söylediği | Yapılan |
+|---|---|---|
+| Afişler ve raflar | Geliyor; raf sonsuza kadar yana gitmesin | Rafta son 20 film, sonunda "Devamını gör" ve kategorinin kendi sayfası |
+| "Devam et" | Doğru yerden açılıyor; seçilen altyazı unutuluyor, görünümü de ayarlansın | Ses ve altyazı filmle birlikte saklanıyor (dosyada dil yazmıyordu, yalnızca dil hatırlanıyordu); altyazıda "Görünüm": boyut, renk, zemin, yer |
+| Sarma | Akıcı; basılı tutunca hızlansın, dakika yazılabilsin | Basılı tutunca hızlanıyor; "Zamana git" düğmesi ve sayı tuşları |
+| Ses ve altyazı değiştirme | Çalışıyor | — |
+| Sıradaki bölüm | Bölüm bittikten sonra değil, bitmesine ayarlanan süre kala köşede saysın | Sağ altta saydam kart; süre ve kendiliğinden açılması yeni **Ayarlar** sekmesinde |
+| Ana Ekran'dan dönüş, sarma | Film duraklamış kalıyor, kendiliğinden sürsün | İkisinden sonra da sürüyor; çıkmadan duraklatıldıysa duraklamış kalıyor |
+| İnternet kesilmesi, oynayan kanala yeniden basma | Sorun yok | — |
+
+İkinci kurulumda (2027-01-02) kullanıcı yedisini de denedi: "Devamını gör", altyazının hatırlanması, "Zamana git", sıradaki bölüm kartı, süresinin değişmesi ve kendiliğinden sürme istediği gibi. İki isteği daha oldu: altyazıda çok daha geniş özelleştirme (14 satır, `tv/src/screens/subtitle-look.ts`) ve uzun içerikte daha yüksek en son sarma hızı (`tv/src/hold.ts`: her uzunlukta sona yaklaşık 10 saniyede varılır).
+
+**4. dilimin 1. bölümü (profil ve yedek) bitti** (2027-01-02, `docs/superpowers/plans/2027-01-02-vitv-profil-ve-yedek.md`): kodu yazıldı, iki bağımsız denetimden geçti, TV'ye iki kez kuruldu ve kullanıcı denedi. `main`'e alınmadı.
+
+| TV'de bakılan (2027-01-02) | Sonuç |
+|---|---|
+| Profiller | Kullanıcı: "çok iyi şekilde çalışıyor" |
+| Üstüne yeni sürüm kurup yedekten geri gelme | Sorunsuz: kod onaylanınca kayıtlar geri geldi |
+| Altyazı ayarları | Beğenildi. Üç istek geldi, üçü yapıldı ve kuruldu: 32 renklik tablo, paketteki 15 yazı tipi (`tv/yazi-tipleri.mjs`), dört yöne ok tuşlarıyla konum (`tv/src/screens/look-panels.ts`). Üçü de beğenildi |
+| Üst menü | Ayarlar, kullanıcının isteğiyle çark düğmesi olarak profilin yanında |
+
+Kurulum artık kayıtları kaybettirmiyor: kurmadan önce Ayarlar > Yedek'te tarih ve saat göründüğüne baktırılır, sonra telefondan kod onaylanır. Kurmadan önce yine sorulur. Ertelenen: saati bir günden çok geri kalan TV, yedekten aldığı kayıtların sırasını düzler.
+
+**4. dilimin 2. bölümü (kategoriler ve ayarlar) bitti** (2027-01-02, `docs/superpowers/plans/2027-01-02-vitv-kategori-ve-ayarlar.md`): kodu yazıldı, iki bağımsız denetimden geçti, 0.4.0 sürümüyle TV'ye kuruldu ve kullanıcı denedi.
+
+| TV'de bakılan (2027-01-02) | Sonuç |
+|---|---|
+| Kurulumdan sonra yedekten dönüş | Kayıtlar eksiksiz geri geldi |
+| Gizleme, "Geri al", sıralama, taşıma | Sorunsuz, takılma yok |
+| "Hepsini gizle", sonra istenenleri açmak | Kolay, "fena değil" |
+| İki profilin ayrı sırası, yetişkin seçimi | Ayrı; kapatınca her yerden kalkıyor |
+| Program saati | **Denenemedi:** kullanıcı TV'de hiç program bilgisi görmedi. ViTV bilgiyi sağlayıcıdan ister (`get_short_epg`); sağlayıcı vermiyor mu, istek mi başarısız, daha bilinmiyor |
+| Tampon | Kullanıcı 4 saniyeyi istiyor: kanal ve film neredeyse hemen açılıyor ve böyle kalsın. Ayar açılışı etkilemez, yalnızca kopan yayın içindir; açıklamasına bu eklendi (TV'ye daha kurulmadı). 15 saniyeyle kopma görülmedi |
+| Raflardaki tuş ipuçlarının yeri | "Fena değil"; daha iyi bir yer bulunursa konuşulur |
+| Renk tablosu, 15 yazı tipi, konum penceresi | Üçü de beğenildi |
+
+Gizlenen kategorilerin yedekten geri gelmesi sonraki kurulumda görülecek; tarayıcı denemesinde geliyor.
+
+**Sıradaki iş:** 5. dilimin (dayanıklılık ve tanılama) planını yazmak (`superpowers:writing-plans`) ve kullanıcıya onaylatmak. Plana girecekler: 1. bölümdeki 5. dilim; tasarımın "Hata ve boş durumlar" bölümündeki tanılama ekranı; program bilgisinin neden gelmediğini gösteren bir tanılama satırı; aşağıdaki "ertelenenler"den hangilerinin şimdi kapanacağı.
+
+**4. dilimin 2. bölümünün denetimlerinden ertelenenler:** geçici olarak listeden kalkan kategori, o sırada başka biri taşınırsa elle sıradaki yerini kaybeder; yedekten iki profil gelip hangisi olduğu seçilmeden kategori sayfasında kırmızı tuşa basılırsa gizlenmediği hâlde "gizlendi" yazar; yetişkinler öteki TV'den kapatılınca bu TV'de o an açık olan arama sonucu ya da ayrıntı kendiliğinden kapanmaz; gizleme kayıtları süresiz durur (yaklaşık 18.000 kategoriden sonra yedek sınırı aşılır).
+
+TV'deki eski "ViTV" ve "ViTV Deneme" ile `bizimtv-prova` şimdilik kalır; kaldırmak ayrıca sorulur. `--deneme`den sonra ürün derlemesi alınmalı, yoksa `index.html` depoda değişik kalır (`npm run check` bunu yakalar).
+
+**3. dilimin denetimlerinden ertelenenler:** son bölümü biten dizi, yeni bölüm gelince "devam et"e kendiliğinden dönmez; bölümleri boş gelen dizi 20 dakika boş görünür; süresi bilinmeyen film izlendi olmaz; hiç sarılamayan dosyada eski yer bir dakika sonra silinir ve bu söylenmez; kanal listesi kaydının toplam boyu sınırsızdır (film kaydınınki sınırlı); ilk bağlantı sürerken hesap değişirse eski liste kısa süre yazılabilir; görsel adresleri süzülmez (ev ağındaki bir adrese istek gidebilir).
+
+**2. dilimin denetimleri** (2027-01-01, iki bağımsız denetçi): kritik bulgu yok; önemli bulgular ve güvenlik bulgularının biri dışında hepsi düzeltildi. Ertelenenler: logolar tarayıcının disk önbelleğine düz yazılır (`no-store` her açılışta logoları yeniden indirir; TV'de hızına bakıp karar verilir); listenin arkasında kopan kanal, zeminin ışığını kısa süre kendi rengine çevirebilir.
+
+Uygulamanın konuşacağı yollar sunucu planının "Sunucu yolları" tablosundadır.
 
 **`/iptv` sayfasında ertelenen küçük kusurlar:** gönderme yanıtı beklenirken yeni kod yazılırsa sonuç görünmez; art arda aramada düğme "Aranıyor…" yazısında kalabilir; "Kaldır" onayı açıkken oturum düşerse TV'nin kaldırılmadığı yazmaz; TV bulununca ekran okuyucuya haber verilmez. 1 MB'a yakın yedek parçasının işlemci süresi yayından sonra ölçülür.
 
@@ -36,8 +97,9 @@ Her aşama bitti ölçütü sağlanınca kapanır. 2. aşamanın tasarımı onay
 - **Bulut:** kod, testler, Chromium 120'de arayüz (`tizen9-chromium`). TV'ye ulaşamaz.
 - **Windows (Desktop Commander ile):** imzalama, kurma, TV'de hata ayıklama. Adımlar `tvde-dene` becerisinde. Depo herkese açık olduğu için Windows kopyası parola istemeden güncellenir: bulut dala gönderir, Windows çeker.
 - Desktop Commander yavaş kalırsa yedek yol, Claude'u doğrudan Windows'ta yerel oturumla açmaktır; orada `tizen-*` becerileri TV'ye kendisi ulaşır.
-- **Kod yeri:** depo kökünde ayrı bir klasör (öneri `tv/`), `src/` altında değil. `src/` altındaki her dosya Worker'ın tür denetimine girer ve canlı eklentinin yayına çıkmasını durdurabilir. Klasörün kendi `tsconfig`'i, vitest projesi ve paketleme adımı olur, `npm run check` hepsini kapsar. Bugünkü `check` `tv/` klasörünü denetlemez.
+- **Kod yeri:** `tv/`, `src/` altında değil. `src/` altındaki her dosya Worker'ın tür denetimine girer ve canlı eklentinin yayına çıkmasını durdurabilir. Klasörün kendi `tsconfig`'i, vitest projesi ve derleme adımı vardır; `npm run check` hepsini kapsar. Cloudflare yayından önce `check` koştuğu için `tv/`'de kırılan test de eklentinin yayınını durdurur.
 - **Paketleme:** SDK proje klasöründe ne varsa pakete koyar. TypeScript kaynağı ve testler proje klasörünün dışında durur, içine yalnızca tek dosyalık derleme çıkar; derleme hedefi `chrome120`. `config.xml` elle oluşturulmaz (eklenti engeller), `tizen-create-project` açar, sonra düzenlenir.
+- **Dallar:** her dilim bitince dal, kullanıcının onayıyla ve birleştirme commit'iyle `main`'e alınır; sonraki dilim `main`'in o hâlinden sürer. Kod ayrı bir dala kopyalanarak `main`'e taşınmaz: PR 21 ve 22 böyle yapıldığı için iki geçmiş ayrıldı ve PR 23 çakıştı. 2027-01-02'de `main` çalışma dalına alınarak düzeltildi; `main`'de dalda olmayan hiçbir içerik yoktu.
 - Arayüz ve kodun tamamı `.wgt` içindedir. Uzak sunucudan kod yükleyen uygulama mağazaya kabul edilmez.
 
 **Hangi beceri ne işe yarar**
@@ -77,6 +139,23 @@ Her aşama bitti ölçütü sağlanınca kapanır. 2. aşamanın tasarımı onay
 | G1 | Sağlayıcının listesi ve yayını TV'den doğrudan açılıyor | Açılıyor | **Dur, kullanıcıya söyle** | **Geçti** (2026-12-27). Hesap yalnızca TS veriyor ve tek bağlantıya izin veriyor. Binlerce öğelik canlı, film ve dizi listelerinin hepsi birlikte 2 saniyenin altında okundu. 4K HEVC ve E-AC3 sesli kanal oynadı, 8 sn'de açıldı. **Etki:** mimari değişmez, listeler açılışta yüklenir |
 | G2 | Bir canlı kanal 20 dakika, on kanal arka arkaya | Kopmuyor ya da kendisi dönüyor | — | **Kendisi dönüyor** (2026-12-27). On kanalın onu da açıldı: beşi 1,2–1,4 sn, beşi 4–5 sn. H.264, MPEG-2 ve MP2 türü ses sorunsuz. 20 dakikada yayın üç kez koptu (14., 15,5. ve 20. dakika), üçü de `PLAYER_ERROR_CONNECTION_FAILED` olayıyla anlaşıldı; ilk denemede geri açıldı (9,1, 1,2 ve 1,2 sn). İzleyen "ara sıra" takılma gördü. Kopmanın sağlayıcıdan mı ağdan mı geldiği belli değil. **Etki:** yeniden bağlanma ilk sürümün zorunlu parçası; kopunca son görüntü yerine kısa bir "yeniden bağlanıyor" gösterilir |
 | G3 | MKV filmde ileri ve geri sarma, kaldığı yerden devam | Çalışıyor | — | **Geçti** (2026-12-27). MKV filmde ileri ve geri sarma 3–7,5 sn sürdü, doğru yere gitti. Film kapatılıp açıldıktan sonra kaldığı yere sarma 3,2 sn, açılışla birlikte yaklaşık 6 sn. Film çok sayıda ses izi içeriyordu. **Etki:** sarma sürerken gösterge çıkar, art arda basışlar tek sarmada birleştirilir; ses izi listesi kaydırılabilir olur |
+
+**1. dilimin TV ölçümleri** (2027-01-01, gerçek hesap, U8000F):
+
+| Ölçüm | Sonuç | Karar |
+|---|---|---|
+| Açılıştan listeye | 1,3 sn (hedef 5) | — |
+| 400 satır kaydırma, saniyede 20 satır | Işık açık 47,2 kare/sn, 50 ms'yi aşan 15 kare, en uzunu 100 ms; kapalı 56,6 kare/sn, 2 kare, 83 ms | Hedef 45'in üstünde, ışık kalır. Hızlı kaydırırken ışığı çizmemek 2. dilimde denenebilir |
+| Tek tek gezinirken ışık geçişi | 59,6 kare/sn, uzun kare yok | Işık hareketli kalır |
+| 80 film afişi | `fetch` ile küçültme 4,4 sn, düz `<img>` 4,1 sn; açılmayan yok | Fark küçük, `fetch` yolu kalır: bellek sınırlı tutulur ve ışık görselden gelir |
+| Boş bellek | Önce 495, sonra 540 MB | Sorun yok |
+| 30 px liste yazısı | Kullanıcı: okunuyor | 30 px kalır |
+| Odak | Kullanıcı: hangi satırda olunduğu belli | — |
+| Logolar | İlk 40 kanalın 11'inde logo adresi var, 11'i de geldi | Uygulama doğru. Logolar dikey kartların ortasında küçük duruyor; 2. dilimde boş kenarları kırpılır, logosu olmayan kanalın kutusuna adının baş harfleri yazılır |
+| Yayın, 4 sn tampon | Açılış 1,7 sn, bekleme 0, gecikme 0,2 sn; kullanıcı ses sorunu duymadı | Açılış tamponu 4 sn kalır |
+| Görüntü oranı | Eski çözünürlüklü bir kanal yaklaşık 1,25 oranında, yani dar çizildi | Oynatıcı artık `PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO` seçer; TV'de bakılacak |
+
+Kesik ses: uygulama açılış tamponunu Samsung'un alt sınırı olan 4 saniyeye indiriyor; AVPlay'in varsayılanı 10 saniyedir ve Samsung değiştirilmemesini öneriyor (`docs/samsung/7-sik-sorulanlar/multimedia-streaming.md`, 2. soru). Ölçüm yapılan kanalda 4 saniyede bekleme de ses sorunu da olmadı, yani neden bu çıkmadı ya da her kanalda değil. Yinelenirse deneme derlemesi oynarken tamponu, bekleme sayısını ve gecikmeyi gösterir; denetimler açıkken yukarı tuşu tamponu değiştirir.
 
 D3 için yedek yol, `test/e2e/kopma.mjs` içindeki üreteci bilgisayarda çalıştırmaktır; `ffmpeg` ve güvenlik duvarı izni ister, bilgisayarda ikisi de yok.
 

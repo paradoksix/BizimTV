@@ -80,6 +80,26 @@ test.each([
   ["JSON'da şifre", `{"username":"veli","pass` + `word":"123"}`],
   ["kurulum adresi", "https://bir.iki" + ".workers.dev/"],
   ["eklenti anahtarı", `/${"a".repeat(43)}/manifest.json`],
+  ["özel ağ adresi", "sdb connect 192.168" + ".1.34:26101"],
+  ["özel ağ adresi, 10", "TV 10.0" + ".0.7 adresinde"],
+  ["özel ağ adresi, 172", "172.20" + ".3.4"],
+  ["DUID", "DUID: " + "ABCD2345EFGH6"],
+  ["DUID, sorgu", "duid=" + "ABCD2345EFGH6"],
+  ["sertifika parolası, komut", "--pass" + "word gercekparola1"],
+  ["sertifika parolası, profil", '<profileitem ca="" pass' + 'word="gercekparola1" />'],
+  ["sertifika parolası, tırnaklı", "--pass" + 'word "gercekparola1"'],
+  ["sertifika parolası, eşittir ve tırnak", "--pass" + "word='gercekparola1'"],
+  ["sertifika parolası, tek tırnaklı profil", "pass" + "word='gercekparola1'"],
+  ["cihaz anahtarı", "authorization: Bea" + `rer ${"a1_-".repeat(10)}xyz`],
+  ["ViTV sunucusu", `{ "sunu` + `cu": "https://${host}" }`],
+  ["DUID, iki nokta olmadan", "TV DU" + "ID ABCD2345EFGH6"],
+  ["DUID, tabloda", "| DU" + "ID | `ABCD2345EFGH6` |"],
+  ["DUID, küçük harf", "du" + "id ABCD2345EFGH6"],
+  ["ViTV sunucusu, komut", `node tv/derle.mjs --sunu` + `cu https://${host}`],
+  ["ViTV sunucusu, tek tırnak", "sunu" + `cu: 'https://${host}'`],
+  ["şifre, boşluklu", "pass" + 'word = "gercekparola1"'],
+  ["adresin başında şifre", `http://veli:123` + `@${host}/a.m3u`],
+  ["adresin yolunda şifre", `http://${host}/playlist/veli` + "/123/m3u_plus"],
 ])("tarama yakalar: %s", (_, text) => {
   expect(scan(text)).toHaveLength(1);
 });
@@ -91,6 +111,28 @@ test.each([
   "http://panel.example:8080/kullanici/parola/4411.ts",
   '{"username":"kullanici","password":"parola"}',
   "https://github.com/Stremio/stremio-bugs/issues/3025",
+  "192.0.2.7",
+  '"version": "10.1.2"',
+  "172.32.0.1",
+  '<input password="parola">',
+  "--password <parola>",
+  "--prompt-password",
+  "--password 'parola'",
+  "password='parola'",
+  "Bearer <cihaz anahtarı>",
+  "`Bearer ${key}`",
+  '{ "sunucu": "https://sunucu.example" }',
+  '{ "sunucu": "http://localhost:8811" }',
+  "DUID YAZILMAMALIDIR",
+  "node tv/derle.mjs [--deneme] [--sunucu <adres>]",
+  "http://kullanici:parola@liste.example/playlist/kullanici/parola/m3u",
+  "DUID yazılmaz; yerine DEVICE_DUID kullanılır",
 ])("tarama uydurmayı geçer: %s", (text) => {
   expect(scan(text)).toEqual([]);
+});
+
+test("Samsung belgelerindeki örnek ağ adresleri bulgu sayılmaz", () => {
+  const text = "192.168" + ".0.10 --pass" + "word gercekparola1";
+  expect(scan(text, "docs/samsung/1-kurulum/a.md")).toEqual(["sertifika parolası"]);
+  expect(scan(text, "docs/a.md")).toHaveLength(2);
 });

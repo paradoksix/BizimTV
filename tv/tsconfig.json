@@ -1,0 +1,6 @@
+{
+  "extends": "../tsconfig.json",
+  // ES2023: Chromium 120'de olmayan yeni özellikler derlenmesin.
+  "compilerOptions": { "lib": ["ES2023", "DOM", "DOM.Iterable"] },
+  "include": ["src", "test", "derle.mjs"]
+}

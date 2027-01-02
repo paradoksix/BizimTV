@@ -1,6 +1,7 @@
 import { ERROR_TEXT, type ErrorCode } from "./errors.ts";
 import { type GateFormat, gateFormat } from "./playback.ts";
-import { fold, refId } from "./text.ts";
+import { search } from "./search.ts";
+import { refId } from "./text.ts";
 import type { Category, CategoryRef, Channel, Format, Kind, Programme, Selection, Settings, Source } from "./types.ts";
 import { liveUrl } from "./xtream.ts";
 
@@ -190,18 +191,6 @@ export function withShelves({ home, discover }: Selection, shelves: Listed[]): S
   const chosen = [...discover, ...home].map((ref) => ({ ...ref, adult: false }));
   const known = new Set(chosen.map(({ id }) => id));
   return defaultSelection([...chosen, ...shelves], { known, selection: { home, discover } });
-}
-
-/** Adında bütün sözcükler geçen ilk 100 öğe. */
-export function search<T>(items: T[], nameOf: (item: T) => string, query: string): T[] {
-  const words = fold(query).split(" ").filter(Boolean);
-  const found: T[] = [];
-  if (words.length === 0) return found;
-  for (const item of items) {
-    const name = fold(nameOf(item));
-    if (words.every((word) => name.includes(word)) && found.push(item) === PAGE) break;
-  }
-  return found;
 }
 
 export function searchChannels(categories: Category[], query: string): Channel[] {

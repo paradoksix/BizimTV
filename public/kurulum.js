@@ -638,7 +638,7 @@ import { $, busy, confirmed, connect, moment, say, signIn } from "/ortak.js";
   });
 
   $("sil").addEventListener("click", async () => {
-    if (!(await confirmed("Her şey silinsin mi?", "IPTV bilgileri, kanal listesi ve seçimler silinir. TV’deki eklenti çalışmaz olur.", "Sil"))) return;
+    if (!(await confirmed("Her şey silinsin mi?", "IPTV bilgileri, kanal listesi ve seçimler silinir. TV’deki eklenti çalışmaz olur. ViTV’deki hesap ve yedek silinmez; onlar ViTV sayfasındadır.", "Sil"))) return;
     const result = await call("sil", {});
     if (!result.ok) return say("bakim-durumu", result.text, "hata");
     await load();

@@ -1,0 +1,109 @@
+# Project type [web_app, test_runner]
+project_type: web_app
+
+# Default profile, Tizen API version
+profile: tv-samsung
+api_version: "9.0"
+
+# Build type [Debug/ Release/ Test]
+build_type: Debug
+
+# Output name for application
+output_name: ViTVPlayer
+
+# Output path for build
+output_path: ""
+
+# Enable size optimization of wgt for web workspace
+opt: false
+
+# Signing profile to be used for Tizen package signing
+# If value is empty: "", active signing profile will be used
+# Else If value is ".", default signing profile will be used
+signing_profile: ""
+
+# list of certs in web project (.trust-anchor)
+trust_anchor: []
+
+# list of files in web project (.html,.css etc) and resources
+files:
+  - app.css
+  - app.js
+  - icon.png
+  - index.html
+  - yazi/LISANS.txt
+  - yazi/latin.woff2
+  - yazi/latin-ext.woff2
+  - yazi/arimo-latin-ext-wght-normal.woff2
+  - yazi/arimo-latin-wght-normal.woff2
+  - yazi/atkinson-hyperlegible-next-latin-ext-wght-normal.woff2
+  - yazi/atkinson-hyperlegible-next-latin-wght-normal.woff2
+  - yazi/cousine-latin-400-normal.woff2
+  - yazi/cousine-latin-700-normal.woff2
+  - yazi/cousine-latin-ext-400-normal.woff2
+  - yazi/cousine-latin-ext-700-normal.woff2
+  - yazi/dejavu-sans-extra-400-normal.woff2
+  - yazi/dejavu-sans-extra-700-normal.woff2
+  - yazi/dejavu-sans-latin-400-normal.woff2
+  - yazi/dejavu-sans-latin-700-normal.woff2
+  - yazi/inter-latin-ext-wght-normal.woff2
+  - yazi/inter-latin-wght-normal.woff2
+  - yazi/lato-latin-400-normal.woff2
+  - yazi/lato-latin-600-normal.woff2
+  - yazi/lato-latin-700-normal.woff2
+  - yazi/lato-latin-900-normal.woff2
+  - yazi/lato-latin-ext-400-normal.woff2
+  - yazi/lato-latin-ext-600-normal.woff2
+  - yazi/lato-latin-ext-700-normal.woff2
+  - yazi/lato-latin-ext-900-normal.woff2
+  - yazi/montserrat-latin-ext-wght-normal.woff2
+  - yazi/montserrat-latin-wght-normal.woff2
+  - yazi/noto-sans-latin-ext-wght-normal.woff2
+  - yazi/noto-sans-latin-wght-normal.woff2
+  - yazi/open-sans-latin-ext-wght-normal.woff2
+  - yazi/open-sans-latin-wght-normal.woff2
+  - yazi/poppins-latin-400-normal.woff2
+  - yazi/poppins-latin-600-normal.woff2
+  - yazi/poppins-latin-700-normal.woff2
+  - yazi/poppins-latin-900-normal.woff2
+  - yazi/poppins-latin-ext-400-normal.woff2
+  - yazi/poppins-latin-ext-600-normal.woff2
+  - yazi/poppins-latin-ext-700-normal.woff2
+  - yazi/poppins-latin-ext-900-normal.woff2
+  - yazi/roboto-latin-ext-wght-normal.woff2
+  - yazi/roboto-latin-wght-normal.woff2
+  - yazi/source-sans-3-latin-ext-wght-normal.woff2
+  - yazi/source-sans-3-latin-wght-normal.woff2
+  - yazi/tinos-latin-400-normal.woff2
+  - yazi/tinos-latin-700-normal.woff2
+  - yazi/tinos-latin-ext-400-normal.woff2
+  - yazi/tinos-latin-ext-700-normal.woff2
+
+# list of files to exclude based on the matched patterns
+excludes:
+  - Build/*
+  - Debug/*
+  - Directory.Build.targets
+  - Release/*
+  - Test/*
+  - \.Build/.*
+  - \.buildResult/.*
+  - \.csproj
+  - \.externalToolBuilders/.*
+  - \.gn
+  - \.obj/.*
+  - \.package/.*
+  - \.project
+  - \.rds_delta
+  - \.sdk_delta.info
+  - \.settings/.*
+  - \.sign/.*
+  - \.tizen-ui-builder-tool.xml
+  - \.tproject
+  - \.wgt
+  - tizen_web_project.yaml
+  - webUnitTest/*
+
+# project dependencies
+deps: []
+

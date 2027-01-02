@@ -4,8 +4,11 @@ import type { Source, XtreamSource } from "./types.ts";
 function webUrl(value: unknown): URL {
   const text = typeof value === "string" ? value.trim() : "";
   if (text === "") throw new SourceError("invalid_input");
-  const url = URL.parse(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `http://${text}`);
-  if (!url || !/^https?:$/.test(url.protocol) || /\s/.test(text)) throw new SourceError("invalid_input");
+  const address = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `http://${text}`;
+  // URL.parse, TV'nin Chromium 120'sinde yoktur.
+  if (/\s/.test(text) || !URL.canParse(address)) throw new SourceError("invalid_input");
+  const url = new URL(address);
+  if (!/^https?:$/.test(url.protocol)) throw new SourceError("invalid_input");
   return url;
 }
 

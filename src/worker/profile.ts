@@ -10,8 +10,9 @@ import { loadSnapshot } from "../core/snapshot.ts";
 import { hasNumericHost, parseSource } from "../core/source.ts";
 import {
   ALL_IDS, buildManifest, catalogBody, checkSelection, defaultSelection, ID_PREFIX, infoCard, infoCodeOf, MAX_HOME, metaBody,
-  parseRoute, readRefs, refOf, type Route, search, SEARCH_ID, searchChannels, type SelectionProblem, streamBody, streamTarget, withShelves,
+  parseRoute, readRefs, refOf, type Route, SEARCH_ID, searchChannels, type SelectionProblem, streamBody, streamTarget, withShelves,
 } from "../core/stremio.ts";
+import { search } from "../core/search.ts";
 import { refId, hash53 } from "../core/text.ts";
 import { type FileOption, type Shown, titleMeta, titleRow, titleStreams } from "../core/titles.ts";
 import type {

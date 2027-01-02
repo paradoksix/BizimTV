@@ -126,6 +126,11 @@ async function run() {
   assert.deepEqual(await bar.getByRole("link").allInnerTexts(), ["Kaynak", "Kategoriler", "Film ve diziler", "TV’ye ekleme", "Oynatma", "Bakım"]);
   await bar.getByRole("link", { name: "Bakım" }).click();
   await page.locator("#bolum-cubugu a[aria-current]", { hasText: "Bakım" }).waitFor();
+  // ViTV'nin sayfasına yol
+  const toTv = page.locator("#bakim").getByRole("link", { name: "Samsung TV uygulaması ViTV’nin sayfası" });
+  assert.equal(await toTv.getAttribute("href"), "/iptv");
+  assert.ok((await toTv.boundingBox()).height >= 44);
+  await shot("10-bakim");
   await shot("3-kayitli");
 
   // Yeniden açınca bilgiler görünmez, seçim durur
@@ -314,6 +319,7 @@ async function run() {
 
   // Düzenleme formu dolu açılır, şifre gelmez; değişmeyen hesap şifresiz sınanır
   await page.getByRole("button", { name: "Kaynağı düzenle" }).click();
+  await page.waitForFunction(() => document.getElementById("sunucu").value !== ""); // bilgiler sunucudan gelir
   assert.deepEqual(await page.locator("#sunucu, #kullanici, #sifre").evaluateAll((all) => all.map((i) => i.value)), [PANEL, "kullanici", ""]);
   await page.getByRole("button", { name: "Bağlantıyı sına" }).click();
   await visible("Hesap etkin · bitiş");
@@ -355,6 +361,8 @@ async function run() {
 
   // Silme
   await page.getByRole("button", { name: "Her şeyi sil" }).click();
+  await visible("ViTV’deki hesap ve yedek silinmez; onlar ViTV sayfasındadır.");
+  await shot("11-her-seyi-sil");
   await page.getByRole("dialog").getByRole("button", { name: "Sil" }).click();
   await visible("Silindi");
   assert.equal(await page.getByRole("heading", { name: "Oynatma" }).isVisible(), false);

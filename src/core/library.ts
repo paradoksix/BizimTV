@@ -42,14 +42,17 @@ const extOf = (value: unknown): string => /^[a-z0-9]{2,5}$/.exec(text(value).toL
 async function shelvesOf(kind: Kind, source: XtreamSource, f: Fetch): Promise<Shelf[]> {
   const list = LISTS[kind];
   const shelves = new Map<string, Shelf>();
+  /** Raf her filmde adından aranmaz; çok uzun bir ad bütün listeyi kilitlerdi. */
+  const named = new Map<string, Shelf>();
   const shelf = (name: string): Shelf => {
     const shown = name || "Diğer";
+    const seen = named.get(shown);
+    if (seen) return seen;
     const id = refId(shown, kind);
-    const known = shelves.get(id);
-    if (known) return known;
-    const created: Shelf = { id, name: shown, adult: isAdultName(shown), kind, titles: [] };
-    shelves.set(id, created);
-    return created;
+    const found = shelves.get(id) ?? { id, name: shown, adult: isAdultName(shown), kind, titles: [] };
+    shelves.set(id, found);
+    named.set(shown, found);
+    return found;
   };
 
   const names = new Map<string, string>();

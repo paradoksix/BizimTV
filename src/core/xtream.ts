@@ -61,21 +61,22 @@ export async function fetchAccount(source: XtreamSource, f: Fetch, now: number):
   };
 }
 
-export async function fetchLive(source: XtreamSource, f: Fetch): Promise<Category[]> {
-  const names = new Map<string, string>();
+export async function fetchLive(source: XtreamSource, f: Fetch, numbered = false): Promise<Category[]> {
+  /** Kategori her kanalda adından aranmaz; çok uzun bir ad bütün listeyi kilitlerdi. */
+  const known = new Map<string, Category>();
   const categories = new CategoryList();
   for (const row of rows(await api(source, f, "get_live_categories", {}, LIST_STALL_MS))) {
-    const name = text(row.category_name);
-    names.set(text(row.category_id), name);
-    categories.category(name);
+    known.set(text(row.category_id), categories.category(text(row.category_name)));
   }
+  let no = 0;
   for (const row of rows(await api(source, f, "get_live_streams", {}, LIST_STALL_MS))) {
+    no++;
     const id = text(row.stream_id);
     if (id === "") continue;
-    const category = names.get(text(row.category_id)) ?? "";
+    const category = known.get(text(row.category_id)) ?? categories.category("");
     const logo = webAddress(text(row.stream_icon));
-    categories.add(category, { id: "x" + id, name: text(row.name) || `Kanal ${id}`, ...(logo ? { logo } : {}) });
-    if (text(row.is_adult) === "1") categories.category(category).adult = true;
+    category.channels.push({ id: "x" + id, name: text(row.name) || `Kanal ${id}`, ...(logo ? { logo } : {}), ...(numbered ? { no } : {}) });
+    if (text(row.is_adult) === "1") category.adult = true;
   }
   return categories.list();
 }
