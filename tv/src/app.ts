@@ -6,6 +6,7 @@ import { Broadcast } from "./broadcast.ts";
 import { reconnectingText, STALLED_TEXT } from "./messages.ts";
 import { Film } from "./film.ts";
 import { Guide } from "./guide.ts";
+import { COLORS } from "./merge.ts";
 import { connect, Library, streams, tvFetch } from "./library.ts";
 import { actionOf, inField, KEYS, Navigator } from "./navigation.ts";
 import { acknowledge, newDeviceKey, newProfileId } from "./pairing.ts";
@@ -20,6 +21,7 @@ import { type LiveView, liveScreen } from "./screens/live.ts";
 import { manualScreen } from "./screens/manual.ts";
 import type { Tabs } from "./screens/menu.ts";
 import { pairingScreen } from "./screens/pairing.ts";
+import { peopleScreen, personScreen } from "./screens/people.ts";
 import { playerScreen } from "./screens/player.ts";
 import { searchScreen } from "./screens/search.ts";
 import { leadMs, settingsScreen } from "./screens/settings.ts";
@@ -125,6 +127,7 @@ async function main(): Promise<void> {
     onChange: () => {
       viewer.load(profiles.part);
       refreshed();
+      askWho();
     },
   });
   if (oldViewer || oldSettings) void Promise.all([vault.remove("izleyen"), vault.remove("ayarlar")]).catch(() => {});
@@ -460,7 +463,50 @@ async function main(): Promise<void> {
       const screen = { home, live, movie: films, series, settings: options }[tab];
       if (!navigator.returnTo(screen)) navigator.over(screen);
     },
+    profile: () => profiles.active,
+    people: () => navigator.open(people),
   };
+
+  // Profiller
+
+  const people = peopleScreen({
+    list: () => profiles.list,
+    active: () => profiles.active,
+    full: () => profiles.full,
+    light,
+    onPick: ({ id }) => {
+      if (id !== profiles.active.id || profiles.needsChoice) {
+        // Kalınan yer eski profile yazılır, ondan sonra geçilir.
+        broadcast.forget();
+        film.close();
+        profiles.open(id);
+        live.reset();
+        void backup.flush();
+      }
+      navigator.replace(home);
+    },
+    onEdit: (mark) => navigator.open(personScreen({
+      ...(mark ? { mark } : {}),
+      removable: profiles.list.length > 1,
+      color: COLORS.find((color) => !profiles.list.some((one) => one.color === color)) ?? COLORS[0]!,
+      onSave: (name, color) => {
+        if (mark) profiles.edit(mark.id, name, color);
+        else people.select(profiles.add(name, color)!.id);
+        navigator.back();
+      },
+      onRemove: () => {
+        if (mark!.id === profiles.active.id) broadcast.forget();
+        profiles.remove(mark!.id);
+        navigator.back();
+      },
+      ask: (question) => navigator.ask(question),
+    })),
+  });
+
+  /** Yedekten birden çok profil geldiyse hangisi olduğu sorulur; seçilmeden ana sayfaya dönülmez. */
+  function askWho(): void {
+    if (profiles.needsChoice && !restoring && home.el.isConnected && !home.el.hidden) navigator.replace(people);
+  }
 
   function search(): void {
     finder.ask();
@@ -602,6 +648,8 @@ async function main(): Promise<void> {
     onShown: () => {
       zap.cancel();
       broadcast.close();
+      // Ekran daha açılırken değiştirilemez.
+      queueMicrotask(askWho);
     },
     onTitle: openTitle,
     onContinue: resume,
@@ -730,6 +778,7 @@ async function main(): Promise<void> {
     if (!restoring) return;
     restoring = false;
     refreshed();
+    askWho();
   }
 
   /** TV sunucuya bağlanınca yedeği okur. Hiç bağlanmamış TV'de sunucu "tanımıyorum" der, yedek kapalı kalır. */

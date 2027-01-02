@@ -93,6 +93,8 @@ export class Profiles {
 
   /** Açık profilin kayıtları değişti. */
   keep(data: ViewerData): void {
+    // Kimin izlediği belli değilken başkasının profiline yazılmaz.
+    if (this.needsChoice) return;
     this.#parts = { ...this.#parts, [this.active.id]: { ...this.part, ...data } };
     this.#deps.save({ parts: this.#parts });
   }

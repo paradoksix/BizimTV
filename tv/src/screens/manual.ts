@@ -1,7 +1,8 @@
 import { ERROR_TEXT, SourceError } from "../../../src/core/errors.ts";
 import { parseSource } from "../../../src/core/source.ts";
 import type { Source } from "../../../src/core/types.ts";
-import { CANCEL_KEYS, DONE_KEYS, make, type Screen } from "../navigation.ts";
+import { make, type Screen } from "../navigation.ts";
+import { textField } from "./field.ts";
 
 interface Row {
   el: HTMLElement;
@@ -16,22 +17,7 @@ export function manualScreen({ onAccount }: { onAccount(source: Source): void })
   const message = make("form-iletisi");
 
   const field = (label: string, type: string): Row & { input: HTMLInputElement } => {
-    const input = document.createElement("input");
-    input.type = type;
-    input.autocomplete = "off";
-    input.spellcheck = false;
-    input.setAttribute("autocapitalize", "off");
-    input.setAttribute("aria-label", label);
-    input.addEventListener("keydown", (event) => {
-      const done = DONE_KEYS.includes(event.keyCode);
-      if (!done && !CANCEL_KEYS.includes(event.keyCode)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      input.blur();
-      if (done) move(1);
-    });
-    const el = make("satir alan", "", make("etiket", label));
-    el.append(input);
+    const { el, input } = textField(label, type, () => move(1));
     return { el, input, ok: () => input.focus() };
   };
   const choice = (label: string, ok: () => void): Row & { value: HTMLElement } => {

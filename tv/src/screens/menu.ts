@@ -1,4 +1,6 @@
 import { type Action, make } from "../navigation.ts";
+import type { ProfileMark } from "../types.ts";
+import { avatar } from "./people.ts";
 
 export interface MenuItem {
   label: string;
@@ -6,6 +8,8 @@ export interface MenuItem {
   current?: boolean;
   /** Durum yazısının yanındaki düğme. */
   action?: boolean;
+  /** Saatin yanındaki profil düğmesi. */
+  profile?(): ProfileMark;
   /** Şu an sunuluyor mu; verilmezse hep sunulur. */
   shown?(): boolean;
   run(): void;
@@ -30,18 +34,24 @@ export interface Tabs {
   /** Listesi olmayan tür menüde çıkmaz. */
   offered(tab: Tab): boolean;
   go(tab: Tab): void;
+  /** Açık profil. */
+  profile(): ProfileMark;
+  /** "Kim izliyor?" */
+  people(): void;
 }
 
 const TABS: [Tab, string][] = [["home", "Ana sayfa"], ["live", "Canlı TV"], ["movie", "Filmler"], ["series", "Diziler"], ["search", "Ara"], ["settings", "Ayarlar"]];
 
-/** Üst menünün sekmeleri. Açık sekmede OK ekranın içine döner. */
-export const tabItems = (current: Tab, tabs: Tabs, enter: () => void): MenuItem[] =>
-  TABS.map(([tab, label]) => ({
+/** Üst menünün sekmeleri ve profil düğmesi. Açık sekmede OK ekranın içine döner. */
+export const tabItems = (current: Tab, tabs: Tabs, enter: () => void): MenuItem[] => [
+  ...TABS.map(([tab, label]) => ({
     label,
     current: tab === current,
     shown: () => tab === current || tabs.offered(tab),
     run: tab === current ? enter : () => tabs.go(tab),
-  }));
+  })),
+  { label: "", profile: tabs.profile, run: tabs.people },
+];
 
 /** TV'nin gönderebildiği renkli tuşun ne yaptığı. */
 export interface Hint {
@@ -54,12 +64,14 @@ export const hintBar = (hints: Hint[]): HTMLElement => make("ipuclari", "", ...h
 const clock = new Intl.DateTimeFormat("tr-TR", { hour: "2-digit", minute: "2-digit" });
 
 /** Ekranların ortak üst satırı: menü, durum ve saat. */
-export function menu(items: MenuItem[]): Menu {
-  const buttons = items.map(({ label, action }) => make(action ? "dugme" : "sekme", label));
-  const part = (wanted: boolean) => buttons.filter((_, i) => Boolean(items[i]!.action) === wanted);
+export function menu(all: MenuItem[]): Menu {
+  // Profil en sağdadır; odak durum düğmelerinden sonra ona geçer.
+  const items = [...all.filter(({ profile }) => !profile), ...all.filter(({ profile }) => profile)];
+  const buttons = items.map(({ label, action, profile }) => make(profile ? "profil" : action ? "dugme" : "sekme", label));
+  const part = (wanted: boolean) => buttons.filter((_, i) => !items[i]!.profile && Boolean(items[i]!.action) === wanted);
   const time = make("saat");
   const status = make("durum-metni");
-  const el = make("menu", "", make("sekmeler", "", ...part(false)), make("durum", "", status, make("dugmeler", "", ...part(true))), time);
+  const el = make("menu", "", make("sekmeler", "", ...part(false)), make("durum", "", status, make("dugmeler", "", ...part(true))), time, ...buttons.filter((_, i) => items[i]!.profile));
   let on = false;
   /** Seçilen düğme. Gizlenirse odağı ötekine bırakır, görününce geri alır. */
   let chosen = 0;
@@ -76,6 +88,10 @@ export function menu(items: MenuItem[]): Menu {
       button.hidden = !offered(i);
       button.classList.toggle("odak", on && i === index());
       button.classList.toggle("secili", Boolean(items[i]!.current));
+      const mark = items[i]!.profile?.();
+      if (!mark) return;
+      button.setAttribute("aria-label", `Profil: ${mark.name}`);
+      button.replaceChildren(avatar(mark));
     });
   }
 

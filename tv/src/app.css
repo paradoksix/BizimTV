@@ -59,10 +59,14 @@ body.oynuyor { background: transparent; }
 .perde { position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / .7), transparent 200px), radial-gradient(110% 90% at 100% 100%, rgb(0 0 0 / .72), transparent 60%), linear-gradient(90deg, rgb(0 0 0 / .93), rgb(0 0 0 / .9) 42%, rgb(0 0 0 / .5) 62%, transparent 88%); }
 .sekmeler { position: absolute; left: 72px; top: 54px; display: flex; gap: 8px; }
 .sekme { padding: 0 24px; border-radius: 28px; font-weight: 600; line-height: 56px; color: var(--soluk); }
-.sekme.secili { font-weight: 650; color: #fff; }
-.saat { position: absolute; right: 96px; top: 54px; font-stretch: 118%; font-weight: 600; line-height: 56px; letter-spacing: -.02em; }
+.sekme.secili { font-weight: 650; }
+.sekme.secili:not(.odak) { color: #fff; }
+.saat { position: absolute; right: 172px; top: 54px; font-stretch: 118%; font-weight: 600; line-height: 56px; letter-spacing: -.02em; }
+.profil { position: absolute; right: 90px; top: 50px; padding: 4px; border-radius: 50%; }
+.profil .daire { width: 56px; height: 56px; font-size: 28px; }
+.profil.odak { background: #fff; }
 /* Düğmeler sekmelerin yanında, nedeni altlarındaki satırda durur. */
-.durum { position: absolute; left: 1060px; right: 220px; top: 50px; }
+.durum { position: absolute; left: 1060px; right: 300px; top: 50px; }
 .durum-metni { position: absolute; right: 0; top: 70px; width: max-content; max-width: 1200px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 26px; line-height: 36px; color: var(--soluk); }
 .durum .dugmeler { justify-content: flex-end; }
 .bos .durum { left: 96px; right: 96px; top: 400px; }
@@ -317,6 +321,34 @@ body.oynuyor { background: transparent; }
 .film .siradaki .baslik { font-size: 88px; }
 .sayim { margin: 28px 0 32px; font-size: 32px; font-variant-numeric: tabular-nums; }
 .film .aciliyor-ad { font-size: 32px; color: var(--soluk); }
+
+/* Profiller */
+.daire { display: grid; place-items: center; border-radius: 50%; color: #000; font-weight: 700; font-stretch: 118%; line-height: 1; }
+.renk-red { background: #ff6b61; }
+.renk-orange { background: #ff9f40; }
+.renk-yellow { background: #ffd84d; }
+.renk-green { background: #5fd987; }
+.renk-cyan { background: #5ad6e0; }
+.renk-blue { background: #6cb0ff; }
+.renk-purple { background: #b394ff; }
+.renk-pink { background: #ff8fc2; }
+.kim .baslik { position: absolute; left: 0; right: 0; top: 200px; margin: 0; text-align: center; }
+.kisiler { position: absolute; left: 0; right: 0; top: 430px; display: flex; justify-content: center; gap: 36px; }
+.kisi { display: flex; flex-direction: column; align-items: center; width: 250px; }
+.kisi .daire { width: 200px; height: 200px; font-size: 92px; }
+.kisi .daire.ekle { background: rgb(255 255 255 / .14); color: #fff; font-weight: 400; }
+.kisi .ad { max-width: 100%; margin: 30px 0 26px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 34px; font-weight: 600; line-height: 1.25; color: var(--soluk); }
+.kisi.odak .daire { box-shadow: 0 0 0 8px #000, 0 0 0 14px #fff; }
+.kisi.odak .ad { color: #fff; }
+.kisi .dugme:not(.odak) { background: rgb(255 255 255 / .16); }
+.kisi-ekrani { padding: 96px; }
+.kisi-ekrani .form { width: 1000px; }
+.buyuk-kisi { position: absolute; right: 190px; top: 330px; width: 320px; }
+.buyuk-kisi .daire { width: 320px; height: 320px; font-size: 148px; }
+.noktalar { display: flex; gap: 18px; flex: 1; }
+.nokta { width: 40px; height: 40px; border-radius: 50%; }
+.nokta.secili { box-shadow: 0 0 0 4px #000, 0 0 0 8px #fff; }
+.satir.odak .nokta.secili { box-shadow: 0 0 0 4px #fff, 0 0 0 8px #000; }
 
 /* Yalnızca deneme derlemesinde */
 .olcum { position: absolute; z-index: 2; right: 60px; top: 130px; padding: 36px 44px; border-radius: 24px; background: #fff; color: #000; white-space: pre; }

@@ -345,7 +345,7 @@ async function run() {
     await page.waitForFunction(() => document.getElementById("app").innerText.includes("Filmler"));
     await key("up");
     await key("left");
-    for (const name of ["Ana sayfa", "Canlı TV", "Filmler", "Diziler", "Ara", "Ayarlar", "Ayarlar"]) {
+    for (const name of ["Ana sayfa", "Canlı TV", "Filmler", "Diziler", "Ara", "Ayarlar", "Profil: Profil 1", "Profil: Profil 1"]) {
       await focused(name);
       await key("right");
     }
@@ -1150,7 +1150,6 @@ async function run() {
     await key("back");
     await key("back");
     await tab(one, "Canlı TV");
-    await key("down");
     await focused("TRT 1");
     await tv(() => { window.tv.log.length = 0; window.tv.tracks = ["VIDEO", "AUDIO", "AUDIO"]; window.tv.languages = [, "tr", "eng"]; });
     await key("ok");
@@ -2816,9 +2815,176 @@ async function run() {
   /** Ana sayfadaki yarım filmin kalan süresi. */
   const place = (one) => one.page.evaluate(() => document.querySelector(".vitrin .ust-not").textContent);
   /** `work` sırasında yedeğe yazılmasını bekler. */
-  const saved = async (one, work) => {
-    await Promise.all([one.page.waitForResponse((reply) => reply.request().method() === "PUT" && reply.ok() && reply.url().includes("/tv/yedek/profil-")), work()]);
+  const saved = async (one, work, part = "profil-") => {
+    await Promise.all([one.page.waitForResponse((reply) => reply.request().method() === "PUT" && reply.ok() && reply.url().includes(`/tv/yedek/${part}`)), work()]);
   };
+
+  /** Üst menüden profil ekranını açar. */
+  async function toPeople(one) {
+    for (let i = 0; i < 12 && !(await one.page.evaluate(() => [...document.querySelectorAll(".menu .odak")].some((el) => el.checkVisibility()))); i++) await one.key("up");
+    for (let i = 0; i < 10; i++) await one.key("right");
+    await one.focused("Profil: ");
+    await one.key("ok");
+    await one.sees("Kim izliyor?");
+  }
+  /** Profil ekranındayken yeni profil ekler. */
+  async function addPerson(one, name, colors = 0) {
+    for (let i = 0; i < 6; i++) await one.key("right");
+    await one.focused("Profil ekle");
+    await one.key("ok");
+    await one.sees("Yeni profil");
+    await one.focused("Ad");
+    await one.page.fill(".ekran:not([hidden]) input", name);
+    await one.key("down");
+    await one.focused("Renk");
+    for (let i = 0; i < colors; i++) await one.key("right");
+    await one.key("down");
+    await one.focused("Kaydet");
+    await one.key("ok");
+    await one.sees("Kim izliyor?");
+  }
+
+  /** Profiller: eklenir, ayrı kayıt tutar, düzenlenir, silinir. */
+  async function people() {
+    const one = await atHome("kullanici", withPosters);
+    const { page, key, sees, focused, tv, playing, text, shot } = one;
+    const rows = () => page.evaluate(() => [...document.querySelectorAll(".ana .raf-adi")].map((el) => el.textContent));
+    await archived(one);
+    await toLive(one);
+    await focused("TRT 1");
+    await key("yellow");
+    await tab(one, "Filmler");
+    await key("down");
+    await key("ok");
+    await focused("Oynat");
+    await key("ok");
+    await filming(one, ".mp4");
+    await forward(one, 600);
+    await one.later(5_000);
+    await key("back");
+    await key("back");
+    await tab(one, "Ana sayfa");
+    await focused("Devam et");
+    assert.deepEqual(await rows(), ["İzlemeye devam et", "Favori kanallar", "Yeni filmler"]);
+    await shot("74-menude-profil");
+
+    await toPeople(one);
+    await focused("Profil 1");
+    await key("back");
+    await homeReady(one);
+    await toPeople(one);
+    await addPerson(one, "<img src=x>", 2);
+    await focused("<img src=x>"); // yeni eklenen seçili gelir, ad yalnızca metindir
+    assert.equal(await page.evaluate(() => document.querySelectorAll("#app img[src=x]").length), 0);
+    await shot("71-kim-izliyor");
+    await key("ok");
+    await homeReady(one);
+    await focused("Ayrıntılar");
+    assert.deepEqual(await rows(), ["Yeni filmler"]);
+    await toLive(one);
+    await focused("TRT 1");
+    assert.deepEqual(await favouriteNames(one), []);
+
+    // Yayın arkadayken profil değişince kapanır
+    await key("ok");
+    await playing("/1.m3u8");
+    await one.later(15_000); // izlendi sayılır
+    await key("back");
+    await toPeople(one);
+    await key("left");
+    await focused("Profil 1");
+    await key("ok");
+    await homeReady(one);
+    assert.equal(await tv(() => window.tv.state), "NONE");
+    await focused("Devam et");
+    assert.deepEqual((await rows()).slice(0, 2), ["İzlemeye devam et", "Favori kanallar"]);
+
+    // Yeniden açılınca son profil gelir
+    await toPeople(one);
+    await key("right");
+    await key("ok");
+    await homeReady(one);
+    await page.waitForTimeout(200);
+    await one.open();
+    await homeReady(one);
+    await focused("İzle"); // bu profilde yalnızca kanal izlenmişti
+
+    // Düzenleme ve silme
+    await toPeople(one);
+    await key("down");
+    await focused("Düzenle");
+    await key("ok");
+    await sees("Profili düzenle");
+    await page.fill(".ekran:not([hidden]) input", "Ayşe");
+    await key("down");
+    await key("left");
+    await shot("72-profil-duzenle");
+    await key("down");
+    await key("ok");
+    await focused("Düzenle");
+    await key("up");
+    await focused("Ayşe");
+    await key("down");
+    await key("ok");
+    for (let i = 0; i < 4; i++) await key("down");
+    await focused("Profili sil");
+    await key("ok");
+    await sees("Bu profilin favorileri ve kaldığı yerler silinir");
+    await focused("Vazgeç");
+    await key("ok");
+    await focused("Profili sil");
+    await key("ok");
+    await key("right");
+    await key("ok");
+    await focused("Profil 1");
+    assert.doesNotMatch(await text(), /Ayşe/);
+    await key("down");
+    await key("ok");
+    await sees("Profili düzenle");
+    assert.doesNotMatch(await text(), /Profili sil/); // son profil silinemez
+    await key("back");
+    for (const name of ["İki", "Üç", "Dört", "Beş"]) await addPerson(one, name);
+    for (let i = 0; i < 6; i++) await key("right");
+    await focused("Beş");
+    assert.doesNotMatch(await text(), /Profil ekle/);
+    await shot("73-bes-profil");
+    await key("back");
+    await homeReady(one);
+    await focused("Devam et");
+    await one.close();
+  }
+
+  /** Yeni kurulan TV'de yedekten iki profil gelirse hangisi olduğu sorulur. */
+  async function whoWatches() {
+    await mobile.erase();
+    const first = await newTv(out, { backup: true });
+    await first.open();
+    await first.approve("kullanici");
+    await homeReady(first);
+    await toPeople(first);
+    await addPerson(first, "Ayşe");
+    await saved(first, () => first.key("ok"), "ortak");
+    await homeReady(first);
+    await toLive(first);
+    await first.focused("TRT 1");
+    await first.key("yellow");
+    await saved(first, () => first.later(30_000));
+    await first.close();
+
+    const one = await newTv(out, { backup: true });
+    await one.open();
+    await one.approve("kullanici");
+    await one.sees("Kim izliyor?");
+    await one.key("back");
+    await one.sees("ViTV’den çıkılsın mı?");
+    await one.key("back");
+    await one.key("right");
+    await one.focused("Ayşe");
+    await one.key("ok");
+    await homeReady(one);
+    await one.sees("Favori kanallar");
+    await one.close();
+  }
 
   /** Yedek okunamadan yapılan değişiklik eskisini ezmez; sunucu yokken uygulama çalışır. */
   async function backupTroubles() {
@@ -2883,12 +3049,12 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   const first = chosen(wholeWay, lostAnswer);
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
+  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people);
   const mine = queue.splice(0).filter((_, i) => i % PARTS === PART - 1);
   queue.push(...mine);
   if (PART === PARTS) for (const trial of first) await timed(trial);
   // Yedek sunucuda tektir; bu denemeler başka TV yokken, sırayla koşar.
-  if (PART === 1) for (const trial of chosen(restoring, backupTroubles)) await timed(trial);
+  if (PART === 1) for (const trial of chosen(restoring, backupTroubles, whoWatches)) await timed(trial);
   await Promise.all([1, 2, 3].map(async () => {
     for (let trial = queue.shift(); trial; trial = queue.shift()) await timed(trial);
   }));

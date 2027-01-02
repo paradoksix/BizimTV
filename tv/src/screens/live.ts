@@ -5,7 +5,7 @@ import { make, type Screen } from "../navigation.ts";
 import type { Light, Pictures } from "../pictures.ts";
 import type { Listed } from "../viewer.ts";
 import { blankLogo, logoRows } from "./logo.ts";
-import { type Hint, hintBar, menu, tabItems, type Tabs } from "./menu.ts";
+import { type Hint, hintBar, menu, type Tab, tabItems, type Tabs } from "./menu.ts";
 import { programmeCard } from "./programme.ts";
 import { isTroubled, troubleItems, troubleText } from "./trouble.ts";
 
@@ -49,6 +49,8 @@ interface Deps {
 export interface LiveScreen extends Screen {
   /** Liste, favoriler ya da sorun değişti. Odak, kanalın kimliğiyle korunur. */
   update(): void;
+  /** Profil değişti; kategori ve odak baştan seçilir. */
+  reset(): void;
   /** Yalnızca yayının durumu değişti. */
   status(): void;
   /** Kanalı, açık listede yoksa kendi kategorisinde odaklar. `home`: her durumda kendi kategorisinde. */
@@ -91,8 +93,14 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
   /** Çizilmiş satırlar; yıldız ve oynuyor işareti üstlerinde değişir. */
   const drawn = new Map<HTMLElement, Channel>();
 
+  /** Menüden başka sekmeye geçildi. Arama ve hesap ekranından dönünce ise odak yerinde kalır. */
+  let left = false;
+  const leave = (tab: Tab) => {
+    left = tab !== "search";
+    tabs.go(tab);
+  };
   const top = menu([
-    ...tabItems("live", tabs, () => void (group && enter())),
+    ...tabItems("live", { ...tabs, go: leave }, () => void (group && enter())),
     ...troubleItems(view, onRetry, onChangeAccount),
   ]);
   const groupHost = make("kategoriler");
@@ -257,6 +265,10 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
   return {
     el,
     update,
+    reset: () => {
+      group = undefined;
+      update();
+    },
     status: () => {
       draw();
       // Arkadaki yayın kesilince zemin yeniden ışıktır.
@@ -292,6 +304,9 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
     shown: () => {
       top.tick();
       ticking = [setInterval(top.tick, 5_000), setInterval(() => told && void explain(told), 60_000)];
+      // Menüden başka sekmeye geçilmişti; dönünce odak listededir.
+      if (left && group) enter();
+      left = false;
       update();
       logos.settle();
     },
