@@ -4,7 +4,7 @@ import { LongList } from "../long-list.ts";
 import { type Action, CANCEL_KEYS, DONE_KEYS, make, type Screen } from "../navigation.ts";
 import type { Light, Pictures } from "../pictures.ts";
 import { blankLogo, logoRows } from "./logo.ts";
-import { menu } from "./menu.ts";
+import { menu, tabItems, type Tabs } from "./menu.ts";
 
 /** Aranabilen kanal ve kategorisinin adı. */
 export interface Result {
@@ -20,8 +20,7 @@ interface Deps {
   /** Arkada yayın sürüyorsa ışık çizilmez. */
   playing(): boolean;
   onOpen(channel: Channel): void;
-  /** Menüden kanal listesi istendi. */
-  onLive(): void;
+  tabs: Tabs;
 }
 
 export interface SearchScreen extends Screen {
@@ -36,7 +35,7 @@ const TYPING_MS = 200;
 const LOGO = { width: 108, height: 62 };
 
 /** Kanal arama. Gizli kategorilerde aranmaz. */
-export function searchScreen({ channels, pictures, light, playing, onOpen, onLive }: Deps): SearchScreen {
+export function searchScreen({ channels, pictures, light, playing, onOpen, tabs }: Deps): SearchScreen {
   let column: "menu" | "field" | "results" = "field";
   /** Yalın adlar ilk aramada çıkarılır; 20.000 kanalda zaman alır. */
   let all: Keyed<Result>[] | undefined;
@@ -52,10 +51,7 @@ export function searchScreen({ channels, pictures, light, playing, onOpen, onLiv
   input.setAttribute("aria-label", "Kanal ara");
   const field = make("arama", "", make("etiket", "Kanal ara"));
   field.append(input);
-  const top = menu([
-    { label: "Canlı TV", run: onLive },
-    { label: "Ara", current: true, run: () => type() },
-  ]);
+  const top = menu(tabItems("search", tabs, () => type()));
   const host = make("kanallar sonuclar");
   const none = make("liste-bos", "Bulunamadı. Gizli kategorilerde aranmadı.");
   const el = make("ekran ara", "", make("perde"), top.el, field, host, none);

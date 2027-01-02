@@ -73,6 +73,14 @@ export class Navigator {
     this.#enter();
   }
 
+  /** İlk ekranın üstündekilerin yerine geçer; sekme değiştikçe yığın büyümez. */
+  over(screen: Screen): void {
+    this.#leave();
+    this.#cut(1);
+    this.#stack.push(screen);
+    this.#enter();
+  }
+
   /** Bu sıradan sonrakileri kapatır. Aynı ekran altta da duruyorsa sayfada kalır, yalnızca gizlidir. */
   #cut(from: number): void {
     for (const { el } of this.#stack.splice(from)) if (!this.#stack.some((screen) => screen.el === el)) el.remove();

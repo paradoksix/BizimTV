@@ -2,7 +2,7 @@ import { fetchShelves } from "../../src/core/library.ts";
 import type { Channel, Source } from "../../src/core/types.ts";
 import { tvFetch } from "./library.ts";
 import { type Action, make } from "./navigation.ts";
-import { BadPicture, fetchPicture, Pictures } from "./pictures.ts";
+import { BadPicture, fetchPicture, fetchPoster, Pictures } from "./pictures.ts";
 import type { AvListener, AvPlay, Platform } from "./platform.ts";
 
 /**
@@ -174,7 +174,7 @@ export function installTrial({ press, channels, reopen, source }: Deps): void {
     const urls = [...new Set(shelves.flatMap(({ adult, titles }) => (adult ? [] : titles.flatMap(({ poster }) => poster ?? []))))].slice(0, posters * 2);
     // İki yol ayrı afişlerle ölçülür; ikincisi öncekinin önbelleğinden yararlanmasın.
     const half = Math.floor(urls.length / 2);
-    const pictures = new Pictures(fetchPicture, ({ bitmap }) => bitmap.close());
+    const pictures = new Pictures(fetchPoster, ({ bitmap }) => bitmap.close());
     const afisFetch = await load(urls.slice(0, half), (url) => pictures.want(url, 220, 330));
     const afisImg = await load(urls.slice(half), async (url) => {
       const image = new Image(220, 330);

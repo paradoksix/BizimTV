@@ -23,6 +23,34 @@ export interface Menu {
   tick(): void;
 }
 
+export type Tab = "live" | "movie" | "series" | "search";
+
+/** Sekmeler arası geçiş. */
+export interface Tabs {
+  /** Listesi olmayan tür menüde çıkmaz. */
+  offered(tab: Tab): boolean;
+  go(tab: Tab): void;
+}
+
+const TABS: [Tab, string][] = [["live", "Canlı TV"], ["movie", "Filmler"], ["series", "Diziler"], ["search", "Ara"]];
+
+/** Üst menünün sekmeleri. Açık sekmede OK ekranın içine döner. */
+export const tabItems = (current: Tab, tabs: Tabs, enter: () => void): MenuItem[] =>
+  TABS.map(([tab, label]) => ({
+    label,
+    current: tab === current,
+    shown: () => tab === current || tabs.offered(tab),
+    run: tab === current ? enter : () => tabs.go(tab),
+  }));
+
+/** TV'nin gönderebildiği renkli tuşun ne yaptığı. */
+export interface Hint {
+  color: "sari" | "mavi";
+  label: string;
+}
+
+export const hintBar = (hints: Hint[]): HTMLElement => make("ipuclari", "", ...hints.map(({ color, label }) => make("ipucu", "", make(`tus ${color}`), make("", label))));
+
 const clock = new Intl.DateTimeFormat("tr-TR", { hour: "2-digit", minute: "2-digit" });
 
 /** Ekranların ortak üst satırı: menü, durum ve saat. */

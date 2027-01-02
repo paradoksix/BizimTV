@@ -5,7 +5,7 @@ import { make, type Screen } from "../navigation.ts";
 import type { Light, Pictures } from "../pictures.ts";
 import type { Listed } from "../viewer.ts";
 import { blankLogo, logoRows } from "./logo.ts";
-import { menu } from "./menu.ts";
+import { type Hint, hintBar, menu, tabItems, type Tabs } from "./menu.ts";
 import { programmeCard } from "./programme.ts";
 
 /** Ekranın gösterdiği liste. `categories` yoksa hesap daha hiç okunamamıştır. */
@@ -33,8 +33,8 @@ interface Deps {
   isFavorite(channel: Channel): boolean;
   /** Süren program ve sonrakiler; bilgi yoksa boş. */
   programmes(channel: Channel): Promise<Programme[]>;
-  /** TV'nin gönderebildiği renkli tuşların ne yaptığı. */
-  hints: { color: "sari" | "mavi"; label: string }[];
+  tabs: Tabs;
+  hints: Hint[];
   onOpen(channel: Channel): void;
   /** Sarı tuş. Listede olmayan favori yalnızca çıkarılabilir. */
   onFavorite(entry: Listed): void;
@@ -75,7 +75,7 @@ const moment = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long",
 const keyOf = ({ name, channel }: Listed): string => channel?.id ?? `?${name}`;
 const same = (a: Listed[], b: Listed[]) => a.length === b.length && a.every(({ name, channel }, i) => name === b[i]!.name && channel === b[i]!.channel);
 
-export function liveScreen({ view, pictures, light, playing, current, isFavorite, programmes, hints, onOpen, onFavorite, onSearch, onRetry, onChangeAccount }: Deps): LiveScreen {
+export function liveScreen({ view, pictures, light, playing, current, isFavorite, programmes, tabs, hints, onOpen, onFavorite, onSearch, onRetry, onChangeAccount }: Deps): LiveScreen {
   let column: "menu" | "groups" | "channels" = "channels";
   let groups: Group[] = [];
   let group: Group | undefined;
@@ -88,8 +88,7 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
   const drawn = new Map<HTMLElement, Channel>();
 
   const top = menu([
-    { label: "Canlı TV", current: true, run: () => group && enter() },
-    { label: "Ara", shown: () => group !== undefined, run: onSearch },
+    ...tabItems("live", tabs, () => void (group && enter())),
     // İlk bağlantı sürerken yinelenecek bir şey yoktur ama hesap değiştirilebilir.
     { label: "Yeniden dene", action: true, shown: () => troubled() && !(!group && view().busy), run: onRetry },
     { label: "Hesabı değiştir", action: true, shown: () => troubled(), run: onChangeAccount },
@@ -98,7 +97,7 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
   const channelHost = make("kanallar");
   const empty = make("liste-bos");
   const programme = programmeCard();
-  const keys = make("ipuclari", "", ...hints.map(({ color, label }) => make("ipucu", "", make(`tus ${color}`), make("", label))));
+  const keys = hintBar(hints);
   const el = make("ekran canli", "", make("perde"), top.el, groupHost, channelHost, empty, programme.el, keys);
 
   const groupList = new LongList<Group>(groupHost, {

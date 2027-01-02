@@ -5,6 +5,7 @@ export class FakeElement {
   className = "";
   hidden = false;
   inert = false;
+  style: Record<string, string> = {};
   #text = "";
 
   get textContent(): string {

@@ -9,6 +9,8 @@ const RETRY_MS = 30_000;
 /** Logo diye verilen dev görsel TV'nin belleğini doldurmasın. Açılmış resim nokta başına 4 bayt tutar. */
 const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_PIXELS = 2048 * 2048;
+/** Afişler çoğunlukla 2.000×3.000'e, geniş görseller 4K'ya kadar gelir. */
+const MAX_POSTER_PIXELS = 3840 * 2160;
 
 /** Açılmış resim. `card`: kendi zemini olan kart; saydam logo değildir. */
 export interface Picture {
@@ -376,18 +378,39 @@ function cutLogo(full: ImageBitmap, side: number, ratio: number): { from: ImageB
   return { from: canvas, box: done.box, card: false };
 }
 
-/** Logoyu kutuda gösterileceği boyda verir; küçük resmi büyütmez. */
-export async function fetchPicture(url: string, width: number, height: number): Promise<Picture> {
+/** Dosyayı indirir ve boyunu söyler. */
+async function download(url: string, maxPixels: number): Promise<{ bytes: Uint8Array<ArrayBuffer>; width: number; height: number }> {
   const reply = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!reply.ok) throw reply.status >= 500 ? new Error() : new BadPicture("http");
   const bytes = await readAll(reply);
   // Küçük dosya çok büyük bir resme açılabilir; boyu açmadan önce bilinmelidir.
   const size = sizeOf(bytes);
   if (!size) throw new BadPicture("bicim");
-  if (size.width * size.height > MAX_PIXELS) throw new BadPicture("boy");
-  const full = await createImageBitmap(new Blob([bytes])).catch(() => {
+  if (size.width * size.height > maxPixels) throw new BadPicture("boy");
+  return { bytes, ...size };
+}
+
+const decode = (bytes: Uint8Array<ArrayBuffer>, options: ImageBitmapOptions = {}): Promise<ImageBitmap> =>
+  createImageBitmap(new Blob([bytes]), options).catch(() => {
     throw new BadPicture("bicim");
   });
+
+/** Afişi kırpmadan, en çok gösterileceği boyda verir. Küçük resim büyütülmez; ekranda kutuya yayılır. */
+export async function fetchPoster(url: string, width: number, height: number): Promise<Picture> {
+  const file = await download(url, MAX_POSTER_PIXELS);
+  const scale = Math.min(1, width / file.width, height / file.height);
+  const bitmap = await decode(file.bytes, {
+    resizeWidth: Math.max(1, Math.round(file.width * scale)),
+    resizeHeight: Math.max(1, Math.round(file.height * scale)),
+    resizeQuality: "medium",
+  });
+  return { bitmap, card: true };
+}
+
+/** Logoyu kutuda gösterileceği boyda verir; küçük resmi büyütmez. */
+export async function fetchPicture(url: string, width: number, height: number): Promise<Picture> {
+  const { bytes } = await download(url, MAX_PIXELS);
+  const full = await decode(bytes);
   try {
     const { from, box, card } = cutLogo(full, Math.max(width, height) > SMALL ? LARGE : SMALL, width / height);
     if (card && from === full && full.height > full.width) return { bitmap: drawCard(full, box, width, height), card };

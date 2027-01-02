@@ -1,22 +1,24 @@
 import { type ErrorCode, SourceError } from "../../src/core/errors.ts";
-import type { Channel, Fetch, Source } from "../../src/core/types.ts";
+import type { Channel, Fetch, Kind, Source, Title } from "../../src/core/types.ts";
 import { Broadcast } from "./broadcast.ts";
 import { reconnectingText, STALLED_TEXT } from "./messages.ts";
 import { Guide } from "./guide.ts";
 import { connect, Library, streams, tvFetch } from "./library.ts";
 import { actionOf, inField, KEYS, Navigator } from "./navigation.ts";
 import { acknowledge, newDeviceKey } from "./pairing.ts";
-import { fetchPicture, Light, Pictures } from "./pictures.ts";
+import { fetchPicture, fetchPoster, Light, Pictures } from "./pictures.ts";
 import { samsung } from "./platform.ts";
 import { liveScreen } from "./screens/live.ts";
 import { manualScreen } from "./screens/manual.ts";
+import type { Tabs } from "./screens/menu.ts";
 import { pairingScreen } from "./screens/pairing.ts";
 import { playerScreen } from "./screens/player.ts";
 import { searchScreen } from "./screens/search.ts";
+import { shelvesScreen } from "./screens/shelves.ts";
 import { installTrial, listenTo } from "./trial.ts";
 import type { Archive, LiveList, SavedAccount } from "./types.ts";
 import { indexedStore, type Store, Vault } from "./vault.ts";
-import { Viewer } from "./viewer.ts";
+import { type ListedTitle, Viewer } from "./viewer.ts";
 import { Zap } from "./zap.ts";
 
 const REFRESH_MS = 12 * 3_600_000;
@@ -56,6 +58,7 @@ async function main(): Promise<void> {
   const root = document.getElementById("app")!;
   const { vault, known } = await openVault();
   const pictures = new Pictures(fetchPicture, ({ bitmap }) => bitmap.close());
+  const posterPictures = new Pictures(fetchPoster, ({ bitmap }) => bitmap.close());
   const light = new Light(document.getElementById("isiklar")!);
 
   /** Kullanılan hesap. Yenisi gelince nesne de değişir; eskisinin geç biten işleri böyle ayrılır. */
@@ -74,8 +77,14 @@ async function main(): Promise<void> {
   const viewer = new Viewer(known.viewer, {
     now: Date.now,
     save: (data) => void vault.write("izleyen", data).catch(() => {}),
-    onChange: () => live.update(),
+    onChange: refreshed,
   });
+
+  /** Listeler, favoriler ya da kalınan yerler değişti. Açık olmayan raflar gösterilirken yenilenir. */
+  function refreshed(): void {
+    live.update();
+    for (const screen of [films, series]) if (!screen.el.hidden && screen.el.isConnected) screen.update();
+  }
 
   const single = () => account?.library?.account?.maxConnections === 1;
 
@@ -184,6 +193,47 @@ async function main(): Promise<void> {
   /** Oynatıcıyı öne getirir; liste onun üstünde açıldıysa ona dönülür. */
   const showPlayer = () => void (navigator.returnTo(full) || navigator.open(full));
 
+  const hints = [...(has("ColorF2Yellow") ? [{ color: "sari", label: "Favori" } as const] : []), ...(has("ColorF3Blue") ? [{ color: "mavi", label: "Ara" } as const] : [])];
+
+  const tabs: Tabs = {
+    offered: (tab) => (tab === "movie" || tab === "series" ? (account?.library?.shelves(tab).length ?? 0) > 0 : tab !== "search" || account?.library !== undefined),
+    go: (tab) => {
+      if (tab === "search") return search();
+      const screen = { live, movie: films, series }[tab];
+      if (!navigator.returnTo(screen)) navigator.over(screen);
+    },
+  };
+
+  function search(): void {
+    finder.ask();
+    navigator.open(finder);
+  }
+
+  function openTitle(title: Title): void {
+    void title;
+  }
+
+  const shelvesOf = (kind: Kind) => shelvesScreen({
+    kind,
+    tabs,
+    shelves: () => account?.library?.shelves(kind) ?? [],
+    continuing: () => viewer.continuing.filter((entry) => entry.kind === kind),
+    favorites: () => viewer.favoriteTitles(kind),
+    problem: () => account?.library?.archiveProblem(kind) ?? false,
+    pictures: posterPictures,
+    light,
+    playing: () => broadcast.state.kind === "playing",
+    placeOf: ({ title }) => title && viewer.progressOf(title),
+    isWatched: ({ title }) => title !== undefined && viewer.isWatched(title.id),
+    hints,
+    onOpen: openTitle,
+    onFavorite: (entry: ListedTitle) => void (entry.title ? viewer.toggleTitle(entry.title) : viewer.remove(entry)),
+    onSearch: search,
+    onRetry: () => account && void readArchive(account),
+  });
+  const films = shelvesOf("movie");
+  const series = shelvesOf("series");
+
   const finder = searchScreen({
     channels: () => account?.library?.categories.flatMap(({ name, channels }) => channels.map((channel) => ({ channel, category: name }))) ?? [],
     pictures,
@@ -195,7 +245,7 @@ async function main(): Promise<void> {
       watch(channel);
       showPlayer();
     },
-    onLive: () => navigator.back(),
+    tabs,
   });
 
   const live = liveScreen({
@@ -218,11 +268,9 @@ async function main(): Promise<void> {
     current: () => (broadcast.state.kind === "idle" || broadcast.state.kind === "stopped" ? undefined : broadcast.state.channel),
     isFavorite: (channel) => viewer.isFavorite(channel),
     programmes,
-    hints: [...(has("ColorF2Yellow") ? [{ color: "sari", label: "Favori" } as const] : []), ...(has("ColorF3Blue") ? [{ color: "mavi", label: "Ara" } as const] : [])],
-    onSearch: () => {
-      finder.ask();
-      navigator.open(finder);
-    },
+    tabs,
+    hints,
+    onSearch: search,
     onFavorite: (entry) => void (entry.channel ? viewer.toggle(entry.channel) : viewer.remove(entry)),
     onOpen: (channel) => {
       watch(channel);
@@ -267,7 +315,7 @@ async function main(): Promise<void> {
       onChange: () => {
         if (account !== mine) return;
         bind();
-        live.update();
+        refreshed();
       },
     });
     bind();

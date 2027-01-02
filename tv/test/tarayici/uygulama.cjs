@@ -1,7 +1,7 @@
 // ViTV'yi Chromium 120'de, yerel sunucu ve uydurma sağlayıcıyla, yalnızca kumanda tuşlarıyla kullanır.
 //   node tv/test/tarayici/uygulama.cjs     E2E_SHOTS=<klasör> ekran görüntülerini yazar
 const assert = require("node:assert/strict");
-const { mkdirSync, mkdtempSync } = require("node:fs");
+const { mkdirSync, mkdtempSync, readFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const jsQR = require("jsqr").default ?? require("jsqr");
@@ -10,9 +10,9 @@ const { finish, serve } = require("../../../test/e2e/sunucu.cjs");
 
 const SITE = "http://localhost:8811";
 const PANEL = "http://localhost:8812";
-const KEYS = { up: 38, down: 40, left: 37, right: 39, ok: 13, back: 10009, done: 65376, cancel: 65385, next: 427, previous: 428, list: 458, yellow: 405, blue: 406 };
+const KEYS = { red: 403, green: 404, up: 38, down: 40, left: 37, right: 39, ok: 13, back: 10009, done: 65376, cancel: 65385, next: 427, previous: 428, list: 458, yellow: 405, blue: 406 };
 /** Uygulama kaydetmezse TV'nin göndermediği tuşlar. */
-const NAMED = ["next", "previous", "list", "yellow", "blue"];
+const NAMED = ["next", "previous", "list", "red", "green", "yellow", "blue"];
 const SECRET = /\bparola\b|kullanici|localhost|8811|8812/;
 
 /** Ana Ekran tuşu uygulamaya gizlenme olayı olarak gelir. */
@@ -29,7 +29,9 @@ async function phone() {
     ? { method: "POST", headers: { "content-type": "application/json", origin: SITE, cookie }, body: JSON.stringify(body) }
     : { headers: { cookie } })).json();
   return {
-    send: (kod, username) => ask("gonder", { kod, kaynak: { kind: "xtream", server: PANEL, username, password: "parola" } }),
+    send: (kod, username) => ask("gonder", { kod, kaynak: username === "apisiz"
+      ? { kind: "m3u", url: `${PANEL}/get.php?username=apisiz&password=parola` }
+      : { kind: "xtream", server: PANEL, username, password: "parola" } }),
     backupOnly: (kod) => ask("gonder", { kod, yalnizYedek: true }),
     tvs: async () => (await ask("durum")).tvler,
   };
@@ -68,7 +70,7 @@ async function run() {
       await page.waitForFunction((value) => document.getElementById("app").innerText.includes(value), wanted).catch(async () => assert.fail(`ekranda yok: ${wanted}\n${await text()}`));
       if (!secret) assert.doesNotMatch(await text(), SECRET);
     };
-    const focus = () => page.evaluate(() => [...document.querySelectorAll(".odak")].filter((el) => el.checkVisibility() && !el.closest("[inert]")).map((el) => el.innerText.replace(/\s+/g, " ").trim()));
+    const focus = () => page.evaluate(() => [...document.querySelectorAll(".odak")].filter((el) => el.checkVisibility() && !el.closest("[inert]")).map((el) => (el.getAttribute("aria-label") ?? el.innerText).replace(/\s+/g, " ").trim()));
     const focused = async (wanted) => {
       for (let i = 0; i < 40; i++) {
         const now = await focus();
@@ -125,6 +127,152 @@ async function run() {
     await one.approve(username);
     await one.page.waitForSelector(".kanal").catch(async () => assert.fail(`liste gelmedi: ${await one.text()}`));
     return one;
+  }
+
+  /** Afişler sağlayıcının dışındaki bir adresten gelir; burada renkli bir kart döner. */
+  const withPosters = (page) => page.route("https://images.metahub.space/**", (route) => route.fulfill({ contentType: "image/png", body: readFileSync(join(__dirname, "../../../tv-deneme/ornek/afis.jpg")) }));
+  const header = (one) => one.page.evaluate(() => [...document.querySelectorAll(".ust-bilgi")].filter((el) => el.checkVisibility()).map((el) => el.innerText.replace(/\s+/g, " ").trim())[0]);
+  /** Film listesi kanallardan sonra gelir; menüdeki sekmeler o zaman tamamlanır. */
+  const archived = (one) => one.page.waitForFunction(() => document.getElementById("app").innerText.includes("Diziler"));
+  /** Üst menüden sekmeye geçer. Menüde değilse önce yukarı çıkar. */
+  async function tab(one, name) {
+    for (let i = 0; i < 12 && !(await one.page.evaluate(() => [...document.querySelectorAll(".menu .odak")].some((el) => el.checkVisibility()))); i++) await one.key("up");
+    for (let i = 0; i < 6; i++) await one.key("left");
+    for (let i = 0; i < 6 && !(await one.focus())[0]?.startsWith(name); i++) await one.key("right");
+    await one.focused(name);
+    await one.key("ok");
+  }
+
+  /** Filmler ve Diziler: raflar, üst bilgi, favori. */
+  async function shelves() {
+    const one = await linked("kullanici", withPosters);
+    const { page, key, sees, focused, text, shot } = one;
+    const rows = () => page.evaluate(() => [...document.querySelectorAll(".raf")].filter((el) => el.checkVisibility()).map((el) => el.querySelector(".raf-adi").textContent));
+    await focused("TRT 1");
+    await page.waitForFunction(() => document.getElementById("app").innerText.includes("Filmler"));
+    await key("up");
+    for (const name of ["Canlı TV", "Filmler", "Diziler", "Ara", "Ara"]) {
+      await focused(name);
+      await key("right");
+    }
+    await tab(one, "Filmler");
+    await focused("Yaşayan Ölülerin Gecesi (1968) [Altyazılı]");
+    assert.equal(await header(one), "Yaşayan Ölülerin Gecesi [Altyazılı] 1968 · Klasikler");
+    assert.deepEqual(await rows(), ["Klasikler", "Yerli"]);
+    assert.doesNotMatch(await text(), /Yetişkin|Gece Filmi/);
+    await page.waitForFunction(() => document.querySelectorAll(".afis canvas").length >= 2);
+    const box = await page.evaluate(() => { const [a, b] = [...document.querySelectorAll(".raf .afis")].map((el) => el.getBoundingClientRect()); return [a.width, a.height, b.left - a.right]; });
+    assert.deepEqual(box, [220, 330, 24]);
+    // Afiş kutuyu doldurur, kırpılmaz ve gösterileceği boyda çözülür
+    assert.deepEqual(await page.evaluate(() => { const canvas = document.querySelector(".afis canvas"); const [a, b] = [canvas, canvas.closest(".afis")].map((el) => el.getBoundingClientRect()); return [canvas.width, canvas.height, a.left - b.left, a.top - b.top, a.width, a.height]; }), [220, 330, 0, 0, 220, 330]);
+    await shot("30-filmler");
+
+    // Her raf yerini hatırlar; ilk rafta Yukarı menüye çıkar
+    await key("right");
+    await focused("Yaşayan Ölülerin Gecesi (1968) [TR Dublaj]");
+    await key("right"); // uçta durur
+    await key("down");
+    await focused("Yılsız Film");
+    await key("right");
+    await focused("Köyün Traktörü");
+    assert.equal(await page.evaluate(() => document.querySelector(".afis.odak").innerText.trim()), "Köyün Traktörü"); // afişi yok
+    await shot("31-afissiz");
+    await key("down");
+    await focused("Köyün Traktörü");
+    await key("up");
+    await focused("[TR Dublaj]");
+    await key("down");
+    await focused("Köyün Traktörü");
+    await key("up");
+    await key("up");
+    await focused("Filmler");
+    await key("down");
+    await focused("[TR Dublaj]");
+
+    // Sarı tuş: favoriler ilk raf olur, odak yerinde kalır
+    await key("yellow");
+    await focused("[TR Dublaj]");
+    assert.deepEqual(await rows(), ["Favoriler", "Klasikler", "Yerli"]);
+    await key("up");
+    await focused("[TR Dublaj]");
+    assert.match(await header(one), /Favoriler$/);
+    await shot("32-film-favori");
+    await key("yellow"); // tek favori çıkarılınca raf kalkar
+    assert.deepEqual(await rows(), ["Klasikler", "Yerli"]);
+    await focused("Yaşayan");
+    await key("yellow");
+
+    await key("back");
+    await focused("Filmler"); // listenin üst satırında kalınan yer
+    await tab(one, "Diziler");
+    await focused("Köy Günlükleri");
+    await key("right");
+    await focused("Pioneer One");
+    assert.equal(await header(one), "Pioneer One 2010 · Yerli");
+
+    // Film favorisi kapanıp açılınca durur, kanal favorilerine karışmaz
+    await one.open();
+    await focused("TRT 1");
+    await tab(one, "Filmler");
+    await focused("Yaşayan");
+    assert.match(await header(one), /Favoriler$/);
+    assert.doesNotMatch(await text(), SECRET);
+    await one.close();
+  }
+
+  /** M3U'da film ve dizi yoktur, menüde de görünmez. */
+  async function onlyChannels() {
+    const one = await linked("apisiz");
+    await one.focused("TRT 1");
+    await one.key("up");
+    await one.focused("Canlı TV");
+    await one.key("right");
+    await one.focused("Ara");
+    await one.page.waitForTimeout(300);
+    assert.doesNotMatch(await one.text(), /Filmler|Diziler/);
+    await one.close();
+  }
+
+  /** 4.000 filmlik arşivde hızlı gezinme. */
+  async function bigShelves() {
+    const one = await linked("buyuk-arsiv");
+    const { page, key, focused, tv, shot } = one;
+    const asked = new Set();
+    page.on("request", (request) => { const [, no] = /\/afis\/(\d+)\.jpg/.exec(request.url()) ?? []; if (no) asked.add(Number(no)); });
+    await page.waitForFunction(() => document.getElementById("app").innerText.includes("Filmler"));
+    await tab(one, "Filmler");
+    await focused("Uydurma Film 3961"); // ilk rafın en yenisi
+    await page.waitForFunction(() => document.querySelectorAll(".raf .afis canvas").length >= 16);
+    const first = new Set(asked);
+    asked.clear();
+    /** Basılı tutulur: kaydırma durmadan afiş istenmez. */
+    const hold = (keyCode, times) => tv(([code, count]) => {
+      for (let i = 0; i < count; i++) document.body.dispatchEvent(new KeyboardEvent("keydown", { keyCode: code, repeat: i > 0, bubbles: true, cancelable: true }));
+      return [document.querySelectorAll(".raf").length, Math.max(...[...document.querySelectorAll(".raf")].map((row) => row.querySelectorAll(".afis").length))];
+    }, [keyCode, times]);
+    let size = await hold(39, 60);
+    assert.ok(size[0] <= 3 && size[1] <= 12, `${size}`);
+    await focused(`Uydurma Film ${3961 - 60 * 40}`);
+    await page.waitForFunction(() => [...document.querySelectorAll(".raf .afis.odak canvas")].length === 1);
+    await page.waitForTimeout(200);
+    const near = [...asked].filter((no) => !first.has(no));
+    assert.ok(near.length > 0 && near.every((no) => Math.abs((3961 - no) / 40 - 60) <= 9), `${near}`);
+    size = await hold(40, 30);
+    assert.ok(size[0] <= 3 && size[1] <= 12, `${size}`);
+    await focused("Uydurma Film 3991");
+    await shot("33-buyuk-arsiv");
+
+    // Liste yenilenir ve yeni film gelir: odak kimliğiyle korunur
+    await key("right");
+    await focused("Uydurma Film 3951");
+    await page.route(/get_vod_streams/, async (route) => {
+      const films = await (await route.fetch()).json();
+      await route.fulfill({ json: [...films.filter(({ stream_id }) => stream_id !== 3991), { ...films[30], stream_id: 9001, name: "Yepyeni", added: "999999" }, { ...films[30], stream_id: 9002, name: "Yepyeni 2", added: "999998" }] });
+    });
+    await one.later(12 * 3_600_000);
+    await page.waitForFunction(() => [...document.querySelectorAll(".afis")].some((el) => el.getAttribute("aria-label") === "Yepyeni 2"));
+    await focused("Uydurma Film 3951");
+    await one.close();
   }
 
   /** Baştan sona: kod, telefon, liste, yayın, yeniden açılış. */
@@ -360,8 +508,11 @@ async function run() {
     await focused("Canlı TV");
     await key("left");
     await focused("Canlı TV");
-    await key("right");
-    await focused("Ara");
+    await archived(one);
+    for (const name of ["Filmler", "Diziler", "Ara"]) {
+      await key("right");
+      await focused(name);
+    }
     await key("down");
     await focused("Favoriler");
 
@@ -879,16 +1030,13 @@ async function run() {
     // Menüden; son yazılan durur
     for (let i = 0; i < 9; i++) await key("up");
     await focused("Canlı TV");
-    await key("right");
-    await focused("Ara");
-    await key("ok");
+    await tab(one, "Ara");
     assert.equal(await page.evaluate(() => document.activeElement.value), "yedek");
     await sees("Spor Yedek");
     await key("cancel");
     await key("up");
     await focused("Ara");
-    await key("left");
-    await key("ok");
+    await tab(one, "Canlı TV");
     await focused("Ara"); // listenin üst satırında kalınan yer
 
     // Favorilerdeki kanal da aramadan kendi kategorisiyle açılır
@@ -1478,7 +1626,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   for (const trial of chosen(wholeWay, lostAnswer)) await trial();
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
+  const queue = chosen(measures, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
   await Promise.all([1, 2, 3].map(async () => {
     for (let trial = queue.shift(); trial; trial = queue.shift()) await trial();
   }));
