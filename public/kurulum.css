@@ -52,6 +52,8 @@ h1 { margin: 0; font-size: 2rem; font-weight: 800; line-height: 1.1; letter-spac
 h2 { margin: 0 0 10px; font-size: 1.5rem; font-weight: 700; line-height: 1.2; letter-spacing: -.015em; }
 h3 { margin: 28px 0 8px; font-size: 1.125rem; font-weight: 700; line-height: 1.3; }
 p { margin: 0 0 14px; max-width: 66ch; text-wrap: pretty; }
+/* Öteki sayfaya götüren tek başına bağlantı; telefonda parmakla rahat basılsın. */
+.sayfa-yolu a { display: inline-block; padding: 12px 0; }
 .kucuk { color: var(--soluk); font-size: .875rem; font-weight: 400; }
 code { padding: 1px 5px; border-radius: 4px; background: var(--alan); font-size: .9em; }
 
