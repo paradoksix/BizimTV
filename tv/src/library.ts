@@ -34,17 +34,30 @@ function bounded(categories: Category[]): Category[] {
   return categories;
 }
 
-/** Fazlası alınmaz; raflar sırasıyla dolar. */
+/** Bir türün kayıtta tutabileceği karakter. Kayıt her açılışta çözülür; şişirilmiş bir liste uygulamayı açılmaz kılabilirdi. */
+const MAX_ARCHIVE = 10_000_000;
+/** Bir öğenin adı ve afişi dışında kapladığı yer. */
+const TITLE_SIZE = 60;
+/** Kimlik favorilerde ve kalınan yerlerde de saklanır. */
+const MAX_ID = 32;
+/** Uzun bir dizinin ayrıntısı da bunun çok altındadır. */
+const MAX_INFO_BYTES = 4 * 1024 * 1024;
+
+/** Fazlası alınmaz; raflar sırasıyla dolar. Yer yetmezse önce afişler, sonra filmler düşer. */
 function boundedShelves(shelves: Shelf[]): Shelf[] {
   let left = MAX_TITLES;
+  let room = MAX_ARCHIVE;
   for (const shelf of shelves) {
     shelf.name = shelf.name.slice(0, MAX_NAME);
-    shelf.titles = shelf.titles.slice(0, left);
-    left -= shelf.titles.length;
+    shelf.titles = shelf.titles.filter(({ id }) => id.length <= MAX_ID && left-- > 0);
     for (const title of shelf.titles) {
       title.name = title.name.slice(0, MAX_NAME);
       if (title.poster && title.poster.length > MAX_ADDRESS) delete title.poster;
     }
+    shelf.titles = shelf.titles.filter(({ id, name }) => (room -= TITLE_SIZE + id.length + name.length) >= 0);
+  }
+  for (const title of shelves.flatMap(({ titles }) => titles)) {
+    if (title.poster && (room -= title.poster.length + 12) < 0) delete title.poster;
   }
   return shelves.filter(({ titles }) => titles.length > 0);
 }
@@ -114,7 +127,7 @@ function boundedInfo({ plot, cast, genres, background, runtime, episodes, ...res
     ...(genres ? { genres: shortened(genres, MAX_GENRES) } : {}),
     ...(background && background.length <= MAX_ADDRESS ? { background } : {}),
     ...(runtime && runtime.length <= 20 ? { runtime } : {}),
-    ...(episodes ? { episodes: episodes.slice(0, MAX_EPISODES).map((episode) => ({ ...episode, title: episode.title.slice(0, MAX_NAME) })) } : {}),
+    ...(episodes ? { episodes: episodes.filter(({ id }) => id.length <= MAX_ID).slice(0, MAX_EPISODES).map((episode) => ({ ...episode, title: episode.title.slice(0, MAX_NAME) })) } : {}),
   };
 }
 
@@ -236,8 +249,10 @@ export class Library {
   }
 
   async #info(source: XtreamSource, id: string): Promise<Details> {
+    const { fetch } = this.#options;
+    const small: Fetch = Object.assign((url: string, init?: RequestInit) => fetch(url, init), { maxBytes: MAX_INFO_BYTES });
     try {
-      return boundedInfo(await (id.startsWith("f") ? fetchFilmInfo : fetchSeriesInfo)(source, id, this.#options.fetch));
+      return boundedInfo(await (id.startsWith("f") ? fetchFilmInfo : fetchSeriesInfo)(source, id, small));
     } catch (error) {
       throw error instanceof SourceError ? error : new SourceError("bad_response");
     }

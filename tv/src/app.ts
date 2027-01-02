@@ -26,7 +26,7 @@ import { preferred, type Track } from "./tracks.ts";
 import { installTrial, listenTo } from "./trial.ts";
 import type { Archive, LiveList, SavedAccount, TvSettings } from "./types.ts";
 import { indexedStore, type Store, Vault } from "./vault.ts";
-import { type Continued, isDone, type ListedTitle, nextEpisode, resumePoint, Viewer } from "./viewer.ts";
+import { type Continued, findEpisode, isDone, type ListedTitle, nextEpisode, resumePoint, Viewer } from "./viewer.ts";
 import { Zap } from "./zap.ts";
 
 const REFRESH_MS = 12 * 3_600_000;
@@ -125,8 +125,7 @@ async function main(): Promise<void> {
     },
     single,
     onState: (state) => {
-      document.body.classList.toggle("oynuyor", state.kind === "playing");
-      awake(state.kind === "opening" || state.kind === "playing" || (state.kind === "reconnecting" && !state.offline));
+      showPicture();
       if (state.kind === "playing" && !sounding) {
         const track = preferred(broadcast.audio(), settings.audio);
         if (track) broadcast.select(track);
@@ -152,9 +151,15 @@ async function main(): Promise<void> {
     keepSettings({ shape });
   };
 
-  /** İnternet beklenirken, duraklayınca ve durunca ekranda sabit yazı kalır; ekran koruyucu açılsın. */
-  function awake(on: boolean): void {
-    if (on !== saverOff) platform.screenSaver(!(saverOff = on));
+  /**
+   * Görüntü sayfanın altındadır, oynarken zemin saydamdır. İnternet beklenirken, duraklayınca ve durunca ekranda
+   * sabit yazı kalır; ekran koruyucu açılsın. İki oynatıcıya birlikte bakılır: biri kapanırken öteki oynuyor olabilir.
+   */
+  function showPicture(): void {
+    const states = [broadcast.state, film.state];
+    document.body.classList.toggle("oynuyor", states.some(({ kind }) => kind === "playing"));
+    const awake = states.some((state) => state.kind === "opening" || (state.kind === "playing" && !("paused" in state && state.paused)) || (state.kind === "reconnecting" && !state.offline));
+    if (awake !== saverOff) platform.screenSaver(!(saverOff = awake));
   }
 
   /** Yayın listenin arkasındayken söylenecek olan. */
@@ -254,8 +259,7 @@ async function main(): Promise<void> {
     probe,
     single,
     onState: (state) => {
-      document.body.classList.toggle("oynuyor", state.kind === "playing");
-      awake(state.kind === "opening" || (state.kind === "playing" && !state.paused) || (state.kind === "reconnecting" && !state.offline));
+      showPicture();
       if (state.kind === "playing" && fresh) {
         fresh = false;
         speak();
@@ -302,7 +306,10 @@ async function main(): Promise<void> {
     onSeek: (ms) => film.seekBy(ms),
     onRetry: () => film.retry(),
     onLeave: () => navigator.back(),
-    onHidden: () => film.close(),
+    onHidden: () => {
+      film.close();
+      watching = undefined;
+    },
     onFavorite: () => viewer.toggleTitle(watching!.title),
     shape: () => settings.shape ?? "auto",
     onShape,
@@ -338,7 +345,14 @@ async function main(): Promise<void> {
     broadcast.close();
     film.close();
     const mine: NonNullable<typeof watching> = (watching = { title, picked, ...(episode ? { episode } : {}) });
-    if (episode) void library.info(title).then(({ episodes = [] }) => (mine.next = { episode: nextEpisode(episodes, episode) }), () => {});
+    if (episode) void library.info(title).then(({ episodes = [] }) => {
+      const now = findEpisode(episodes, episode);
+      // Bölüm listede yoksa son bölüm olduğu da bilinemez.
+      if (!now || watching !== mine) return;
+      // Kayıttaki dosya numarası eskimiş: aynı bölüm yeni numarasıyla açılır.
+      if (now.id !== episode.id) return play(title, from, now, picked);
+      mine.next = { episode: nextEpisode(episodes, now) };
+    }, () => {});
     fresh = true;
     const { name } = titleParts({ name: title.name, title, kind: episode ? "series" : "movie" });
     theatre.show({
@@ -460,10 +474,11 @@ async function main(): Promise<void> {
     if (!title) return;
     const { episode, ms } = progress;
     if (!episode) return play(title, ms);
-    if (!isDone(progress)) return play(title, ms, { ...episode, title: "" });
+    if (!isDone(progress) && episode.id) return play(title, ms, { ...episode, title: "" });
+    const mine = account;
     const point = await account?.library?.info(title).then(({ episodes = [] }) => resumePoint(episodes, progress), () => undefined);
-    // Beklerken başka ekrana geçilmiş olabilir.
-    if (home.el.hidden) return;
+    // Beklerken başka ekrana geçilmiş, hesap değişmiş ya da Ana Ekran'a çıkılmış olabilir.
+    if (home.el.hidden || document.hidden || account !== mine) return;
     if (point) play(title, point.from, point.episode);
     else openTitle(title);
   }

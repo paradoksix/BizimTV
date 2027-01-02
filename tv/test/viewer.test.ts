@@ -373,3 +373,18 @@ test("devam: kalınan bölüm kaldığı yerden, bitmişse sıradaki baştan", (
   expect(at(20, { ...EP, id: "500", season: 4 })).toBeUndefined();
   expect(resumePoint(all, { ms: 1, total: 2 })).toBeUndefined();
 });
+
+test("başka hesapta kalınan bölümün dosya numarası geçmez; sezon ve bölümle bulunur", () => {
+  bindAll();
+  viewer.saveProgress(DIZI, 20 * MIN, 50 * MIN, EP);
+  expect(viewer.progressOf(DIZI)!.episode!.id).toBe("99");
+  const theirs = series(70, "Dizi A");
+  bindAll([shelf("dyerli", theirs)], [], other);
+  for (const progress of [viewer.progressOf(theirs)!, viewer.continuing[0]!.progress]) {
+    expect(progress.episode).toEqual({ ...EP, id: "" });
+    // 99 numarası orada başka bölümdür
+    expect(resumePoint([ep("99", 4, 9), ep("5", 1, 2)], progress)?.episode.id).toBe("5");
+  }
+  bindAll();
+  expect(viewer.progressOf(DIZI)!.episode!.id).toBe("99");
+});

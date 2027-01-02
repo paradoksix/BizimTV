@@ -113,7 +113,7 @@ export function posters({ pictures, light, placeOf, isWatched, lit }: Deps): Pos
       settling = setTimeout(() => {
         // Işık ve seçili raf önce gelir.
         void glow();
-        const waiting = [...bare].filter(([el]) => el.parentNode || !bare.delete(el));
+        const waiting = [...bare].filter(([el]) => el.isConnected || !bare.delete(el));
         const here = (el: HTMLElement) => (el.closest(".raf")?.querySelector(".odak") ? 0 : 1);
         for (const [el, one] of waiting.sort(([a], [b]) => here(a) - here(b))) void fill(el, one);
       }, SETTLE_MS);

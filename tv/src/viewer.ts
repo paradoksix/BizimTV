@@ -209,13 +209,19 @@ export class Viewer {
   }
 
   progressOf(title: Title): Progress | undefined {
-    return this.#places.get(title.id);
+    const place = this.#places.get(title.id);
+    return place && this.#own(place);
+  }
+
+  /** Dosya numarası yalnızca kendi hesabında geçerlidir; başkasında ilgisiz bir dosyayı açardı. */
+  #own(place: Progress): Progress {
+    return place.episode && place.account !== this.#account ? { ...place, episode: { ...place.episode, id: "" } } : place;
   }
 
   /** En yenisi başta. */
   get continuing(): Continued[] {
     return this.#data.progress
-      .flatMap((mark) => (mark.over ? [] : this.#listedTitle(mark).map((entry) => Object.assign(entry, { progress: mark }))))
+      .flatMap((mark) => (mark.over ? [] : this.#listedTitle(mark).map((entry) => Object.assign(entry, { progress: this.#own(mark) }))))
       .reverse();
   }
 

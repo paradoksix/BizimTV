@@ -265,11 +265,53 @@ test("bellekte en çok 50 ayrıntı durur", async () => {
 test("ayrıntının metinleri sınırlıdır", async () => {
   const long = "A".repeat(50_000);
   const f: Fetch = async () => Response.json({
-    info: { plot: long, cast: Array(500).fill("Oyuncu").join(","), genre: Array(50).fill(long).join(","), duration: long, backdrop_path: `http://a.example/${long}` },
-    episodes: { 1: Array.from({ length: 6_000 }, (_, i) => ({ id: i, episode_num: i + 1, title: long.slice(0, 1_000) })) },
+    info: { plot: long, cast: Array(500).fill("Oyuncu").join(","), genre: Array(20).fill(long).join(","), duration: long, backdrop_path: `http://a.example/${long}` },
+    episodes: { 1: Array.from({ length: 6_000 }, (_, i) => ({ id: i, episode_num: i + 1, title: long.slice(0, 300) })) },
   });
   const { one } = library(xtream(), f);
   const info = await one.info(dizi1);
   expect([info.plot!.length, info.cast!.length, info.genres!.length, info.genres![0]!.length, info.runtime, info.background]).toEqual([2_000, 20, 10, 200, undefined, undefined]);
   expect([info.episodes!.length, info.episodes![0]!.title.length]).toEqual([5_000, 200]);
+});
+
+test("saklanan arşivin bütünü sınırlıdır: önce afişler, sonra filmler düşer", async () => {
+  const serve = (count: number, name: string, poster: string): Fetch => async (url, init) => {
+    const action = new URL(url).searchParams.get("action");
+    if (action === "get_vod_categories") return Response.json([{ category_id: "1", category_name: "A" }]);
+    if (action === "get_vod_streams") return Response.json(Array.from({ length: count }, (_, i) => ({ stream_id: i, name, category_id: "1", stream_icon: poster })));
+    return viaPanel(url, init);
+  };
+  const read = async (f: Fetch) => {
+    const { one, archives } = library(xtream(), Object.assign(f, { maxBytes: 64 * 1024 * 1024 }));
+    await one.refreshArchive();
+    const titles = one.shelves("movie").flatMap((shelf) => shelf.titles);
+    return { size: JSON.stringify(archives[0]).length, titles: titles.length, posters: titles.filter(({ poster }) => poster).length };
+  };
+  const wide = await read(serve(20_000, "Film", `http://afis.example/${"a".repeat(2_000)}`));
+  expect(wide.titles).toBe(20_000);
+  expect(wide.posters).toBeGreaterThan(1_000);
+  expect(wide.size).toBeLessThan(11_000_000);
+  const long = await read(serve(90_000, "A".repeat(200), ""));
+  expect(long.size).toBeLessThan(11_000_000);
+  expect(long.titles).toBeGreaterThan(30_000);
+  // Olağan büyük arşiv olduğu gibi kalır
+  expect(await read(serve(40_000, "Uydurma Film (2001)", "http://afis.example/w500/abcdefghijklmnopqrstuvwxyz.jpg"))).toMatchObject({ titles: 40_000, posters: 40_000 });
+});
+
+test("aşırı uzun kimlik alınmaz, çok büyük ayrıntı okunmaz", async () => {
+  const id = "9".repeat(1_000);
+  let pad = "";
+  const f: Fetch = async (url, init) => {
+    const action = new URL(url).searchParams.get("action");
+    if (action === "get_vod_categories") return Response.json([{ category_id: "1", category_name: "A" }]);
+    if (action === "get_vod_streams") return Response.json([{ stream_id: id, name: "Uzun", category_id: "1" }, { stream_id: 5, name: "Kısa", category_id: "1" }]);
+    if (action === "get_series_info") return Response.json({ pad, episodes: { 1: [{ id, episode_num: 1 }, { id: 7, episode_num: 2 }] } });
+    return viaPanel(url, init);
+  };
+  const { one } = library(xtream(), Object.assign(f, { maxBytes: 64 * 1024 * 1024 }));
+  await one.refreshArchive();
+  expect(one.shelves("movie").flatMap(({ titles }) => titles.map(({ name }) => name))).toEqual(["Kısa"]);
+  expect((await one.info(dizi1)).episodes!.map((episode) => episode.id)).toEqual(["7"]);
+  pad = "A".repeat(5 * 1024 * 1024);
+  await expect(one.info({ ...dizi1, id: "d2" })).rejects.toMatchObject({ code: "too_large" });
 });

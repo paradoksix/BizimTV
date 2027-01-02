@@ -810,6 +810,127 @@ async function run() {
     await one.close();
   }
 
+  /** Kalınan yerin kimliği: izlenen film, okunamayan ve yeniden numaralanan bölümler, başka hesap, gizlenen uygulama. */
+  async function places() {
+    const one = await atHome("kullanici", withPosters);
+    const { page, key, sees, focused, tv, playing, later, text } = one;
+    const opened = () => tv(() => window.tv.opened.length);
+    await archived(one);
+    // İzlendi denen film, sonra kanal açılınca "devam et"e dönmez
+    await tab(one, "Filmler");
+    await key("ok");
+    await focused("Oynat");
+    await key("ok");
+    await filming(one, ".mp4");
+    await forward(one, 80);
+    await key("back");
+    await key("back");
+    await focused("Devam et");
+    for (let i = 0; i < 3; i++) await key("right");
+    await focused("İzlendi");
+    await key("ok");
+    await key("back");
+    await tab(one, "Canlı TV");
+    await focused("TRT 1");
+    await key("ok");
+    await playing("/1.m3u8");
+    await key("back");
+    await tab(one, "Ana sayfa");
+    await focused("Ayrıntılar");
+    assert.doesNotMatch(await text(), /İzlemeye devam et/);
+
+    // Bölümler boş gelirse son bölüm sanılmaz; dizi "devam et"te kalır
+    let reply = [];
+    await page.route(/get_series_info/, (route) => route.fulfill({ json: typeof reply === "function" ? reply(route.request().url()) : reply }));
+    const numbered = (...ids) => ({ episodes: { 1: ids.map((id, i) => ({ id, episode_num: i + 1, title: `Bölüm ${i + 1}`, container_extension: "mp4" })) } });
+    reply = numbered("101", "102");
+    await tab(one, "Diziler");
+    await key("right");
+    await key("ok");
+    await focused("1 Bölüm 1");
+    await key("ok");
+    await filming(one, "/101.mp4");
+    await forward(one, 1_200);
+    await key("back");
+    await key("back");
+    await key("back");
+    await key("back");
+    await focused("Devam et");
+    await later(20 * 60_000);
+    reply = [];
+    await key("ok");
+    await filming(one, "/101.mp4");
+    await forward(one, 6_200);
+    await tv(() => window.tv.end());
+    await homeReady(one);
+    await focused("Devam et");
+    await sees("Sıradaki bölüm");
+
+    // Sıradaki sorulurken Ana Ekran'a çıkılırsa kimse yokken açılmaz
+    await later(20 * 60_000);
+    let release;
+    const held = new Promise((resolve) => (release = resolve));
+    const slow = async (route) => { await held; await route.fulfill({ json: numbered("101", "102") }); };
+    await page.route(/get_series_info/, slow);
+    let count = await opened();
+    await key("ok");
+    await hide(tv, true);
+    release();
+    await page.waitForTimeout(300);
+    assert.equal(await opened(), count);
+    await hide(tv, false);
+    await page.unroute(/get_series_info/, slow);
+    await focused("Devam et");
+
+    // Sağlayıcı dosyaları yeniden numaralamış: doğru bölüm, kaldığı yerden; önce ayrıntıdan, sonra ana sayfadan
+    await key("ok");
+    await filming(one, "/102.mp4");
+    await forward(one, 1_200);
+    await key("back");
+    await key("back");
+    await focused("Devam et");
+    await later(20 * 60_000);
+    reply = numbered("9001", "9002");
+    await tab(one, "Diziler");
+    await key("ok");
+    await focused("2 Bölüm 2");
+    await key("ok");
+    await filming(one, "/9002.mp4");
+    assert.ok(await tv(() => Math.abs(window.tv.time - 1_200_000) < 20_000));
+    await later(30_000);
+    await key("back");
+    await key("back");
+    await key("back");
+    await focused("Devam et");
+    await later(20 * 60_000);
+    reply = numbered("9101", "9102");
+    await key("ok");
+    await filming(one, "/9102.mp4");
+    assert.ok(await tv(() => Math.abs(window.tv.time - 1_200_000) < 60_000));
+    await key("back");
+    await homeReady(one);
+
+    // Başka hesap: eski hesabın dosya numarası hiç istenmez
+    const refused = (route) => route.fulfill({ json: { user_info: { auth: 0 } } });
+    await page.route(/player_api\.php\?username=kullanici/, refused);
+    await later(12 * 3_600_000);
+    await sees("Kullanıcı adı ya da şifre yanlış");
+    await key("up");
+    await key("right");
+    await focused("Hesabı değiştir");
+    await key("ok");
+    reply = numbered("77", "78");
+    await one.approve("genis-arsiv");
+    await homeReady(one);
+    await archived(one);
+    await focused("Devam et");
+    count = await opened();
+    await key("ok");
+    await filming(one, "/series/genis-arsiv/parola/78.mp4");
+    assert.equal(await opened(), count + 1);
+    await one.close();
+  }
+
   /** Açılmayan ve sessiz film; tek sesli ve altyazısız filmde düğmeler; canlı yayında ses seçimi. */
   async function filmTroubles() {
     const one = await linked("kullanici", withPosters);
@@ -931,10 +1052,14 @@ async function run() {
     await page.waitForTimeout(200);
     const near = [...asked].filter((no) => !first.has(no));
     assert.ok(near.length > 0 && near.every((no) => Math.abs((3961 - no) / 40 - 60) <= 9), `${near}`);
+    asked.clear();
     size = await hold(40, 30);
     assert.ok(size[0] <= 3 && size[1] <= 12, `${size}`);
     await focused("Uydurma Film 3991");
     await shot("33-buyuk-arsiv");
+    // Geçilen rafların afişleri istenmez
+    await page.waitForTimeout(600);
+    assert.ok(asked.size > 0 && asked.size <= 36, `istenen afiş: ${asked.size}`);
 
     // Liste yenilenir ve yeni film gelir: odak kimliğiyle korunur
     await key("right");
@@ -1031,6 +1156,8 @@ async function run() {
     await key("ok");
     await page.waitForFunction(() => !document.querySelector(".kanal")?.checkVisibility());
     assert.equal(await tv(() => window.tv.opened.length), 1);
+    // Görüntü hâlâ görünür: zemin saydam, ekran koruyucu kapalı
+    assert.deepEqual(await tv(() => [window.tv.state, document.body.classList.contains("oynuyor"), window.tv.saver.at(-1)]), ["PLAYING", true, 0]);
 
     // Kopan yayın kendisi döner; art arda üçüncü erken kopuşta nedeni yazar
     await tv(() => window.tv.cut());
@@ -2417,7 +2544,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   const first = chosen(wholeWay, lostAnswer);
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
+  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
   const mine = queue.splice(0).filter((_, i) => i % PARTS === PART - 1);
   queue.push(...mine);
   if (PART === PARTS) for (const trial of first) await timed(trial);

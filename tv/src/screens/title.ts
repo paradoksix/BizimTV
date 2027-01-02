@@ -4,7 +4,7 @@ import { LongList } from "../long-list.ts";
 import { make, type Screen } from "../navigation.ts";
 import type { Light, Pictures } from "../pictures.ts";
 import type { EpisodeRef, Progress } from "../types.ts";
-import { inOrder, isDone, resumePoint } from "../viewer.ts";
+import { findEpisode, inOrder, isDone, resumePoint } from "../viewer.ts";
 import { POSTER, titleParts, wideImage } from "./poster.ts";
 
 export type Details = Info & { episodes?: Episode[] };
@@ -81,6 +81,11 @@ export function titleScreen(deps: Deps): Screen & { update(): void } {
     const progress = deps.progress();
     return progress && !isDone(progress) ? progress : undefined;
   };
+  /** Yarım kalan bölümün bugünkü karşılığı; dosya numarası değişmiş olabilir. */
+  const begun = () => {
+    const { episode } = place() ?? {};
+    return episode && findEpisode(episodes, episode);
+  };
   const button = (el: HTMLElement, shown: () => boolean, run: () => void): Button => ({ el, shown, run });
   const buttons: Button[] = [
     button(make("dugme buyuk", "", make("", "Devam et"), left), () => !series && place() !== undefined, () => deps.onPlay(place()!.ms)),
@@ -103,7 +108,7 @@ export function titleScreen(deps: Deps): Screen & { update(): void } {
   function drawEpisode(episode: Episode): HTMLElement {
     const row = make("bolum", "", make("no", String(episode.episode)), make("ad", episode.title || `${episode.episode}. bölüm`));
     const progress = place();
-    if (progress?.episode?.id === episode.id && progress.total > 0) {
+    if (progress && progress.total > 0 && begun() === episode) {
       const filled = make("ilerleme-dolu");
       filled.style.transform = `scaleX(${Math.min(1, progress.ms / progress.total).toFixed(3)})`;
       row.append(make("ilerleme", "", filled));
@@ -146,7 +151,7 @@ export function titleScreen(deps: Deps): Screen & { update(): void } {
   function settle(): void {
     if (episodes.length === 0) return;
     const progress = deps.progress();
-    const next = (progress && resumePoint(episodes, progress)?.episode) ?? (progress?.episode && episodes.find(({ id }) => id === progress.episode!.id));
+    const next = (progress && resumePoint(episodes, progress)?.episode) ?? (progress?.episode && findEpisode(episodes, progress.episode));
     open(next ?? episodes.find(({ season }) => season > 0) ?? episodes[0]!);
   }
 
@@ -210,8 +215,7 @@ export function titleScreen(deps: Deps): Screen & { update(): void } {
         if (action === "right" || action === "ok") column = "episodes";
       } else if (action === "ok") {
         const episode = episodeList.item!;
-        const progress = place();
-        deps.onPlay(progress?.episode?.id === episode.id ? progress.ms : 0, episode);
+        deps.onPlay(begun() === episode ? place()!.ms : 0, episode);
         return true;
       }
       draw();

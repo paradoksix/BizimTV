@@ -140,6 +140,8 @@ export class Film {
 
   close(): void {
     this.#asleep = false;
+    // Her kanal açılışı filmi kapatır; kapalı film canlı yayının ekranına karışmaz.
+    if (this.#state.kind === "idle") return;
     this.#shut();
     this.#set({ kind: "idle" });
   }
@@ -197,6 +199,7 @@ export class Film {
   /** Yerini yazar ve bağlantıyı kapatır. */
   #shut(): void {
     this.#place();
+    this.#played = false;
     clearTimeout(this.#gathering);
     this.#gathering = undefined;
     this.#clear();

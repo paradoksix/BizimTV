@@ -401,3 +401,18 @@ test("seçili ses izi bilinir; zaten çalan iz yeniden seçilmez", () => {
   expect(since(() => film.select(english))).toEqual(["select AUDIO 1"]);
   expect(film.chosen("AUDIO")?.index).toBe(1);
 });
+
+test("kapalı filmi yeniden kapatmak bir şey bildirmez, eski yerini bir daha yazmaz", async () => {
+  plays(10 * MIN);
+  await runs(3);
+  film.close();
+  const [count, kinds] = [places.length, states.length];
+  film.close();
+  expect([places.length, states.length]).toEqual([count, kinds]);
+  // Ana Ekran'dayken kapatılan film dönünce açılmaz
+  plays(10 * MIN);
+  film.sleep();
+  film.close();
+  film.wake();
+  expect([av.opened.length, av.state]).toEqual([2, "NONE"]);
+});

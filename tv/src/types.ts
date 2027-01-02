@@ -29,7 +29,7 @@ export interface Mark {
 }
 
 export interface EpisodeRef {
-  /** Dosyanın numarası. */
+  /** Dosyanın numarası. Kayıt başka hesaptansa boş verilir. */
   id: string;
   season: number;
   episode: number;
