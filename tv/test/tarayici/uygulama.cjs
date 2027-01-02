@@ -220,6 +220,147 @@ async function run() {
     await one.close();
   }
 
+  /** Film ve dizi ayrıntısı. */
+  async function details() {
+    const one = await linked("kullanici", withPosters);
+    const { page, key, sees, focused, text, shot } = one;
+    /** Kumanda düğmelerinin yazıları. */
+    const buttons = () => page.evaluate(() => [...document.querySelectorAll(".ayrinti .dugme")].filter((el) => el.checkVisibility()).map((el) => el.innerText.trim()));
+    await archived(one);
+    await tab(one, "Filmler");
+    await key("down");
+    await key("right");
+    await focused("Köyün Traktörü");
+    await key("ok");
+    await focused("Oynat");
+    await sees("Bir köy, bir traktör.");
+    await sees("2016 · Komedi, Dram");
+    await sees("Uydurma Oyuncu, Öteki Oyuncu");
+    assert.deepEqual(await buttons(), ["Oynat", "Favori", "İzlendi"]);
+    await page.waitForSelector(".genis canvas");
+    await shot("34-film-ayrinti");
+    // Favori ve izlendi; raflarda da görünür
+    await key("right");
+    await focused("Favori");
+    await key("ok");
+    await key("right");
+    await focused("İzlendi");
+    await key("ok");
+    await key("right");
+    await focused("İzlendi");
+    assert.equal(await page.evaluate(() => document.querySelectorAll(".ayrinti .dolu").length), 2);
+    await key("back");
+    await focused("Köyün Traktörü");
+    assert.equal(await page.evaluate(() => document.querySelectorAll(".afis.odak .izlendi").length), 1);
+    assert.equal(await page.evaluate(() => document.querySelectorAll("canvas").length < 20), true);
+    await key("up");
+    await key("up");
+    assert.match(await header(one), /Favoriler$/);
+    await shot("35-izlendi");
+
+    // Dizi: sezon ve bölümler, ilk odak ilk bölüm
+    await tab(one, "Diziler");
+    await key("right");
+    await focused("Pioneer One");
+    await key("ok");
+    await focused("1 Earthfall");
+    await key("down");
+    await focused("2 The Man From Mars");
+    await key("down");
+    await focused("2 The Man From Mars");
+    await key("left");
+    await focused("1. sezon");
+    await key("up");
+    await focused("Favori");
+    await key("down");
+    await focused("2 The Man From Mars"); // kaldığı satır
+    await shot("36-dizi");
+    await key("back");
+
+    // Ayrıntı okunamaz: filmde oynatılır, dizide neden yazar ve yeniden denenir
+    const broken = (route) => route.fulfill({ status: 500 });
+    await page.route(/get_(vod|series)_info/, broken);
+    await focused("Pioneer One");
+    await key("left");
+    await key("ok");
+    await sees("Bölümler okunamadı");
+    await focused("Yeniden dene");
+    await shot("37-bolum-yok");
+    await page.unroute(/get_(vod|series)_info/, broken);
+    await key("ok");
+    await focused("1 Sabah");
+    await key("back");
+    await page.route(/get_(vod|series)_info/, broken);
+    await tab(one, "Filmler");
+    await key("down");
+    await focused("Yaşayan");
+    await key("ok");
+    await focused("Oynat");
+    await sees("Yaşayan Ölülerin Gecesi");
+    await sees("1968");
+    await key("back");
+    await page.unrouteAll();
+
+    // Bölümü olmayan dizi; ad metin olarak kalır
+    const evil = "<img src=x onerror=window.bozuldu=1>";
+    await one.later(20 * 60_000); // bilinen ayrıntılar eskir
+    await page.route(/get_series_info/, (route) => route.fulfill({ json: [] }));
+    await tab(one, "Diziler");
+    await key("ok");
+    await focused("Favori");
+    await key("back");
+    await key("right");
+    await key("ok");
+    await sees("Bu dizinin bölümü yok");
+    await focused("Favori");
+    await key("back");
+    // Geç gelen ayrıntı başka filmin ekranında görünmez
+    let release;
+    const held = new Promise((resolve) => (release = resolve));
+    await page.route(/get_vod_info/, async (route) => {
+      const late = route.request().url().includes("vod_id=4");
+      if (late) await held;
+      await route.fulfill({ json: { info: { plot: late ? "Geç gelen özet" : `${evil} özet`, genre: evil, cast: evil } } }).catch(() => {});
+    });
+    await tab(one, "Filmler");
+    for (let i = 0; i < 3; i++) await key("down");
+    await key("left");
+    await focused("Yılsız Film");
+    await key("ok");
+    await focused("Oynat");
+    await key("back");
+    await key("up");
+    await key("ok");
+    await sees(`${evil} özet`);
+    release();
+    await page.waitForTimeout(200);
+    assert.doesNotMatch(await text(), /Geç gelen/);
+    assert.deepEqual(await page.evaluate(() => [document.querySelectorAll("img").length, window.bozuldu]), [0, undefined]);
+    await one.close();
+  }
+
+  /** Uzun dizide sezon ve bölüm gezinme. */
+  async function longSeries() {
+    const one = await linked("buyuk-arsiv");
+    const { key, focused, sees, page, shot } = one;
+    await archived(one);
+    await tab(one, "Diziler");
+    await focused("Uydurma Dizi 1981");
+    await key("ok");
+    await focused("1 Uydurma Bölüm 1-1");
+    for (let i = 0; i < 23; i++) await key("down", i > 0);
+    await focused("24 Uydurma Bölüm 1-24");
+    await key("left");
+    await key("down");
+    await focused("2. sezon");
+    await sees("Uydurma Bölüm 2-1");
+    await key("right");
+    await focused("1 Uydurma Bölüm 2-1");
+    assert.ok((await page.locator(".bolum").count()) <= 12);
+    await shot("38-uzun-dizi");
+    await one.close();
+  }
+
   /** M3U'da film ve dizi yoktur, menüde de görünmez. */
   async function onlyChannels() {
     const one = await linked("apisiz");
@@ -1626,7 +1767,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   for (const trial of chosen(wholeWay, lostAnswer)) await trial();
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
+  const queue = chosen(measures, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore);
   await Promise.all([1, 2, 3].map(async () => {
     for (let trial = queue.shift(); trial; trial = queue.shift()) await trial();
   }));

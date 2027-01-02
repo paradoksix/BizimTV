@@ -221,3 +221,55 @@ test("film adları kısaltılır, tür başına en çok 100.000 öğe alınır",
   const cut = first!.titles.find(({ id }) => id === "f5")!;
   expect([cut.name.length, cut.poster]).toEqual([200, undefined]);
 });
+
+// Ayrıntı
+
+const film3 = { id: "f3", name: "Köyün Traktörü", added: 0, ext: "mkv" };
+const dizi1 = { id: "d1", name: "Pioneer One", added: 0 };
+
+test("film ve dizi ayrıntısı gelir; 20 dakika yeniden istenmez", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const f = panel();
+  const { one } = library(xtream(), f);
+  expect(await one.info(film3)).toMatchObject({ plot: "Bir köy, bir traktör.", year: 2016, genres: ["Komedi", "Dram"], cast: ["Uydurma Oyuncu", "Öteki Oyuncu"] });
+  expect((await one.info(dizi1)).episodes?.map(({ id, season, episode }) => [id, season, episode])).toEqual([["101", 1, 1], ["102", 1, 2]]);
+  await Promise.all([one.info(film3), one.info(film3)]);
+  expect(f.state.urls).toHaveLength(2);
+  vi.setSystemTime(Date.now() + 20 * 60_000);
+  await Promise.all([one.info(film3), one.info(film3)]);
+  expect(f.state.urls).toHaveLength(3);
+  vi.useRealTimers();
+});
+
+test("okunamayan ayrıntı hata verir ve saklanmaz; boş ayrıntı hata değildir", async () => {
+  const f = panel();
+  const { one } = library(xtream(), f);
+  f.state.broken = true;
+  await expect(one.info(dizi1)).rejects.toMatchObject({ code: "unreachable" });
+  f.state.broken = false;
+  expect((await one.info(dizi1)).episodes).toHaveLength(2);
+  expect((await one.info({ ...dizi1, id: "d999" })).episodes).toEqual([]);
+  expect(await one.info({ ...film3, id: "f999" })).toEqual({});
+});
+
+test("bellekte en çok 50 ayrıntı durur", async () => {
+  const f = panel();
+  const { one } = library(xtream(), f);
+  for (let i = 1; i <= 51; i++) await one.info({ ...film3, id: `f${i}` });
+  await one.info({ ...film3, id: "f51" });
+  expect(f.state.urls).toHaveLength(51);
+  await one.info({ ...film3, id: "f1" });
+  expect(f.state.urls).toHaveLength(52);
+});
+
+test("ayrıntının metinleri sınırlıdır", async () => {
+  const long = "A".repeat(50_000);
+  const f: Fetch = async () => Response.json({
+    info: { plot: long, cast: Array(500).fill("Oyuncu").join(","), genre: Array(50).fill(long).join(","), duration: long, backdrop_path: `http://a.example/${long}` },
+    episodes: { 1: Array.from({ length: 6_000 }, (_, i) => ({ id: i, episode_num: i + 1, title: long.slice(0, 1_000) })) },
+  });
+  const { one } = library(xtream(), f);
+  const info = await one.info(dizi1);
+  expect([info.plot!.length, info.cast!.length, info.genres!.length, info.genres![0]!.length, info.runtime, info.background]).toEqual([2_000, 20, 10, 200, undefined, undefined]);
+  expect([info.episodes!.length, info.episodes![0]!.title.length]).toEqual([5_000, 200]);
+});

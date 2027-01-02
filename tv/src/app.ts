@@ -15,6 +15,7 @@ import { pairingScreen } from "./screens/pairing.ts";
 import { playerScreen } from "./screens/player.ts";
 import { searchScreen } from "./screens/search.ts";
 import { shelvesScreen } from "./screens/shelves.ts";
+import { titleScreen } from "./screens/title.ts";
 import { installTrial, listenTo } from "./trial.ts";
 import type { Archive, LiveList, SavedAccount } from "./types.ts";
 import { indexedStore, type Store, Vault } from "./vault.ts";
@@ -84,6 +85,7 @@ async function main(): Promise<void> {
   function refreshed(): void {
     live.update();
     for (const screen of [films, series]) if (!screen.el.hidden && screen.el.isConnected) screen.update();
+    if (detail && !detail.el.hidden) detail.update();
   }
 
   const single = () => account?.library?.account?.maxConnections === 1;
@@ -209,8 +211,27 @@ async function main(): Promise<void> {
     navigator.open(finder);
   }
 
+  let detail: ReturnType<typeof titleScreen> | undefined;
+
   function openTitle(title: Title): void {
-    void title;
+    const library = account?.library;
+    if (!library) return;
+    const kind: Kind = title.id.startsWith("d") ? "series" : "movie";
+    detail = titleScreen({
+      title,
+      kind,
+      info: () => library.info(title),
+      onPlay: () => {},
+      progress: () => viewer.progressOf(title),
+      isFavorite: () => viewer.isFavoriteTitle(title),
+      onFavorite: () => void viewer.toggleTitle(title),
+      isWatched: (id) => viewer.isWatched(id),
+      onWatched: (on) => viewer.markWatched(title.id, title.name, on),
+      pictures: posterPictures,
+      light,
+      playing: () => broadcast.state.kind === "playing",
+    });
+    navigator.open(detail);
   }
 
   const shelvesOf = (kind: Kind) => shelvesScreen({

@@ -132,6 +132,49 @@ body.oynuyor { background: transparent; }
 .izlendi::before { content: ""; position: absolute; left: 13px; top: 7px; width: 9px; height: 17px; border: solid #fff; border-width: 0 4px 4px 0; transform: rotate(45deg); }
 .raf-ekrani .ipuclari { display: none; }
 
+/* Film ve dizi ayrıntısı */
+.genis, .genis canvas { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+.genis canvas { object-fit: cover; }
+.ayrinti-perdesi { background: linear-gradient(transparent 30%, rgb(0 0 0 / .7)), linear-gradient(90deg, rgb(0 0 0 / .92), rgb(0 0 0 / .8) 45%, rgb(0 0 0 / .15)); }
+.dizi .ayrinti-perdesi { background: linear-gradient(90deg, rgb(0 0 0 / .94), rgb(0 0 0 / .84) 60%, rgb(0 0 0 / .5)); }
+.oynuyor .ayrinti-perdesi { background: rgb(0 0 0 / .9); }
+.ayrinti-ust { position: absolute; left: 96px; bottom: 88px; width: 1240px; }
+.dizi .ayrinti-ust { top: 64px; bottom: auto; width: 1400px; }
+.dizi .baslik { font-size: 72px; }
+.ayrinti .ust-not { margin-top: 14px; color: #fff; }
+.ozet { display: -webkit-box; overflow: hidden; margin-top: 22px; max-width: 1100px; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow-wrap: anywhere; color: rgb(255 255 255 / .92); }
+.dizi .ozet { max-width: none; font-size: 28px; }
+.ozet:empty, .oyuncular:empty, .ust-not:empty, .bolum-notu:empty { display: none; }
+.oyuncular { margin-top: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 28px; color: var(--soluk); }
+.dizi .oyuncular { display: none; }
+.ayrinti .dugmeler { margin: 40px 0 0 -4px; }
+.dizi .dugmeler { margin-top: 24px; }
+.ayrinti .dugme { gap: 16px; background: rgb(255 255 255 / .16); }
+.ayrinti .dugme.odak { background: #fff; }
+.dizi .dugme { height: 64px; padding: 0 32px; font-size: 30px; }
+.ayrinti .deger { font-weight: 500; color: var(--soluk); }
+.ayrinti .odak .deger { color: rgb(0 0 0 / .72); }
+.ayrinti .dugme .yildiz { display: block; }
+.ayrinti .yildiz:not(.dolu) { clip-path: polygon(evenodd, 50% 3%, 62% 36%, 97% 37%, 69% 58%, 79% 92%, 50% 72%, 21% 92%, 31% 58%, 3% 37%, 38% 36%, 50% 3%, 50% 23%, 56.5% 42%, 77% 43%, 61% 55%, 67% 75%, 50% 63%, 33% 75%, 39% 55%, 23% 43%, 43.5% 42%, 50% 23%); }
+.onay { position: relative; flex: none; width: 30px; height: 30px; border: 3px solid currentColor; border-radius: 50%; }
+.onay.dolu { background: #fff; border-color: #fff; }
+.odak .onay.dolu { background: #000; border-color: #000; }
+.onay.dolu::before { content: ""; position: absolute; left: 8px; top: 3px; width: 6px; height: 12px; border: solid #000; border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.odak .onay.dolu::before { border-color: #fff; }
+.bolum-notu { margin-top: 48px; font-size: 40px; font-weight: 650; }
+.sezonlar, .bolumler { position: absolute; top: 560px; height: 470px; overflow: hidden; }
+.sezonlar { left: 72px; width: 380px; }
+.bolumler { left: 476px; width: 1230px; }
+.sezonlar .cubuk { background: none; }
+.bolum { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 24px; width: 1204px; height: 88px; padding: 0 28px 0 24px; border-radius: 24px; }
+.bolum.odak { background: #fff; color: #000; }
+.bolum .no { min-width: 3ch; }
+.bolum .ilerleme { flex: none; width: 200px; margin: 0; }
+.bolum.odak .ilerleme { background: rgb(0 0 0 / .2); }
+.bolum.odak .ilerleme-dolu { background: #000; }
+.bolum .izlendi { position: relative; right: auto; top: auto; flex: none; background: rgb(255 255 255 / .2); }
+.bolum.odak .izlendi { background: #000; }
+
 .program { position: absolute; left: 1346px; right: 96px; bottom: 56px; }
 .program-adi { display: -webkit-box; overflow: hidden; padding-bottom: 6px; -webkit-box-orient: vertical; -webkit-line-clamp: 4; font-size: 64px; font-weight: 700; font-stretch: 112%; line-height: 1.08; letter-spacing: -.026em; overflow-wrap: anywhere; }
 .program-saati { margin-top: 18px; font-variant-numeric: tabular-nums; }

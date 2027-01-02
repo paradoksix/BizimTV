@@ -4,7 +4,7 @@
  *   kullanici, suresi-dolmus, kapali, yavas, bozuk, reddet, bos, buyuk, tek-kategori, html,
  *   arsivsiz (canlı kanallar var, film ve dizi istekleri 500 döner), yarim-arsiv (yalnızca dizi istekleri 500 döner),
  *   apisiz (API 404 döner, get.php çalışır), genis-arsiv (100 film, iki yayın hakkı),
- *   buyuk-arsiv (20.000 kanal, 4.000 film, 2.000 dizi),
+ *   buyuk-arsiv (20.000 kanal, 4.000 film, 2.000 dizi; her dizi beş sezon),
  *   on-dakika (saat başından itibaren on dakika etkin, on dakika süresi dolmuş, sırayla)
  */
 
@@ -131,6 +131,12 @@ const SERIES_INFO: Record<string, object> = {
   "2": { info: { plot: "Bir köyün günleri." }, episodes: [[{ ...episode("201", 1, "Sabah"), season: 1 }]] },
 };
 
+/** Beş sezon, yirmi dörder bölüm. */
+const LONG_SERIES = {
+  info: { plot: "Hiç bitmeyen uydurma bir dizi. ".repeat(40), genre: "Dram", cast: "Uydurma Oyuncu", releaseDate: "1999-01-01" },
+  episodes: Object.fromEntries([1, 2, 3, 4, 5].map((season) => [season, Array.from({ length: 24 }, (_, i) => episode(String(season * 100 + i + 1), i + 1, `Uydurma Bölüm ${season}-${i + 1}`))])),
+};
+
 /** Arşiv yanıtı; bilinmeyen istekte undefined. */
 function archive(username: string, query: URLSearchParams, origin: string): unknown {
   const action = query.get("action") ?? "";
@@ -141,6 +147,7 @@ function archive(username: string, query: URLSearchParams, origin: string): unkn
     });
   }
   if (action === "get_vod_info") return { info: FILM_INFO[query.get("vod_id") ?? ""] ?? [], movie_data: {} };
+  if (action === "get_series_info" && username === "buyuk-arsiv") return LONG_SERIES;
   if (action === "get_series_info") return SERIES_INFO[query.get("series_id") ?? ""] ?? [];
   if (!(action in ARCHIVE)) return undefined;
   if (username === "genis-arsiv" && action === "get_vod_streams") {

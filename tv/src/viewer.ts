@@ -327,6 +327,14 @@ export function nextEpisode(episodes: Episode[], after: EpisodeRef): Episode | u
   return now && inOrder(episodes).find((one) => later(one, now) > 0);
 }
 
+/** "Devam et"in açacağı bölüm ve konum: kalınan bölüm, bitmişse sıradaki. Bilinemiyorsa yoktur; yanlış bölüm açılmaz. */
+export function resumePoint(episodes: Episode[], progress: Pick<Progress, "ms" | "total" | "episode">): { episode: Episode; from: number } | undefined {
+  if (!progress.episode) return undefined;
+  const done = isDone(progress);
+  const episode = (done ? nextEpisode : findEpisode)(episodes, progress.episode);
+  return episode && { episode, from: done ? 0 : progress.ms };
+}
+
 /** En eskiler düşer; silindi izleri ayrı sayılır, favorilerin yerini almaz. */
 function trim<M extends Mark>(marks: M[], max: number): M[] {
   // Aynı anda değişenlerden sonra eklenen yenidir.

@@ -1,8 +1,8 @@
 import { type ErrorCode, SourceError } from "../../src/core/errors.ts";
 import { getText, LIST_STALL_MS } from "../../src/core/http.ts";
-import { fetchShelves } from "../../src/core/library.ts";
+import { type Episode, fetchFilmInfo, fetchSeriesInfo, fetchShelves, type Info } from "../../src/core/library.ts";
 import { parseM3u } from "../../src/core/m3u.ts";
-import type { Account, Category, Channel, Fetch, Format, Kind, Shelf, Source } from "../../src/core/types.ts";
+import type { Account, Category, Channel, Fetch, Format, Kind, Shelf, Source, Title, XtreamSource } from "../../src/core/types.ts";
 import { fetchAccount, fetchLive, liveUrl } from "../../src/core/xtream.ts";
 import type { Archive, LiveList } from "./types.ts";
 
@@ -95,6 +95,29 @@ interface Options {
   onChange(): void;
 }
 
+const MAX_INFOS = 50;
+const INFO_MS = 20 * 60_000;
+const MAX_PLOT = 2_000;
+const MAX_CAST = 20;
+const MAX_GENRES = 10;
+const MAX_EPISODES = 5_000;
+
+type Details = Info & { episodes?: Episode[] };
+
+const shortened = (list: string[], max: number): string[] => list.slice(0, max).map((text) => text.slice(0, MAX_NAME));
+
+function boundedInfo({ plot, cast, genres, background, runtime, episodes, ...rest }: Details): Details {
+  return {
+    ...rest,
+    ...(plot ? { plot: plot.slice(0, MAX_PLOT) } : {}),
+    ...(cast ? { cast: shortened(cast, MAX_CAST) } : {}),
+    ...(genres ? { genres: shortened(genres, MAX_GENRES) } : {}),
+    ...(background && background.length <= MAX_ADDRESS ? { background } : {}),
+    ...(runtime && runtime.length <= 20 ? { runtime } : {}),
+    ...(episodes ? { episodes: episodes.slice(0, MAX_EPISODES).map((episode) => ({ ...episode, title: episode.title.slice(0, MAX_NAME) })) } : {}),
+  };
+}
+
 const KINDS = ["movie", "series"] as const;
 
 export class Library {
@@ -107,6 +130,8 @@ export class Library {
   #archive: Archive | undefined;
   #unread: readonly Kind[] = [];
   #archiving: Promise<void> | undefined;
+  /** En son sorulan sondadır. */
+  readonly #infos = new Map<string, { at: number; info: Promise<Details> }>();
 
   constructor(options: Options) {
     this.#options = options;
@@ -186,6 +211,30 @@ export class Library {
     const archive = read.length > 0 ? (this.#archive = { at: now(), shelves: { ...this.#archive?.shelves, ...found } }) : undefined;
     onChange();
     if (archive) await saveArchive(archive).catch(() => {});
+  }
+
+  /** Film ya da dizinin ayrıntısı; bir süre bellekte durur. Hatası saklanmaz. */
+  info({ id }: Title): Promise<Details> {
+    const { source, now } = this.#options;
+    const known = this.#infos.get(id);
+    this.#infos.delete(id);
+    if (known && now() - known.at < INFO_MS) {
+      this.#infos.set(id, known);
+      return known.info;
+    }
+    const entry = { at: now(), info: this.#info(source as XtreamSource, id) };
+    this.#infos.set(id, entry);
+    if (this.#infos.size > MAX_INFOS) this.#infos.delete(this.#infos.keys().next().value!);
+    entry.info.catch(() => this.#infos.get(id) === entry && this.#infos.delete(id));
+    return entry.info;
+  }
+
+  async #info(source: XtreamSource, id: string): Promise<Details> {
+    try {
+      return boundedInfo(await (id.startsWith("f") ? fetchFilmInfo : fetchSeriesInfo)(source, id, this.#options.fetch));
+    } catch (error) {
+      throw error instanceof SourceError ? error : new SourceError("bad_response");
+    }
   }
 
   #take(list: LiveList | undefined): void {

@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from "vitest";
 import type { Episode } from "../../src/core/library.ts";
 import type { Category, Channel, Shelf, Source, Title, XtreamSource } from "../../src/core/types.ts";
 import type { Mark, ViewerData } from "../src/types.ts";
-import { accountTag, nextEpisode, Viewer } from "../src/viewer.ts";
+import { accountTag, nextEpisode, resumePoint, Viewer } from "../src/viewer.ts";
 
 const DAY = 86_400_000;
 const source: XtreamSource = { kind: "xtream", base: "http://panel.example:8080", username: "kullanici", password: "parola" };
@@ -360,4 +360,16 @@ test("sıradaki bölüm: dosya numarası değişmişse sezon ve bölümle bulunu
   expect(nextEpisode(renumbered, EP)?.id).toBe("903");
   expect(nextEpisode([ep("801", 3, 1), ep("802", 3, 2)], EP)).toBeUndefined();
   expect(nextEpisode([], EP)).toBeUndefined();
+});
+
+test("devam: kalınan bölüm kaldığı yerden, bitmişse sıradaki baştan", () => {
+  const all = [ep("11", 1, 1), ep("99", 1, 2), ep("13", 1, 3)];
+  const at = (ms: number, episode = EP) => {
+    const point = resumePoint(all, { ms: ms * MIN, total: 50 * MIN, episode });
+    return point && [point.episode.id, point.from / MIN];
+  };
+  expect([at(20), at(48), at(48, { ...EP, id: "13", episode: 3 })]).toEqual([["99", 20], ["13", 0], undefined]);
+  // Bölüm artık yoksa yanlışı açılmaz
+  expect(at(20, { ...EP, id: "500", season: 4 })).toBeUndefined();
+  expect(resumePoint(all, { ms: 1, total: 2 })).toBeUndefined();
 });
