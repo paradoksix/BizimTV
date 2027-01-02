@@ -4,6 +4,7 @@ import { tvFetch } from "./library.ts";
 import { type Action, make } from "./navigation.ts";
 import { BadPicture, fetchPicture, fetchPoster, Pictures } from "./pictures.ts";
 import type { AvListener, AvPlay, Platform } from "./platform.ts";
+import { factsOf } from "./player.ts";
 
 /**
  * TV'deki ölçümler. Yalnızca `--deneme` derlemesinde bulunur ve kumandayla kullanılır, sonucu ekranda
@@ -20,6 +21,7 @@ interface Deps {
   /** Kanalı baştan açar. */
   reopen(): void;
   source(): Source | undefined;
+  freeMemoryMb(): number | undefined;
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -39,15 +41,6 @@ async function frames(work: () => Promise<void>): Promise<{ kareSn: number; uzun
   const gaps = times.slice(1).map((time, i) => time - times[i]!);
   const total = gaps.reduce((sum, gap) => sum + gap, 0);
   return { kareSn: round((gaps.length / total) * 1000), uzun: gaps.filter((gap) => gap > 50).length, enUzunMs: round(Math.max(...gaps)) };
-}
-
-function freeMemory(): number {
-  const { tizen } = globalThis as unknown as { tizen: { systeminfo: { getAvailableMemory(): number } } };
-  try {
-    return Math.round(tizen.systeminfo.getAvailableMemory() / 1e6);
-  } catch {
-    return 0;
-  }
 }
 
 /** Dördü yan yana yüklenir. */
@@ -79,7 +72,10 @@ export function listenTo(platform: Platform): Platform {
     setListener: (listener) => av.setListener({
       ...listener,
       oncurrentplaytime: (ms) => {
-        if (ms > 0 && !heard.started) Object.assign(heard, { started: performance.now(), first: ms, audio: audioOf(av) });
+        if (ms > 0 && !heard.started) {
+          const { audio, channels } = factsOf(av);
+          Object.assign(heard, { started: performance.now(), first: ms, audio: [audio, channels].filter(Boolean).join("/") || "?" });
+        }
         heard.last = ms;
         listener.oncurrentplaytime(ms);
       },
@@ -105,17 +101,6 @@ export function listenTo(platform: Platform): Platform {
   return { ...platform, av: spy };
 }
 
-/** Sesin yalnızca biçimi ve kanal sayısı; başlık gibi serbest metin alınmaz. */
-function audioOf(av: AvPlay): string {
-  try {
-    const track = av.getTotalTrackInfo().find(({ type }) => type === "AUDIO");
-    const { fourCC, channels } = JSON.parse(track?.extra_info ?? "{}") as Record<string, unknown>;
-    return [fourCC, channels].filter((part) => /^[\w.-]{1,12}$/.test(String(part ?? ""))).join("/");
-  } catch {
-    return "?";
-  }
-}
-
 /** Kategorinin ilk 40 kanalında logonun neden gelip gelmediği. */
 async function logos(channels: readonly Channel[]): Promise<Record<string, number>> {
   const some = channels.slice(0, 40);
@@ -129,7 +114,7 @@ async function logos(channels: readonly Channel[]): Promise<Record<string, numbe
   return count;
 }
 
-export function installTrial({ press, channels, reopen, source }: Deps): void {
+export function installTrial({ press, channels, reopen, source, freeMemoryMb }: Deps): void {
   let listedAt = 0;
   const watch = new MutationObserver(() => {
     if (!document.querySelector(".ana:not(.bos)")) return;
@@ -140,7 +125,7 @@ export function installTrial({ press, channels, reopen, source }: Deps): void {
 
   const lights = document.getElementById("isiklar")!;
   async function measure({ rows = 400, steps = 20, posters = 80 } = {}) {
-    const before = freeMemory();
+    const before = freeMemoryMb();
     const focused = () => document.querySelector(".kanal.odak .no")?.textContent;
     /** Kumanda basılı tutulmuş gibi saniyede 20 satır; listenin ucunda geri döner. `satir`: gerçekten gidilen satır. */
     const scroll = async () => {
@@ -182,7 +167,7 @@ export function installTrial({ press, channels, reopen, source }: Deps): void {
       await image.decode();
       return image;
     });
-    return { acilisMs: listedAt, kaydirmaAcik, kaydirmaKapali, isikAcik, isikKapali, afisSayisi: half, afisFetch, afisImg, bosBellekMb: [before, freeMemory()] };
+    return { acilisMs: listedAt, kaydirmaAcik, kaydirmaKapali, isikAcik, isikKapali, afisSayisi: half, afisFetch, afisImg, bosBellekMb: [before, freeMemoryMb()] };
   }
 
   const panel = make("olcum");

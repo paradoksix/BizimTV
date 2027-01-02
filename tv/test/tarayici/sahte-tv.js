@@ -63,15 +63,20 @@
       setTimeout(() => { if (seeking !== mine || at !== ticket || tv.state === "NONE") return; seeking = 0; time = ms; done(); }, tv.seekDelay);
     },
     getDuration: () => (stored() ? tv.length : 0),
-    getCurrentStreamInfo: () => { need("READY", "PLAYING", "PAUSED"); return Object.entries(tv.selected).map(([type, index]) => ({ type, index, extra_info: "{}" })); },
+    getCurrentStreamInfo: () => {
+      need("READY", "PLAYING", "PAUSED");
+      const all = avplay.getTotalTrackInfo();
+      const chosen = (type) => all.find((track) => track.type === type && track.index === (tv.selected[type] ?? track.index));
+      return [chosen("VIDEO"), chosen("AUDIO"), ...("TEXT" in tv.selected ? [chosen("TEXT")] : [])].filter(Boolean);
+    },
     setSelectTrack: (type, index) => { need(...(type === "AUDIO" ? ["PLAYING"] : ["PLAYING", "PAUSED"])); tv.selected[type] = index; },
     stop: () => { clearInterval(timer); tv.log.push("stop"); if (tv.state !== "NONE") tv.state = "IDLE"; },
     close: () => { clearInterval(timer); seeking = 0; tv.log.push("close"); tv.state = "NONE"; },
-    getTotalTrackInfo: () => tv.tracks.map((type, index) => ({ index, type, extra_info: JSON.stringify({ fourCC: type === "AUDIO" ? "AACL" : "H264", channels: "2", ...(tv.languages[index] ? { [type === "TEXT" ? "track_lang" : "language"]: tv.languages[index] } : {}) }) })),
+    getTotalTrackInfo: () => tv.tracks.map((type, index) => ({ index, type, extra_info: JSON.stringify({ ...(type === "VIDEO" ? { fourCC: "H264", Width: "1920", Height: "1080" } : { fourCC: "AACL", channels: "2" }), ...(tv.languages[index] ? { [type === "TEXT" ? "track_lang" : "language"]: tv.languages[index] } : {}) }) })),
   };
   window.webapis = {
     avplay,
-    productinfo: { getModel: () => "QE55U8000F" },
+    productinfo: { getModel: () => "QE55U8000F", getFirmware: () => "T-DENEME-1234.5", getDuid: () => { throw new Error("DUID sorulmaz"); } },
     network: { isConnectedToGateway: () => tv.online },
     appcommon: { AppCommonScreenSaverState: { SCREEN_SAVER_ON: 1, SCREEN_SAVER_OFF: 0 }, setScreenSaver: (state) => tv.saver.push(state) },
   };

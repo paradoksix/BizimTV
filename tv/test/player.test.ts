@@ -217,3 +217,54 @@ test("iki oynatıcı: TV eskisini kapatmayı dinlemezse yenisi bekler, sonra yal
   await vi.advanceTimersByTimeAsync(5_000);
   expect([av.opened, av.state, av.log.filter((line) => line === "close").length]).toEqual([["kanal", "film"], "IDLE", 1]);
 });
+
+const VIDEO = '{"fourCC":"H264","Width":"1920","Height":"1080","Bit_rate":"477000"}';
+const AUDIO = '{"language":"tr","channels":"2","sample_rate":"44100","fourCC":"AACL"}';
+
+test("oynayan yayının çözünürlüğü, görüntü ve ses türü okunur", () => {
+  av.info = { VIDEO, AUDIO };
+  expect(player.facts()).toEqual({});
+  player.open(["a"]);
+  expect(player.facts()).toEqual({});
+  av.ready();
+  expect(player.facts()).toEqual({});
+  av.time(500);
+  expect(player.facts()).toEqual({ width: 1920, height: 1080, video: "H264", audio: "AACL", channels: 2 });
+  player.pause();
+  expect(player.facts().width).toBe(1920);
+  player.resume();
+  // Sarma sürerken TV'ye soru sorulmaz
+  player.seek(5_000);
+  expect(player.facts()).toEqual({});
+  av.sought();
+  expect(player.facts().video).toBe("H264");
+  player.close();
+  expect(player.facts()).toEqual({});
+});
+
+test.each([
+  ["bozuk JSON", "{fourCC:", {}],
+  ["boş bilgi", null, {}],
+  ["null metni", "null", {}],
+  ["HTML", '{"fourCC":"<b>H264</b>","Width":"1280","Height":"720"}', { width: 1280, height: 720 }],
+  ["adres", '{"fourCC":"http://a.example","Width":1280,"Height":720}', { width: 1280, height: 720 }],
+  ["dört harfe boşlukla tamamlanan tür", '{"fourCC":"MP2 "}', { video: "MP2" }],
+  ["uzun tür", '{"fourCC":"ABCDEFGHIJKLM"}', {}],
+  ["boş tür, eksi ve sıfır boy", '{"fourCC":"","Width":"-1920","Height":"0"}', {}],
+  ["sayı olmayan boy", '{"fourCC":"hvc1","Width":"1e3","Height":{"a":1}}', { video: "hvc1" }],
+  ["saçma boy", '{"fourCC":"hvc1","Width":"999999999","Height":"1080.5"}', { video: "hvc1" }],
+])("okunamayan görüntü alanı bulunmaz: %s", (_, info, facts) => {
+  av.info = { VIDEO: info };
+  playing("a");
+  expect(player.facts()).toEqual(facts);
+});
+
+test("okunamayan ses alanı ve hata veren TV", () => {
+  av.info = { VIDEO, AUDIO: '{"fourCC":"AC-3","channels":"-2"}' };
+  playing("a");
+  expect(player.facts()).toEqual({ width: 1920, height: 1080, video: "H264", audio: "AC-3" });
+  av.getCurrentStreamInfo = () => { throw new Error("http://panel.example"); };
+  expect(player.facts()).toEqual({});
+  av.getCurrentStreamInfo = () => null as never;
+  expect(player.facts()).toEqual({});
+});

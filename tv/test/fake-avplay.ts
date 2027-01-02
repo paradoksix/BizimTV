@@ -1,4 +1,4 @@
-import type { AvListener, AvPlay, AvState } from "../src/platform.ts";
+import type { AvListener, AvPlay, AvState, AvTrack } from "../src/platform.ts";
 
 /** AVPlay'in belgedeki durum kurallarını uygulayan taklit. Hazırlık `ready()` ya da `refuse()` ile biter. */
 export class FakeAvPlay implements AvPlay {
@@ -17,6 +17,8 @@ export class FakeAvPlay implements AvPlay {
   /** İzlerin dil bilgisi, sırayla. */
   languages: (string | undefined)[] = [];
   current: Partial<Record<"AUDIO" | "TEXT", number>> = {};
+  /** Çalan izlerin TV'nin yazdığı bilgisi. */
+  info: Partial<Record<AvTrack["type"], unknown>> = {};
 
   #need(...states: AvState[]): void {
     if (this.#seeking) throw Object.assign(new Error("sarma sürüyor"), { name: "InvalidAccessError" });
@@ -78,7 +80,8 @@ export class FakeAvPlay implements AvPlay {
   }
   getCurrentStreamInfo() {
     this.#need("READY", "PLAYING", "PAUSED");
-    return Object.entries(this.current).map(([type, index]) => ({ index, type: type as "AUDIO" | "TEXT", extra_info: "{}" }));
+    const types = [...new Set([...Object.keys(this.info), ...Object.keys(this.current)])] as AvTrack["type"][];
+    return types.map((type) => ({ index: (type !== "VIDEO" && this.current[type]) || this.tracks.indexOf(type), type, extra_info: (type in this.info ? this.info[type] : "{}") as string }));
   }
   stop(): void {
     if (this.stubborn && this.#preparing) return;

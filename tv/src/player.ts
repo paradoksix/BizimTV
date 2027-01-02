@@ -44,6 +44,39 @@ function languageIn(extra: string): string | undefined {
   }
 }
 
+/** Oynayan yayının teknik bilgisi; okunamayan alan bulunmaz. */
+export interface StreamFacts {
+  width?: number;
+  height?: number;
+  /** Görüntü ve sesin biçimi: "H264", "AACL". */
+  video?: string;
+  audio?: string;
+  /** Sesin kanal sayısı. */
+  channels?: number;
+}
+
+/** Yalnızca kısa sayı ve kodlar alınır: dosyanın içinden gelen serbest metin ekrana taşınmaz. */
+export function factsOf(av: AvPlay): StreamFacts {
+  const fields = (type: Track["type"] | "VIDEO"): Record<string, unknown> => {
+    try {
+      return JSON.parse(av.getCurrentStreamInfo().find((track) => track.type === type)?.extra_info ?? "{}") ?? {};
+    } catch {
+      return {};
+    }
+  };
+  const count = (value: unknown, pattern: RegExp) => (pattern.test(String(value)) && Number(value) > 0 ? Number(value) : undefined);
+  const kind = (value: unknown) => (typeof value === "string" && /^[\w.-]{1,12}$/.test(value.trim()) ? value.trim() : undefined);
+  const [video, audio] = [fields("VIDEO"), fields("AUDIO")];
+  const facts = {
+    width: count(video.Width, /^\d{1,5}$/),
+    height: count(video.Height, /^\d{1,5}$/),
+    video: kind(video.fourCC),
+    audio: kind(audio.fourCC),
+    channels: count(audio.channels, /^\d{1,2}$/),
+  };
+  return Object.fromEntries(Object.entries(facts).filter(([, value]) => value !== undefined));
+}
+
 /** Yalnızca hata adı ya da kodu alınır; iletinin metni yayın adresini taşır. */
 function codeOf(error: unknown): string {
   const name = typeof error === "string" ? error : (error as { name?: unknown } | undefined)?.name;
@@ -135,6 +168,11 @@ export class Player {
     } catch {
       return 0;
     }
+  }
+
+  /** Açılırken, sararken ve kapalıyken boştur. */
+  facts(): StreamFacts {
+    return this.#started && !this.#seeking ? factsOf(this.#av) : {};
   }
 
   pause(): void {

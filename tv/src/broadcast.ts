@@ -2,7 +2,7 @@ import type { Channel, Format } from "../../src/core/types.ts";
 import { Comeback } from "./comeback.ts";
 import { playerText, stopText } from "./messages.ts";
 import type { AvPlay } from "./platform.ts";
-import { Player, type PlayerState, type Shape } from "./player.ts";
+import { Player, type PlayerState, type Shape, type StreamFacts } from "./player.ts";
 import type { Track } from "./tracks.ts";
 
 export type BroadcastState =
@@ -81,6 +81,10 @@ export class Broadcast {
 
   shape(shape: Shape): void {
     this.#player.shape(shape);
+  }
+
+  facts(): StreamFacts {
+    return this.#player.facts();
   }
 
   /** Oynayan kanalın ses izleri. */

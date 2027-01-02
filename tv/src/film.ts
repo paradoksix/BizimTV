@@ -1,7 +1,7 @@
 import { Comeback } from "./comeback.ts";
 import { playerText, stopText } from "./messages.ts";
 import type { AvPlay } from "./platform.ts";
-import { Player, type PlayerState, type Shape, within } from "./player.ts";
+import { Player, type PlayerState, type Shape, type StreamFacts, within } from "./player.ts";
 import { subtitleText, type Track } from "./tracks.ts";
 
 export type FilmState =
@@ -171,6 +171,10 @@ export class Film {
 
   shape(shape: Shape): void {
     this.#player.shape(shape);
+  }
+
+  facts(): StreamFacts {
+    return this.#player.facts();
   }
 
   tracks(): Track[] {

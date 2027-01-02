@@ -26,3 +26,26 @@ test("tuş listesi okunamazsa uygulama yön tuşlarıyla sürer", () => {
   const platform = tv({ getSupportedKeys: () => { throw new Error("yok"); } });
   expect(platform.keys(["ChannelUp"]).size).toBe(0);
 });
+
+function info(productinfo: object, systeminfo: object) {
+  vi.stubGlobal("webapis", { productinfo });
+  vi.stubGlobal("tizen", { systeminfo });
+  return samsung();
+}
+
+test("yazılım sürümü ve boş bellek okunur", () => {
+  const platform = info({ getFirmware: () => "T-DENEME-1234.5" }, { getAvailableMemory: () => 483_400_000 });
+  expect([platform.firmware(), platform.freeMemoryMb()]).toEqual(["T-DENEME-1234.5", 483]);
+});
+
+const broken = (): never => { throw new Error("yok"); };
+const unreadable: [string, object, object][] = [
+  ["arayüz yok", {}, {}],
+  ["hata veriyor", { getFirmware: broken }, { getAvailableMemory: broken }],
+  ["anlamsız yanıt", { getFirmware: () => undefined }, { getAvailableMemory: () => NaN }],
+  ["eksi bellek", { getFirmware: () => null }, { getAvailableMemory: () => -1 }],
+];
+test.each(unreadable)("okunamayan sürüm ve bellek: %s", (_, productinfo, systeminfo) => {
+  const platform = info(productinfo, systeminfo);
+  expect([platform.firmware(), platform.freeMemoryMb()]).toEqual(["", undefined]);
+});

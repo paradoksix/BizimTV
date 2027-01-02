@@ -43,6 +43,10 @@ export interface AvPlay {
 export interface Platform {
   av: AvPlay;
   model(): string;
+  /** TV'nin yazılım sürümü; okunamazsa boş. */
+  firmware(): string;
+  /** TV'nin boş belleği; uygulamanın kendi kullanımı okunamıyor. */
+  freeMemoryMb(): number | undefined;
   /** Ağ geçidine bağlı mı. */
   online(): boolean;
   screenSaver(on: boolean): void;
@@ -53,7 +57,7 @@ export interface Platform {
 
 interface Webapis {
   avplay: AvPlay;
-  productinfo: { getModel(): string };
+  productinfo: { getModel(): string; getFirmware(): string };
   network: { isConnectedToGateway(): boolean };
   appcommon: {
     AppCommonScreenSaverState: { SCREEN_SAVER_ON: number; SCREEN_SAVER_OFF: number };
@@ -62,6 +66,7 @@ interface Webapis {
 }
 interface Tizen {
   tvinputdevice: { getSupportedKeys(): { name: string; code: number }[]; registerKey(name: string): void };
+  systeminfo: { getAvailableMemory(): number };
   application: { getCurrentApplication(): { exit(): void } };
 }
 
@@ -79,6 +84,11 @@ export function samsung(): Platform {
   return {
     av: webapis.avplay,
     model: () => attempt(() => webapis.productinfo.getModel(), "") || "Samsung TV",
+    firmware: () => attempt(() => webapis.productinfo.getFirmware(), "") || "",
+    freeMemoryMb: () => {
+      const bytes = attempt(() => tizen.systeminfo.getAvailableMemory(), 0);
+      return bytes > 0 ? Math.round(bytes / 1e6) : undefined;
+    },
     online: () => attempt(() => webapis.network.isConnectedToGateway(), true),
     screenSaver: (on) => attempt(() => {
       const { SCREEN_SAVER_ON, SCREEN_SAVER_OFF } = webapis.appcommon.AppCommonScreenSaverState;

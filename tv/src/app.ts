@@ -1113,7 +1113,7 @@ async function main(): Promise<void> {
 
   // Açılış
 
-  if (TRIAL) installTrial({ channels: () => live.channels, reopen: () => broadcast.retry(), press: (action) => navigator.press(action, false), source: () => account?.saved.source });
+  if (TRIAL) installTrial({ channels: () => live.channels, reopen: () => broadcast.retry(), press: (action) => navigator.press(action, false), source: () => account?.saved.source, freeMemoryMb: platform.freeMemoryMb });
 
   document.addEventListener("keydown", (event) => {
     const action = actionOf(event.keyCode, names);

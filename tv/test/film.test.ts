@@ -494,3 +494,12 @@ test("duraklamışken kopan film de bildirilir, erken gelen bitiş kopmadır", a
   await cut("ENDED");
   expect(troubles).toEqual([CUT, "ENDED"]);
 });
+
+test("teknik bilgi yalnızca oynarken vardır", () => {
+  av.info = { VIDEO: '{"fourCC":"HEVC","Width":"3840","Height":"2160"}' };
+  expect(film.facts()).toEqual({});
+  plays();
+  expect(film.facts()).toEqual({ width: 3840, height: 2160, video: "HEVC" });
+  film.close();
+  expect(film.facts()).toEqual({});
+});
