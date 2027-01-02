@@ -181,7 +181,7 @@ Denetimler açıkken OK seçili düğmeyi kullanır; film denetimlerinde ilk oda
 - Listelerde odak uçta durur, başa dönmez. Uzun listede kaydırma göstergesi vardır.
 - Desteklenmeyen tuş hiçbir şey yapmaz. Tuşlar tek tek ve yalnızca TV destekliyorsa kaydedilir.
 
-**Yetişkin kategorileri:** Ayarlar > Kategoriler'de "Yetişkin kategorilerini göster". Açarken, profillerin şifresi olmadığı ve evdeki herkesin açabileceği yazılır. Yalnızca o profilde geçerlidir. Gizli kategoride olan öğe ana sayfada, aramada, favorilerde, son izlenenlerde ve CH ile geçişte çıkmaz.
+**Yetişkin kategorileri:** Ayarlar > Kategoriler'de "Yetişkin kategorilerini göster". Açarken, profillerin şifresi olmadığı ve evdeki herkesin açabileceği yazılır. Yalnızca o profilde geçerlidir. Kapalı yetişkin kategorisindeki öğe ana sayfada, aramada, favorilerde, son izlenenlerde ve CH ile geçişte çıkmaz. Kullanıcının gizlediği öteki kategorilerde favoriler ve yarım kalanlar görünmeye devam eder; listelerde, aramada, son izlenenlerde ve yeni filmlerde çıkmazlar (kullanıcı, 2027-01-02).
 
 ## Oynatma
 

@@ -40,7 +40,7 @@ ViTV işine başlayan her oturum önce bunu okur. Kapsam ve kararlar `docs/tizen
 
 Kurulum artık kayıtları kaybettirmiyor: kurmadan önce Ayarlar > Yedek'te tarih ve saat göründüğüne baktırılır, sonra telefondan kod onaylanır. Kurmadan önce yine sorulur. Ertelenen: saati bir günden çok geri kalan TV, yedekten aldığı kayıtların sırasını düzler.
 
-**Sıradaki iş:** 4. dilimin 2. bölümü, kategoriler ve ayarlar (`docs/superpowers/plans/2027-01-02-vitv-kategori-ve-ayarlar.md`): plan yazıldı, kullanıcının onayı bekleniyor; **yeni bir oturumda uygulanacak**. Planın "Yeni oturum için notlar" bölümü denemelerin nasıl koşulacağını anlatır. Kod ve belgeler `claude/friendly-fermat-9r52s5` dalındadır; yeni oturum o daldan başlar.
+**Sıradaki iş:** 4. dilimin 2. bölümü, kategoriler ve ayarlar (`docs/superpowers/plans/2027-01-02-vitv-kategori-ve-ayarlar.md`): kullanıcı planı onayladı (2027-01-02), kodu yazılmadı; **yeni oturum 1. görevden başlar**. Planın "Yeni oturum için notlar" bölümü denemelerin nasıl koşulacağını anlatır. Kod ve belgeler `claude/friendly-fermat-9r52s5` dalındadır; yeni oturum o daldan başlar.
 
 TV'deki eski "ViTV" ve "ViTV Deneme" ile `bizimtv-prova` şimdilik kalır; kaldırmak ayrıca sorulur. `--deneme`den sonra ürün derlemesi alınmalı, yoksa `index.html` depoda değişik kalır (`npm run check` bunu yakalar).
 

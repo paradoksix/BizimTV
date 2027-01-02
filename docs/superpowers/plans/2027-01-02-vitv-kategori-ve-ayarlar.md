@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Durum:** yazıldı, kullanıcının onayı bekleniyor. Yeni bir oturumda uygulanacak.
+**Durum:** kullanıcı onayladı (2027-01-02). Yeni bir oturumda `superpowers:executing-plans` ile, görevler sırayla yapılır; sonunda iki bağımsız denetim vardır.
 
 **Goal:** Herkes kendi profilinde kategorileri gizlesin, sıralasın ve yetişkin kategorilerini isterse açsın; yayın tamponu, program saati, listeyi yenileme ve Hakkında Ayarlar'a gelsin.
 
@@ -26,7 +26,7 @@
 
 ## Kararlar
 
-1. **Gizlenen kategorideki favoriler ve yarım kalanlar görünmeye devam eder** (kullanıcının onayına sunuldu). Kişi onları kendisi seçmiştir; gizlemek yalnızca listeleri sadeleştirir. Aramada, raflarda, "Yeni filmler"de, "Son izlenenler"de ve kategorinin kendisinde çıkmazlar. Yetişkin kategorisi kapalıyken hiçbir yerde çıkmaz; bu değişmez.
+1. **Gizlenen kategorideki favoriler ve yarım kalanlar görünmeye devam eder** (kullanıcı onayladı, 2027-01-02). Kişi onları kendisi seçmiştir; gizlemek yalnızca listeleri sadeleştirir. Aramada, raflarda, "Yeni filmler"de, "Son izlenenler"de ve kategorinin kendisinde çıkmazlar. Yetişkin kategorisi kapalıyken hiçbir yerde çıkmaz; bu değişmez.
 2. **Sıralama kategorileri sıralar, kanalları değil.** Üç kip: sağlayıcının sırası, ada göre, elle. Elle dizilen sıra, kip değişince silinmez.
 3. **Sağlayıcının sonradan eklediği kategori** sırada kendinden önceki tanıdık kategorinin ardına girer ve görünür.
 4. **Kırmızı tuştan sonra "Geri al"** altta 8 saniye görünür ve odak ondadır: OK geri alır, yön tuşu ya da Geri kapatır ve olağan işini yapar.
