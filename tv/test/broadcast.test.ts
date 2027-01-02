@@ -12,13 +12,14 @@ let av: FakeAvPlay;
 let states: BroadcastState[];
 let formats: Format[];
 let watched: string[];
+let troubles: string[];
 let net: { gateway: boolean; server: boolean; probes: number; single: boolean };
 let cast: Broadcast;
 let buffer: number;
 beforeEach(() => {
   vi.useFakeTimers();
   av = new FakeAvPlay();
-  [states, formats, watched] = [[], [], []];
+  [states, formats, watched, troubles] = [[], [], [], []];
   net = { gateway: true, server: true, probes: 0, single: false };
   buffer = 6;
   cast = new Broadcast({
@@ -31,6 +32,7 @@ beforeEach(() => {
     onState: (state) => states.push(state),
     onFormat: (format) => formats.push(format),
     onWatched: ({ id }) => watched.push(id),
+    onTrouble: (code) => troubles.push(code),
   });
 });
 afterEach(() => void vi.useRealTimers());
@@ -218,7 +220,7 @@ test("hiç açılmayan kanal 2 saniye sonra bir kez daha denenir, sonra nedeni y
 });
 
 test("adresi olmayan kanal beklemeden durur", async () => {
-  const none = new Broadcast({ av, online: () => true, probe: async () => true, urls: () => [], single: () => false, bufferSec: () => 6, onState: (state) => states.push(state), onFormat: () => {}, onWatched: () => {} });
+  const none = new Broadcast({ av, online: () => true, probe: async () => true, urls: () => [], single: () => false, bufferSec: () => 6, onState: (state) => states.push(state), onFormat: () => {}, onWatched: () => {}, onTrouble: () => {} });
   none.open(A);
   await quiet(0);
   expect(last()).toMatchObject({ kind: "stopped", code: "NO_ADDRESS" });
@@ -296,7 +298,7 @@ test("geç gelen yoklama yanıtı vazgeçilen yayını açmaz", async () => {
   let answer!: (value: boolean) => void;
   const slow = new Broadcast({
     av, online: () => true, probe: () => new Promise((resolve) => (answer = resolve)), urls: ({ id }) => [{ url: id }], single: () => false, bufferSec: () => 6,
-    onState: (state) => states.push(state), onFormat: () => {}, onWatched: () => {},
+    onState: (state) => states.push(state), onFormat: () => {}, onWatched: () => {}, onTrouble: () => {},
   });
   for (const value of [true, false]) {
     slow.open(A);
@@ -416,4 +418,42 @@ test("ses izi olmayan yayın söylenir; hiçbir durum adres taşımaz", async ()
   av.listener!.onerror("http://panel.example:8080/live/kullanici/parola/1.ts");
   await quiet(0);
   expect(JSON.stringify(states)).not.toMatch(/panel|kullanici|parola/);
+});
+
+test("her kopuş ve donma bir kez bildirilir; olağan kapanış bildirilmez", async () => {
+  await plays(A, 40);
+  cast.open(B);
+  starts();
+  await runs(61);
+  expect(troubles).toEqual([]);
+  await cut();
+  expect(troubles).toEqual([CUT]);
+  starts();
+  await runs(61);
+  await quiet(9);
+  expect(troubles).toEqual([CUT, "STALLED"]);
+  cast.close();
+  await quiet(60);
+  expect(troubles.length).toBe(2);
+});
+
+test("açılamayan her deneme bir kez bildirilir; durma ayrıca yazılmaz", async () => {
+  cast.open(A);
+  await refused();
+  await quiet(2);
+  await refused();
+  expect([last()!.kind, troubles]).toEqual(["stopped", ["InvalidAccessError", "InvalidAccessError"]]);
+  const none = new Broadcast({ av, online: () => true, probe: async () => true, urls: () => [], single: () => false, bufferSec: () => 6, onState: () => {}, onFormat: () => {}, onWatched: () => {}, onTrouble: (code) => troubles.push(code) });
+  none.open(A);
+  await quiet(0);
+  expect(troubles.slice(2)).toEqual(["NO_ADDRESS"]);
+});
+
+test.each([["ağ geçidi yokken", () => (net.gateway = false), [CUT]], ["sunucuya ulaşılamazken", () => (net.server = false), [CUT, "InvalidAccessError"]]])("%s bekleyiş olay üretmez", async (_, fail, codes) => {
+  await plays(A, 40);
+  fail();
+  await cut();
+  if (net.gateway) await refused();
+  await quiet(600);
+  expect([last(), troubles]).toEqual([reconnecting(A, true), codes]);
 });

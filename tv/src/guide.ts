@@ -1,3 +1,4 @@
+import { SourceError } from "../../src/core/errors.ts";
 import type { Channel, Fetch, Programme, Source, XtreamSource } from "../../src/core/types.ts";
 import { fetchGuide } from "../../src/core/xtream.ts";
 
@@ -24,6 +25,8 @@ interface Deps {
   now(): number;
   /** Program saatlerine eklenen dakika. Değişince `clear` çağrılır. */
   shiftMin(): number;
+  /** Bir kanalın programı okunamadı. */
+  onTrouble(code: string): void;
 }
 
 /** Program bilgisi. Yalnızca sorulan kanal için istenir ve yalnızca bellekte durur. */
@@ -48,7 +51,10 @@ export class Guide {
       const made: Entry = (entry = {
         list: new Promise((resolve) => {
           this.#waiting.push(async () => {
-            const list = all === this.#known ? await this.#read(source, channel).catch(() => undefined) : [];
+            const list = all === this.#known ? await this.#read(source, channel).catch((error: unknown) => {
+              if (all === this.#known) this.#deps.onTrouble(codeOf(error));
+              return undefined;
+            }) : [];
             const left = sane(list ?? [], now());
             made.until = left[0]?.end ?? now() + (list ? EMPTY_MS : FAILED_MS);
             resolve(left);
@@ -88,6 +94,8 @@ export class Guide {
     void this.#next();
   }
 }
+
+const codeOf = (error: unknown): string => (error instanceof SourceError ? error.code : "bad_response");
 
 /** Süren ve yakındaki programlar; saati bozuk olanlar atılır. */
 const sane = (list: Programme[], now: number): Programme[] =>

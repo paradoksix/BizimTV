@@ -6,6 +6,7 @@ import { Broadcast } from "./broadcast.ts";
 import { reconnectingText, STALLED_TEXT } from "./messages.ts";
 import { Film } from "./film.ts";
 import { Guide } from "./guide.ts";
+import { Journal } from "./journal.ts";
 import { COLORS } from "./merge.ts";
 import { placed } from "./layout.ts";
 import { connect, Library, SECTIONS, streams, tvFetch } from "./library.ts";
@@ -74,7 +75,7 @@ function memoryStore(): Store {
 async function openVault() {
   const open = async (store: Store) => {
     const vault = await Vault.open(store);
-    return { vault, known: { device: await vault.read("cihaz"), saved: await vault.read("hesap"), list: await vault.read("liste"), archive: await vault.read("arsiv"), viewer: await vault.read("izleyen"), settings: await vault.read("ayarlar"), shared: await vault.read("ortak"), parts: await vault.read("profiller"), active: await vault.read("acik") } };
+    return { vault, known: { device: await vault.read("cihaz"), saved: await vault.read("hesap"), list: await vault.read("liste"), archive: await vault.read("arsiv"), viewer: await vault.read("izleyen"), settings: await vault.read("ayarlar"), shared: await vault.read("ortak"), parts: await vault.read("profiller"), active: await vault.read("acik"), journal: await vault.read("gunluk") } };
   };
   try {
     return await open(indexedStore());
@@ -90,6 +91,7 @@ async function main(): Promise<void> {
   const pictures = new Pictures(fetchPicture, ({ bitmap }) => bitmap.close());
   const posterPictures = new Pictures(fetchPoster, ({ bitmap }) => bitmap.close());
   const light = new Light(document.getElementById("isiklar")!);
+  const journal = new Journal(known.journal, { now: Date.now, save: (all) => void vault.write("gunluk", all).catch(() => {}) });
 
   /** Kullanılan hesap. Yenisi gelince nesne de değişir; eskisinin geç biten işleri böyle ayrılır. */
   let account: { saved: SavedAccount; library?: Library; problem?: ErrorCode; busy: boolean; /** Film ve diziler okunuyor. */ reading?: boolean } | undefined;
@@ -136,7 +138,10 @@ async function main(): Promise<void> {
       settleWaiting();
     }),
     onRemote: (theirs, more) => profiles.absorb(theirs, more),
-    onState: () => showOptions(),
+    onState: (state) => {
+      if (state.kind === "refused") journal.add("yedek", state.code);
+      showOptions();
+    },
   });
 
   const { shared, parts, active, viewer: oldViewer, settings: oldSettings } = known;
@@ -222,12 +227,13 @@ async function main(): Promise<void> {
   const navigator = new Navigator(root, () => {
     broadcast.close();
     film.close();
-    void Promise.race([backup.flush(), wait(LEAVE_MS)]).finally(() => platform.exit());
+    journal.flush();
+    void Promise.race([Promise.all([backup.flush(), vault.settled]), wait(LEAVE_MS)]).finally(() => platform.exit());
   });
 
   // Yayın
 
-  const guide = new Guide({ fetch: tvFetch, now: Date.now, shiftMin: () => shiftMin(profiles.settings) });
+  const guide = new Guide({ fetch: tvFetch, now: Date.now, shiftMin: () => shiftMin(profiles.settings), onTrouble: (code) => journal.add("program", code) });
   let shifted = shiftMin(profiles.settings);
 
   /** Program saati değiştiyse eski saatler unutulur, açık ekran yeniden sorar. */
@@ -267,6 +273,7 @@ async function main(): Promise<void> {
     },
     onFormat: (format) => void (account && format !== account.saved.format && keep(account, { format })),
     onWatched: (channel) => viewer.watched(channel),
+    onTrouble: (code) => journal.add("canli", code),
   });
 
   broadcast.shape(profiles.settings.shape ?? "auto");
@@ -368,6 +375,7 @@ async function main(): Promise<void> {
     // Kimse yokken sıradaki bölüm açılmaz.
     if (theatre.cancel()) navigator.back();
     film.sleep();
+    journal.flush();
     void backup.flush();
   });
 
@@ -410,6 +418,7 @@ async function main(): Promise<void> {
       savePlace(ms, total);
     },
     onSubtitle: (text) => theatre.subtitle(text),
+    onTrouble: (code) => journal.add("film", code),
   });
   film.shape(profiles.settings.shape ?? "auto");
 
@@ -964,8 +973,10 @@ async function main(): Promise<void> {
     } finally {
       mine.busy = false;
       if (account === mine) {
+        const problem = mine.library?.problem ?? mine.problem;
+        if (problem) journal.add("liste", problem);
         refreshed();
-        if ((mine.library?.problem ?? mine.problem) === "unreachable") retrying = setTimeout(() => account === mine && void refresh(mine), RETRY_MS);
+        if (problem === "unreachable") retrying = setTimeout(() => account === mine && void refresh(mine), RETRY_MS);
       }
     }
     void readArchive(mine);
@@ -981,7 +992,10 @@ async function main(): Promise<void> {
     await library.refreshArchive();
     mine.reading = false;
     showOptions();
-    if (account === mine && (library.archiveProblem("movie") || library.archiveProblem("series"))) archiving = setTimeout(() => void readArchive(mine), ARCHIVE_RETRY_MS);
+    const unread = [...(library.archiveProblem("movie") ? ["film"] : []), ...(library.archiveProblem("series") ? ["dizi"] : [])];
+    if (account !== mine || unread.length === 0) return;
+    journal.add("arsiv", `${unread.join("_")}_okunamadi`);
+    archiving = setTimeout(() => void readArchive(mine), ARCHIVE_RETRY_MS);
   }
 
   /** Yeni gelen hesapta ana sayfa yedeği bekler. */

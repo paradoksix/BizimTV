@@ -29,6 +29,8 @@ interface Deps {
   onFormat(format: Format): void;
   /** Kanal geçerken uğranmadı, izlendi. */
   onWatched(channel: Channel): void;
+  /** Yayın koptu, dondu ya da açılamadı; geri gelse de bildirilir. */
+  onTrouble(code: string): void;
 }
 
 const WATCHED_MS = 15_000;
@@ -62,6 +64,7 @@ export class Broadcast {
       close: () => this.#player.close(),
       onTrying: () => this.#trying(),
       onOffline: () => this.#set({ kind: "reconnecting", channel: this.#channel!, offline: true }),
+      onTrouble: deps.onTrouble,
       onStalled: () => this.#state.kind === "playing" && this.#set({ ...this.#state, stalled: true }),
       onStop: (code, reason) => this.#stop(code, reason),
     });

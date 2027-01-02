@@ -11,6 +11,7 @@ let av: FakeAvPlay;
 let states: FilmState[];
 let places: [number, number][];
 let texts: string[];
+let troubles: string[];
 let net: { gateway: boolean; server: boolean };
 let film: Film;
 let clock: number;
@@ -21,13 +22,13 @@ beforeEach(() => {
   av.duration = TOTAL;
   av.tracks = ["VIDEO", "AUDIO", "AUDIO", "TEXT"];
   av.languages = [undefined, "eng", "tur", ""];
-  [states, places, texts] = [[], [], []];
+  [states, places, texts, troubles] = [[], [], [], []];
   net = { gateway: true, server: true };
   buffer = 6;
   film = new Film({
     bufferSec: () => buffer,
     av, online: () => net.gateway, probe: async () => net.server, single: () => false,
-    onState: (state) => states.push(state), onPlace: (ms, total) => places.push([ms, total]), onSubtitle: (text) => texts.push(text),
+    onState: (state) => states.push(state), onPlace: (ms, total) => places.push([ms, total]), onSubtitle: (text) => texts.push(text), onTrouble: (code) => troubles.push(code),
   });
 });
 afterEach(() => void vi.useRealTimers());
@@ -458,4 +459,38 @@ test("kapalı filmi yeniden kapatmak bir şey bildirmez, eski yerini bir daha ya
   film.close();
   film.wake();
   expect([av.opened.length, av.state]).toEqual([2, "NONE"]);
+});
+
+test("kopuş ve donma bir kez bildirilir; filmin bitmesi, sarma ve kapatma bildirilmez", async () => {
+  plays();
+  await runs(61);
+  film.seekBy(60_000);
+  await quiet(0.4);
+  av.sought();
+  clock = film.state.kind === "playing" ? film.state.ms : 0;
+  await runs(61);
+  expect(troubles).toEqual([]);
+  await cut();
+  expect(troubles).toEqual([CUT]);
+  starts(clock);
+  await runs(61);
+  await quiet(9);
+  expect(troubles).toEqual([CUT, "STALLED"]);
+  starts(TOTAL - 20_000);
+  await cut("ENDED");
+  expect([last()!.kind, troubles.length]).toEqual(["ended", 2]);
+  film.close();
+  expect(troubles.length).toBe(2);
+});
+
+test("duraklamışken kopan film de bildirilir, erken gelen bitiş kopmadır", async () => {
+  plays();
+  await runs(5);
+  film.toggle();
+  await cut();
+  expect([last()!.kind, troubles]).toEqual(["playing", [CUT]]);
+  film.toggle();
+  starts(clock);
+  await cut("ENDED");
+  expect(troubles).toEqual([CUT, "ENDED"]);
 });

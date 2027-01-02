@@ -3985,6 +3985,64 @@ async function run() {
     opening.onsuccess = () => { opening.result.transaction("kayit").objectStore("kayit").getAllKeys().onsuccess = ({ target }) => { opening.result.close(); resolve(target.result); }; };
   }));
 
+  /** Kasadaki bir kaydı çözer; yoksa `undefined`. */
+  const stored = (one, name) => one.page.evaluate(async (wanted) => {
+    const wait = (request) => new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+    const database = await wait(indexedDB.open("vitv"));
+    const store = () => database.transaction("kayit").objectStore("kayit");
+    const [key, sealed] = [await wait(store().get("anahtar")), await wait(store().get(wanted))];
+    database.close();
+    if (!sealed) return undefined;
+    return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: sealed.iv, additionalData: new TextEncoder().encode(wanted) }, key, sealed.data)));
+  }, name);
+  /** Günlük istenen satırları içerene kadar bekler: "yer kod". */
+  async function journalled(one, ...wanted) {
+    let rows = [];
+    for (let i = 0; i < 60; i++) {
+      rows = ((await stored(one, "gunluk")) ?? []).map(({ where, code }) => `${where} ${code}`);
+      if (wanted.every((row) => rows.includes(row))) return rows;
+      await one.page.waitForTimeout(50);
+    }
+    assert.fail(`günlükte yok: ${JSON.stringify(wanted)}\n${JSON.stringify(rows)}`);
+  }
+
+  /** Ters giden her iş günlüğe yeri ve koduyla düşer; ad, adres ve hesap yazılmaz. */
+  async function journal() {
+    const one = await newTv(out, { backup: true });
+    const { page, key, focused, tv, playing, later } = one;
+    await page.route(`${SITE}/tv/yedek/**`, (route) => route.fulfill({ status: 500, json: { hata: "depo" } }));
+    await page.route(`${PANEL}/player_api.php*get_short_epg*`, (route) => route.fulfill({ status: 500 }));
+    await one.open();
+    await one.approve("kullanici");
+    await journalled(one, "yedek depo");
+    await toLive(one);
+    await focused("TRT 1");
+    await later(1_000);
+    await key("ok");
+    await playing("/1.m3u8");
+    await one.cutAndBack();
+    // İlk olay hemen yazılır, sonrakiler bekler; Ana Ekran'a çıkınca beklenmez
+    await hide(tv, true);
+    await journalled(one, "yedek depo", "program unreachable", "canli PLAYER_ERROR_CONNECTION_FAILED");
+    await hide(tv, false);
+    await playing("/1.m3u8");
+    await key("back");
+    await tab(one, "Filmler");
+    await key("ok");
+    await focused("Oynat");
+    await key("ok");
+    await filming(one, ".mp4");
+    await tv(() => window.tv.cut());
+    await page.route(`${PANEL}/player_api.php*`, (route) => route.abort());
+    await later(12 * 3_600_000);
+    await page.waitForTimeout(300); // istekler sonuçlansın
+    await later(30_000);
+    const rows = await journalled(one, "film PLAYER_ERROR_CONNECTION_FAILED", "liste unreachable", "arsiv film_dizi_okunamadi");
+    assert.ok(rows.length <= 20);
+    assert.doesNotMatch(JSON.stringify(await stored(one, "gunluk")), /TRT|localhost|:88|kullanici|parola|http:/);
+    await one.close();
+  }
+
   /** Ayarlar: yedek, hesabı değiştirme ve silme, her şeyi silme. */
   async function managing() {
     await mobile.erase();
@@ -4164,7 +4222,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   const first = chosen(wholeWay, lostAnswer);
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people, ownCategories, hidingByKey, hidingPlayed, sortingByKey, hidingInBigList, groupSettings, adultCategories, manyGroups, tuning, about, adultPlaying);
+  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people, ownCategories, hidingByKey, hidingPlayed, sortingByKey, hidingInBigList, groupSettings, adultCategories, manyGroups, tuning, about, journal, adultPlaying);
   const mine = queue.splice(0).filter((_, i) => i % PARTS === PART - 1);
   queue.push(...mine);
   if (PART === PARTS) for (const trial of first) await timed(trial);

@@ -1,3 +1,4 @@
+import type { Happening } from "./journal.ts";
 import type { Archive, LiveList, ProfilePart, SavedAccount, SharedPart, TvSettings, ViewerData } from "./types.ts";
 
 /** Anahtarla değer saklayan depo. Gerçeği IndexedDB'dir; `localStorage` anahtarı saklayamaz. */
@@ -19,6 +20,8 @@ export interface Entries {
   profiller: Record<string, ProfilePart>;
   /** Açık profil; "" ise daha seçilmedi. */
   acik: string;
+  /** Ters giden son işler; yedeğe girmez. */
+  gunluk: readonly Happening[];
   /** Profillerden önceki kayıtlar; ilk profile taşınınca silinir. */
   izleyen: ViewerData;
   ayarlar: TvSettings;
@@ -56,6 +59,11 @@ export class Vault {
   /** Var olan bir kayıt açılamadı: anahtar silinmiş ya da kayıt bozulmuş. */
   get lost(): boolean {
     return this.#lost;
+  }
+
+  /** Süren yazışlar bitince çözülür; biri başarısız olsa da. */
+  get settled(): Promise<unknown> {
+    return this.#writing;
   }
 
   async read<K extends keyof Entries>(name: K): Promise<Entries[K] | undefined> {

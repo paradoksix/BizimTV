@@ -86,6 +86,23 @@ test("art arda yazışta sonuncusu kalır", async () => {
   expect(await vault.read("cihaz")).toBe("iki");
 });
 
+test("çıkmadan önce süren yazışların bitmesi beklenebilir", async () => {
+  const store = memory();
+  const slow: Store = { ...store, put: async (key, value) => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    return store.put(key, value);
+  } };
+  const vault = await Vault.open(slow);
+  void vault.write("cihaz", "bir");
+  void vault.write("hesap", account);
+  await vault.settled;
+  expect([...store.all.keys()].sort()).toEqual(["anahtar", "cihaz", "hesap"]);
+  // Başarısız yazış beklemeyi bozmaz
+  const failing = await Vault.open({ ...store, put: async () => { throw new Error("dolu"); } });
+  void failing.write("cihaz", "iki").catch(() => {});
+  await failing.settled;
+});
+
 test("boşaltılan kasaya süren işler yazamaz", async () => {
   const store = memory();
   const vault = await Vault.open(store);

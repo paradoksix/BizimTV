@@ -17,6 +17,8 @@ interface Deps {
   onOffline(): void;
   /** Süre bir süredir ilerlemiyor. */
   onStalled(): void;
+  /** Koptu, dondu ya da açılamadı; her seferinde bir kez. */
+  onTrouble(code: string): void;
   onStop(code: string, reason: "closed" | "taken"): void;
 }
 
@@ -80,6 +82,7 @@ export class Comeback {
   async lost(code: string): Promise<void> {
     this.cancel();
     const turn = this.#turn;
+    this.#deps.onTrouble(code);
     this.#deps.close();
     if (this.#playingSince !== undefined && performance.now() - this.#playingSince >= STEADY_MS) this.#cuts = 0;
     this.#playingSince = undefined;

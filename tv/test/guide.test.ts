@@ -17,11 +17,12 @@ let broken: boolean;
 let brokenFull: boolean;
 let actions: string[];
 let shift: number;
+let troubles: string[];
 let guide: Guide;
 beforeEach(() => {
   now = START;
   listing = [["Ana Haber", -14, 46], ["Dizi", 46, 100]];
-  [asked, pending, broken, brokenFull, actions, shift] = [[], undefined, false, false, [], 0];
+  [asked, pending, broken, brokenFull, actions, shift, troubles] = [[], undefined, false, false, [], 0, []];
   const fetch: Fetch = async (url) => {
     const query = new URL(url).searchParams;
     asked.push(Number(query.get("stream_id")));
@@ -32,7 +33,7 @@ beforeEach(() => {
       title: Buffer.from(title).toString("base64"), start_timestamp: String(START / 1000 + start * 60), stop_timestamp: String(START / 1000 + end * 60),
     })) });
   };
-  guide = new Guide({ fetch, now: () => now, shiftMin: () => shift });
+  guide = new Guide({ fetch, now: () => now, shiftMin: () => shift, onTrouble: (code) => troubles.push(code) });
 });
 const titles = async (channel: Channel) => (await guide.of(source, channel)).map(({ title }) => title);
 
@@ -64,6 +65,7 @@ test("boş yanıt 10 dakika hatırlanır", async () => {
 test("hata boş liste verir, 1 dakika sonra yeniden denenir", async () => {
   broken = true;
   expect(await titles(ch(1))).toEqual([]);
+  expect(troubles).toEqual(["unreachable"]);
   broken = false;
   now += MINUTE - 1;
   expect([await titles(ch(1)), asked.length]).toEqual([[], 1]);
@@ -109,6 +111,17 @@ test("hesap değişince unutulur; eski hesabın geç yanıtı yenisine karışma
   pending = undefined;
   release.forEach((done) => done());
   expect(await late).toEqual([]);
+  // Eski hesabın hatası da yenisinin sorunu sayılmaz
+  pending = [];
+  const failing = titles(ch(3));
+  await Promise.resolve();
+  guide.clear();
+  broken = true;
+  const [refuse] = pending;
+  pending = undefined;
+  refuse!();
+  expect([await failing, troubles]).toEqual([[], []]);
+  broken = false;
   asked = [];
   await titles(ch(1));
   await titles(ch(2));

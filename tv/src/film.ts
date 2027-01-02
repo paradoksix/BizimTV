@@ -26,6 +26,8 @@ interface Deps {
   onPlace(ms: number, total: number): void;
   /** Ekrana yazılacak altyazı; boşsa silinir. */
   onSubtitle(text: string): void;
+  /** Film koptu, dondu ya da açılamadı; geri gelse de bildirilir. */
+  onTrouble(code: string): void;
 }
 
 /** Art arda basışlar tek sarmada birleşir. */
@@ -76,6 +78,7 @@ export class Film {
       close: () => this.#player.close(),
       onTrying: () => this.#trying(),
       onOffline: () => this.#set({ kind: "reconnecting", offline: true }),
+      onTrouble: deps.onTrouble,
       onStalled: () => this.#playing({ stalled: true }),
       onStop: (code, reason) => {
         const single = deps.single();
@@ -256,6 +259,7 @@ export class Film {
       // Duraklamış film bağlantı istemez; sürdürülünce açılır.
       this.#dropped = true;
       this.#comeback.cancel();
+      this.#deps.onTrouble(code);
       return this.#playing({ seeking: false, stalled: false });
     }
     void this.#comeback.lost(code);
