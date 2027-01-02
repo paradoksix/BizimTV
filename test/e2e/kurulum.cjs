@@ -314,6 +314,7 @@ async function run() {
 
   // Düzenleme formu dolu açılır, şifre gelmez; değişmeyen hesap şifresiz sınanır
   await page.getByRole("button", { name: "Kaynağı düzenle" }).click();
+  await page.waitForFunction(() => document.getElementById("sunucu").value !== ""); // bilgiler sunucudan gelir
   assert.deepEqual(await page.locator("#sunucu, #kullanici, #sifre").evaluateAll((all) => all.map((i) => i.value)), [PANEL, "kullanici", ""]);
   await page.getByRole("button", { name: "Bağlantıyı sına" }).click();
   await visible("Hesap etkin · bitiş");
