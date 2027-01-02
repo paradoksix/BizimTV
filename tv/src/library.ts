@@ -1,9 +1,10 @@
 import { type ErrorCode, SourceError } from "../../src/core/errors.ts";
 import { getText, LIST_STALL_MS } from "../../src/core/http.ts";
+import { fetchShelves } from "../../src/core/library.ts";
 import { parseM3u } from "../../src/core/m3u.ts";
-import type { Account, Category, Channel, Fetch, Format, Source } from "../../src/core/types.ts";
+import type { Account, Category, Channel, Fetch, Format, Kind, Shelf, Source } from "../../src/core/types.ts";
 import { fetchAccount, fetchLive, liveUrl } from "../../src/core/xtream.ts";
-import type { LiveList } from "./types.ts";
+import type { Archive, LiveList } from "./types.ts";
 
 /**
  * Sağlayıcıya giden istek. Başlık gönderilmez: tarayıcı kendi kimliğini yazar, ön istek de gerekmez.
@@ -15,6 +16,8 @@ export const tvFetch: Fetch = Object.assign(
 );
 
 const MAX_CHANNELS = 100_000;
+/** Bir türde. */
+const MAX_TITLES = 100_000;
 const MAX_NAME = 200;
 const MAX_ADDRESS = 2_048;
 
@@ -29,6 +32,21 @@ function bounded(categories: Category[]): Category[] {
     }
   }
   return categories;
+}
+
+/** Fazlası alınmaz; raflar sırasıyla dolar. */
+function boundedShelves(shelves: Shelf[]): Shelf[] {
+  let left = MAX_TITLES;
+  for (const shelf of shelves) {
+    shelf.name = shelf.name.slice(0, MAX_NAME);
+    shelf.titles = shelf.titles.slice(0, left);
+    left -= shelf.titles.length;
+    for (const title of shelf.titles) {
+      title.name = title.name.slice(0, MAX_NAME);
+      if (title.poster && title.poster.length > MAX_ADDRESS) delete title.poster;
+    }
+  }
+  return shelves.filter(({ titles }) => titles.length > 0);
 }
 
 async function read(source: Source, f: Fetch, now: number): Promise<LiveList> {
@@ -68,12 +86,16 @@ interface Options {
   source: Source;
   /** Kasadaki son iyi liste. */
   saved?: LiveList;
+  savedArchive?: Archive;
   fetch: Fetch;
   now(): number;
   save(list: LiveList): Promise<void>;
+  saveArchive(archive: Archive): Promise<void>;
   /** Yenileme bitti: liste ya da sorun değişmiş olabilir. */
   onChange(): void;
 }
+
+const KINDS = ["movie", "series"] as const;
 
 export class Library {
   readonly #options: Options;
@@ -82,10 +104,14 @@ export class Library {
   #hidden: Category[] = [];
   #problem: ErrorCode | undefined;
   #refreshing: Promise<void> | undefined;
+  #archive: Archive | undefined;
+  #unread: readonly Kind[] = [];
+  #archiving: Promise<void> | undefined;
 
   constructor(options: Options) {
     this.#options = options;
     this.#take(options.saved);
+    this.#archive = options.savedArchive;
   }
 
   /** Yetişkin kategorileri burada yoktur. */
@@ -128,6 +154,38 @@ export class Library {
     onChange();
     // Kaydedilemeyen liste bu açılışta yine kullanılır.
     if (list) await save(list).catch(() => {});
+  }
+
+  /** Yetişkin rafları burada yoktur. */
+  shelves(kind: Kind): Shelf[] {
+    return this.#archive?.shelves[kind]?.filter(({ adult }) => !adult) ?? [];
+  }
+
+  /** Yetişkin rafları. */
+  hiddenShelves(kind: Kind): Shelf[] {
+    return this.#archive?.shelves[kind]?.filter(({ adult }) => adult) ?? [];
+  }
+
+  /** Son okuma başarısız; raflar eskisidir. */
+  archiveProblem(kind: Kind): boolean {
+    return this.#unread.includes(kind);
+  }
+
+  /** Film ve dizileri yeniler. Kanallar beklemesin diye ayrıdır. */
+  refreshArchive(): Promise<void> {
+    return (this.#archiving ??= this.#refreshArchive().finally(() => (this.#archiving = undefined)));
+  }
+
+  async #refreshArchive(): Promise<void> {
+    const { source, fetch, now, saveArchive, onChange } = this.#options;
+    if (source.kind === "m3u") return;
+    const found = await fetchShelves(source, fetch);
+    this.#unread = KINDS.filter((kind) => !found[kind]);
+    const read = KINDS.filter((kind) => found[kind]);
+    for (const kind of read) found[kind] = boundedShelves(found[kind]!);
+    const archive = read.length > 0 ? (this.#archive = { at: now(), shelves: { ...this.#archive?.shelves, ...found } }) : undefined;
+    onChange();
+    if (archive) await saveArchive(archive).catch(() => {});
   }
 
   #take(list: LiveList | undefined): void {

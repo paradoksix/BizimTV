@@ -1306,6 +1306,11 @@ async function run() {
     const one = await newTv();
     const { page, key, later, sees, focused, text, tv, playing } = one;
     let deletes = 0;
+    /** Kasadaki kayıtların adları. */
+    const stored = () => page.evaluate(() => new Promise((resolve) => {
+      const opening = indexedDB.open("vitv");
+      opening.onsuccess = () => { opening.result.transaction("kayit").objectStore("kayit").getAllKeys().onsuccess = ({ target }) => { opening.result.close(); resolve(target.result); }; };
+    }));
     await page.route(`${SITE}/tv/esles`, (route) => (route.request().method() === "DELETE" ? (deletes++, route.abort()) : route.continue()));
     await one.open();
     await one.approve("kullanici");
@@ -1313,6 +1318,8 @@ async function run() {
     await key("ok");
     await playing("/1.m3u8");
     await key("back");
+    for (let i = 0; i < 40 && !(await stored()).includes("arsiv"); i++) await page.waitForTimeout(50);
+    assert.ok((await stored()).includes("arsiv"));
 
     // Sağlayıcı yanıt vermezken: düğmeler ve odak yerinde, yenilendiği yazar
     let release;
@@ -1352,7 +1359,8 @@ async function run() {
     assert.equal(await tv(() => window.tv.state), "NONE");
     release();
     await page.waitForTimeout(400);
-    // Yeni hesap daha bağlanmadan kapanıp açılırsa eski kanallar gelmez
+    // Yeni hesap daha bağlanmadan kapanıp açılırsa eski kanallar ve filmler gelmez
+    assert.ok(!(await stored()).some((name) => name === "liste" || name === "arsiv"), `${await stored()}`);
     await one.open();
     await sees("Bağlanılıyor");
     assert.doesNotMatch(await text(), /Ulusal/);

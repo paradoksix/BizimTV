@@ -14,7 +14,7 @@ import { pairingScreen } from "./screens/pairing.ts";
 import { playerScreen } from "./screens/player.ts";
 import { searchScreen } from "./screens/search.ts";
 import { installTrial, listenTo } from "./trial.ts";
-import type { LiveList, SavedAccount } from "./types.ts";
+import type { Archive, LiveList, SavedAccount } from "./types.ts";
 import { indexedStore, type Store, Vault } from "./vault.ts";
 import { Viewer } from "./viewer.ts";
 import { Zap } from "./zap.ts";
@@ -23,6 +23,8 @@ const REFRESH_MS = 12 * 3_600_000;
 const LINK_MS = 30_000;
 /** Sağlayıcıya ulaşılamadıysa liste bu aralıkla yeniden denenir; TV açılırken ağ geç gelebilir. */
 const RETRY_MS = 60_000;
+/** Okunamayan film ya da dizi listesi için. Bazı sağlayıcılarda bu liste hiç yoktur; sık sorulmaz. */
+const ARCHIVE_RETRY_MS = 10 * 60_000;
 const PROBE_TIMEOUT_MS = 5_000;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -40,7 +42,7 @@ function memoryStore(): Store {
 async function openVault() {
   const open = async (store: Store) => {
     const vault = await Vault.open(store);
-    return { vault, known: { device: await vault.read("cihaz"), saved: await vault.read("hesap"), list: await vault.read("liste"), viewer: await vault.read("izleyen"), settings: await vault.read("ayarlar") } };
+    return { vault, known: { device: await vault.read("cihaz"), saved: await vault.read("hesap"), list: await vault.read("liste"), archive: await vault.read("arsiv"), viewer: await vault.read("izleyen"), settings: await vault.read("ayarlar") } };
   };
   try {
     return await open(indexedStore());
@@ -59,6 +61,7 @@ async function main(): Promise<void> {
   /** Kullanılan hesap. Yenisi gelince nesne de değişir; eskisinin geç biten işleri böyle ayrılır. */
   let account: { saved: SavedAccount; library?: Library; problem?: ErrorCode; busy: boolean } | undefined;
   let retrying: ReturnType<typeof setTimeout> | undefined;
+  let archiving: ReturnType<typeof setTimeout> | undefined;
   /** Ekranda kod var. O sırada "aldım" denirse sunucu o kodu bırakılmış sayar. */
   let pairingOpen = false;
 
@@ -243,16 +246,20 @@ async function main(): Promise<void> {
     await vault.write("hesap", mine.saved).catch(() => {});
   }
 
-  function library(mine: NonNullable<typeof account>, saved: LiveList): Library {
+  function library(mine: NonNullable<typeof account>, saved: LiveList, savedArchive?: Archive): Library {
     const { source } = mine.saved;
     const bind = () => viewer.bind(source, one.categories, one.hidden);
     const one = new Library({
       source,
       saved,
+      ...(savedArchive ? { savedArchive } : {}),
       fetch: tvFetch,
       now: Date.now,
       save: async (list) => {
         if (account === mine) await vault.write("liste", list);
+      },
+      saveArchive: async (archive) => {
+        if (account === mine) await vault.write("arsiv", archive);
       },
       onChange: () => {
         if (account !== mine) return;
@@ -273,15 +280,15 @@ async function main(): Promise<void> {
       if (mine.library) {
         live.status();
         await mine.library.refresh();
-        return;
+      } else {
+        delete mine.problem;
+        live.update();
+        const { source, list } = await connect(mine.saved.source, tvFetch, Date.now());
+        if (account !== mine) return;
+        await keep(mine, { source });
+        mine.library = library(mine, list);
+        await vault.write("liste", list).catch(() => {});
       }
-      delete mine.problem;
-      live.update();
-      const { source, list } = await connect(mine.saved.source, tvFetch, Date.now());
-      if (account !== mine) return;
-      await keep(mine, { source });
-      mine.library = library(mine, list);
-      await vault.write("liste", list).catch(() => {});
     } catch (error) {
       mine.problem = error instanceof SourceError ? error.code : "bad_response";
     } finally {
@@ -291,6 +298,16 @@ async function main(): Promise<void> {
         if ((mine.library?.problem ?? mine.problem) === "unreachable") retrying = setTimeout(() => account === mine && void refresh(mine), RETRY_MS);
       }
     }
+    void readArchive(mine);
+  }
+
+  /** Film ve diziler kanalları bekletmez, yenilendiği de söylenmez. */
+  async function readArchive(mine: NonNullable<typeof account>): Promise<void> {
+    if (account !== mine || !mine.library) return;
+    clearTimeout(archiving);
+    const { library } = mine;
+    await library.refreshArchive();
+    if (account === mine && (library.archiveProblem("movie") || library.archiveProblem("series"))) archiving = setTimeout(() => void readArchive(mine), ARCHIVE_RETRY_MS);
   }
 
   /** "Aldım" der; sunucuya ulaşılana kadar dener. Denmezse TV yedeğe bağlanmaz ve sayfa bunu sorun sayar. */
@@ -302,11 +319,11 @@ async function main(): Promise<void> {
     }
   }
 
-  function start(saved: SavedAccount, list?: LiveList): void {
+  function start(saved: SavedAccount, list?: LiveList, archive?: Archive): void {
     broadcast.forget();
     guide.clear();
     const mine: NonNullable<typeof account> = (account = { saved, busy: false });
-    if (list) mine.library = library(mine, list);
+    if (list) mine.library = library(mine, list, archive);
     live.update();
     navigator.replace(live);
     void refresh(mine);
@@ -320,7 +337,7 @@ async function main(): Promise<void> {
     account = undefined;
     try {
       // Eski liste önce gider: arada kapanırsa yeni hesapla eski kanallar görünmesin.
-      await vault.remove("liste").catch(() => {});
+      await Promise.all([vault.remove("liste"), vault.remove("arsiv")]).catch(() => {});
       await vault.write("hesap", saved);
     } catch (error) {
       account = previous;
@@ -360,7 +377,7 @@ async function main(): Promise<void> {
 
   const deviceKey = known.device ?? newDeviceKey();
   await vault.write("cihaz", deviceKey).catch(() => {});
-  if (known.saved) start(known.saved, known.list);
+  if (known.saved) start(known.saved, known.list, known.archive);
   else navigator.replace(pairing(vault.lost ? "Kayıtlı bilgiler açılamadı, hesabı yeniden gönderin." : undefined));
   setInterval(() => account && void refresh(account), REFRESH_MS);
 }

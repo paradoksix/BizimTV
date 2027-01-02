@@ -1,4 +1,4 @@
-import type { Account, Category, Format, Source } from "../../src/core/types.ts";
+import type { Account, Category, Format, Shelves, Source } from "../../src/core/types.ts";
 import type { Shape } from "./player.ts";
 
 /** Kanal listesi. Kanalların `no` alanı doludur. */
@@ -6,6 +6,12 @@ export interface LiveList {
   at: number;
   account: Account;
   categories: Category[];
+}
+
+/** Film ve dizi rafları. Yalnızca okunabilen tür bulunur. */
+export interface Archive {
+  at: number;
+  shelves: Shelves;
 }
 
 /** Bir kanalın kaydı. Numara tek başına yetmez: sağlayıcı değişince başka kanalı gösterir. */

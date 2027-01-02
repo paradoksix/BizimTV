@@ -3,7 +3,7 @@ import { parseSource } from "../../src/core/source.ts";
 import type { Account, Fetch, M3uSource, XtreamSource } from "../../src/core/types.ts";
 import { viaPanel, xtream } from "../../test/core/helpers.ts";
 import { connect, Library, streams, tvFetch } from "../src/library.ts";
-import type { LiveList } from "../src/types.ts";
+import type { Archive, LiveList } from "../src/types.ts";
 
 const DAY = 86_400_000;
 const link = (username: string) => parseSource({ kind: "m3u", url: `http://panel.example:8080/get.php?username=${username}&password=parola&type=m3u_plus` });
@@ -16,11 +16,15 @@ function panel() {
   };
   return Object.assign(f, { state });
 }
-function library(source = xtream() as XtreamSource | M3uSource, f: Fetch = viaPanel, saved?: LiveList) {
+function library(source = xtream() as XtreamSource | M3uSource, f: Fetch = viaPanel, saved?: LiveList, savedArchive?: Archive) {
   const kept: LiveList[] = [];
+  const archives: Archive[] = [];
   let changes = 0;
-  const one = new Library({ source, fetch: f, now: () => Date.now(), save: async (list) => void kept.push(list), onChange: () => changes++, ...(saved ? { saved } : {}) });
-  return { one, kept, changes: () => changes };
+  const one = new Library({
+    source, fetch: f, now: () => Date.now(), save: async (list) => void kept.push(list), saveArchive: async (archive) => void archives.push(archive), onChange: () => changes++,
+    ...(saved ? { saved } : {}), ...(savedArchive ? { savedArchive } : {}),
+  });
+  return { one, kept, archives, changes: () => changes };
 }
 
 test("liste gelir; yetişkin kategorisi yok, numara sağlayıcının sırası", async () => {
@@ -63,9 +67,10 @@ test("aynı anda iki yenileme tek iştir", async () => {
 });
 
 test("liste kaydedilemese de görünür", async () => {
-  const one = new Library({ source: xtream(), fetch: viaPanel, now: Date.now, save: async () => { throw new Error("depo"); }, onChange: () => {} });
+  const one = new Library({ source: xtream(), fetch: viaPanel, now: Date.now, save: async () => { throw new Error("depo"); }, saveArchive: async () => { throw new Error("depo"); }, onChange: () => {} });
   await one.refresh();
-  expect([one.categories.length, one.problem]).toEqual([4, undefined]);
+  await one.refreshArchive();
+  expect([one.categories.length, one.problem, one.shelves("movie").length]).toEqual([4, undefined, 2]);
 });
 
 test("ilk bağlantı: API'si olmayan sağlayıcı kalıcı olarak M3U sayılır", async () => {
@@ -141,4 +146,78 @@ test("sağlayıcının çok uzun adları kısaltılır, aşırı büyük liste a
   expect([categories[0]!.name.length, categories[0]!.channels[0]!.name.length, categories[0]!.channels[0]!.logo]).toEqual([200, 200, undefined]);
   const many = Array.from({ length: 100_001 }, (_, i) => ({ stream_id: i, name: "A", category_id: "1" }));
   await expect(connect(xtream(), serve(many), DAY)).rejects.toMatchObject({ code: "too_large" });
+});
+
+const names = (one: Library, kind: "movie" | "series") => one.shelves(kind).map(({ name }) => name);
+
+test("film ve diziler kanallardan sonra gelir; yetişkin rafı ayrı durur", async () => {
+  const { one, archives, changes } = library();
+  await one.refresh();
+  expect([changes(), one.shelves("movie"), one.archiveProblem("movie")]).toEqual([1, [], false]);
+  await one.refreshArchive();
+  expect([changes(), archives.length]).toEqual([2, 1]);
+  expect([names(one, "movie"), names(one, "series")]).toEqual([["Klasikler", "Yerli"], ["Yerli"]]);
+  expect(one.hiddenShelves("movie").map(({ name }) => name)).toEqual(["Yetişkin Filmler"]);
+  expect(one.hiddenShelves("series")).toEqual([]);
+  expect(archives[0]!.at).toBeGreaterThan(Date.now() - 5_000);
+  // Kayıttan açılınca istek beklenmez
+  const again = library(xtream(), viaPanel, undefined, archives[0]);
+  expect([names(again.one, "movie"), again.one.hiddenShelves("movie").length]).toEqual([["Klasikler", "Yerli"], 1]);
+});
+
+test("kanallar okunamasa da film ve diziler denenir", async () => {
+  const f: Fetch = async (url, init) => (url.includes("get_live") ? new Response("", { status: 500 }) : viaPanel(url, init));
+  const { one } = library(xtream(), f);
+  await one.refresh();
+  await one.refreshArchive();
+  expect([one.problem, names(one, "movie").length]).toEqual(["unreachable", 2]);
+});
+
+test("okunamayan tür eskisi kalır, öteki yenilenir", async () => {
+  const first = library();
+  await first.one.refreshArchive();
+  const old = structuredClone(first.archives[0]!);
+  old.shelves.movie![0]!.name = old.shelves.series![0]!.name = "Eski";
+  const half: Fetch = async (url, init) => (url.includes("series") ? new Response("", { status: 500 }) : viaPanel(url, init));
+  const { one, archives, changes } = library(xtream(), half, undefined, old);
+  await one.refreshArchive();
+  expect([names(one, "movie"), names(one, "series")]).toEqual([["Klasikler", "Yerli"], ["Eski"]]);
+  expect([one.archiveProblem("movie"), one.archiveProblem("series"), changes()]).toEqual([false, true, 1]);
+  expect([archives[0]!.shelves.movie![0]!.name, archives[0]!.shelves.series![0]!.name]).toEqual(["Klasikler", "Eski"]);
+  // İkisi de okunamazsa kayıt değişmez
+  const broken = panel();
+  broken.state.broken = true;
+  const none = library(xtream(), broken, undefined, old);
+  await none.one.refreshArchive();
+  expect([none.archives, names(none.one, "movie")[0], none.one.archiveProblem("movie")]).toEqual([[], "Eski", true]);
+});
+
+test("M3U hesabında film ve dizi istenmez", async () => {
+  const f = panel();
+  const { one, archives, changes } = library({ kind: "m3u", url: "http://panel.example:8080/get.php" }, f);
+  await one.refreshArchive();
+  expect([f.state.urls, one.shelves("movie"), one.shelves("series"), one.archiveProblem("movie"), archives, changes()]).toEqual([[], [], [], false, [], 0]);
+});
+
+test("aynı anda iki film listesi istenmez", async () => {
+  const f = panel();
+  const { one } = library(xtream(), f);
+  await Promise.all([one.refreshArchive(), one.refreshArchive()]);
+  expect(f.state.urls.filter((url) => url.includes("get_vod_streams"))).toHaveLength(1);
+});
+
+test("film adları kısaltılır, tür başına en çok 100.000 öğe alınır", async () => {
+  const long = "A".repeat(5_000);
+  const f: Fetch = async (url, init) => {
+    const action = new URL(url).searchParams.get("action");
+    if (action === "get_vod_categories") return Response.json([{ category_id: "1", category_name: long }, { category_id: "2", category_name: "İkinci" }]);
+    if (action === "get_vod_streams") return Response.json(Array.from({ length: 100_010 }, (_, i) => ({ stream_id: i, name: i === 5 ? long : "A", category_id: i < 99_995 ? "1" : "2", added: String(i), stream_icon: `http://afis.example/${i === 5 ? long : i}` })));
+    return viaPanel(url, init);
+  };
+  const { one } = library(xtream(), f);
+  await one.refreshArchive();
+  const [first, second] = one.shelves("movie");
+  expect([first!.name.length, first!.titles.length, second!.titles.length]).toEqual([200, 99_995, 5]);
+  const cut = first!.titles.find(({ id }) => id === "f5")!;
+  expect([cut.name.length, cut.poster]).toEqual([200, undefined]);
 });
