@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
-**Durum:** onaylandı; 1–10. görevlerin kodu yazıldı ve sınandı (2027-01-01), TV'de denenmedi (11. görev, 2–4. adımlar). Kullanıcı görevlerin `superpowers:executing-plans` ile tek oturumda yapılmasını, sonunda bağımsız denetim yaptırılmasını istedi.
+**Durum:** bitti (2027-01-02); sonuçlar yol haritasında. Kullanıcı görevlerin `superpowers:executing-plans` ile tek oturumda yapılmasını, sonunda bağımsız denetim yaptırılmasını istedi.
 
 **Goal:** ViTV'de günlük canlı TV izlenebilsin: kopan yayın kendiliğinden dönsün; kanallar CH ile, favorilerden, son izlenenlerden ve aramayla bulunsun; ne oynadığı görünsün.
 
@@ -316,9 +316,9 @@ export const initials: (name: string) => string;
 
 **Files:** Modify `docs/vitv-yol-haritasi.md`, `CLAUDE.md` gerekiyorsa.
 
-- [ ] **Step 1: Bağımsız denetim** (`superpowers:requesting-code-review`) ve `security-review`. Bulgular düzeltilir; `npm run check`, `npm run e2e`, `npm run tv:e2e` yeniden geçer.
-- [ ] **Step 2: TV'ye kurma, kullanıcıya sorulur** (`tvde-dene`). Üstüne kurmak kayıtlı hesabı siler, kod yeniden onaylanır. Boş "ViTV" ve "ViTV Deneme"nin TV'den kaldırılması ve `bizimtv-prova`'nın Cloudflare'den silinmesi ayrı ayrı sorulur; ikisi de onaylanırsa `tv-deneme/`, `mock/prova.ts`, `mock/yayin.ts`, `wrangler.prova.jsonc` ve testi depodan çıkar.
-- [ ] **Step 3: TV'de bakılacaklar:**
+- [x] **Step 1: Bağımsız denetim** (`superpowers:requesting-code-review`) ve `security-review`. Bulgular düzeltilir; `npm run check`, `npm run e2e`, `npm run tv:e2e` yeniden geçer.
+- [x] **Step 2: TV'ye kurma, kullanıcıya sorulur** (`tvde-dene`). Üstüne kurmak kayıtlı hesabı siler, kod yeniden onaylanır. Boş "ViTV" ve "ViTV Deneme"nin TV'den kaldırılması ve `bizimtv-prova`'nın Cloudflare'den silinmesi ayrı ayrı sorulur; ikisi de onaylanırsa `tv-deneme/`, `mock/prova.ts`, `mock/yayin.ts`, `wrangler.prova.jsonc` ve testi depodan çıkar.
+- [x] **Step 3: TV'de bakılacaklar:**
   - Uygulama güvenlik ilkesiyle açılıyor. Açılmazsa ilke çıkarılır ve yeniden kurulur.
   - Eski çözünürlüklü bir kanalın görüntüsü artık doğru oranda; "Görüntü"deki üç seçenek farklı görünüyor.
   - Ana Ekran'a çıkıp dönünce yayın açılıyor.
@@ -326,7 +326,7 @@ export const initials: (name: string) => string;
   - Aynı hesap telefonda açılınca ViTV en çok iki kez deniyor, sonra nedenini yazıyor.
   - CH ile hızlı geçiş, CH'ye basma, sarı ve mavi tuş, arama ve TV klavyesi çalışıyor.
   - 20 dakika izlenir: kopma, kesik ses ya da takılma oldu mu, kendisi düzeldi mi?
-- [ ] **Step 4: Sonuç** yol haritasına yazılır, 3. dilimin planına geçilir. `main`'e alma ayrıca sorulur.
+- [x] **Step 4: Sonuç** yol haritasına yazılır, 3. dilimin planına geçilir. `main`'e alma ayrıca sorulur.
 
 ## Bu dilimde bitti sayılması için
 
