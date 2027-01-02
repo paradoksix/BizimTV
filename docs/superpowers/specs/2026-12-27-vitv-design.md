@@ -155,7 +155,8 @@ Görünüm kuralları yol haritasının 4. bölümündedir; ekranların taslakla
 | Ara | Üstte yazı alanı (TV'nin klavyesi), altta Kanallar, Filmler, Diziler |
 | Oynatıcı | Onaylanan taslak. Kanal listesi solda yayının üstünde açılır |
 | Profiller | Ad ve renk; en çok 5. Tek profil varken açılışta çıkmaz |
-| Ayarlar | Profil ve diller; Kategoriler; Yayın; Program saati; Hesap; Yedek; Tanılama; Hakkında (sürüm, yazı tipi lisansı) |
+| Ayarlar | Tek liste; satırlar bölümlere göre dizilir, bölümün adı sağdaki açıklamanın üstünde yazar: Oynatma (sıradaki bölüm, geri sayım, tampon), Görünüm (altyazı, kategoriler), Yayın listesi (program saati, listeyi yenile), Kişiler ve yedek, Hesap, Hakkında (sürüm, TV modeli, yazı tipi lisansı). Tanılama 5. dilimde eklenir (kullanıcı, 2027-01-02) |
+| Kategoriler | Ayarlar'dan ve yeşil tuşun listesinden açılır. Bölüm, yetişkin kategorileri, sıra, "Hepsini gizle", "Hepsini göster", sonra kategoriler. Sağ ve Sol gizler ya da gösterir; OK "Taşı", "En başa al", "En sona al" seçeneklerini açar |
 | Eşleştirme | Kod, QR, üç kısa adım, "Kumandayla gir" |
 
 **Canlı TV sekmesine girmek yayın başlatmaz (öneri).** Tek bağlantılı hesapta yalnızca gezinmek başka cihazdaki yayını keserdi. Yayın OK ile açılır.
@@ -177,7 +178,10 @@ Görünüm kuralları yol haritasının 4. bölümündedir; ekranların taslakla
 Denetimler açıkken OK seçili düğmeyi kullanır; film denetimlerinde ilk odak ilerleme çizgisidir, orada OK yine duraklatır. Denetimler 5 saniyede kapanır. Yukarı/Aşağı ile kanal değişmez: Samsung kılavuzu bu tuşları denetimlere ayırıyor, kanal için CH var **(öneri)**. "Önceki kanal" denetimlerde de düğme olarak bulunur.
 
 - CH, o an gezilen listede (kategori, favoriler) ilerler ve uçta başa döner. Art arda basışta ad ve numara hemen değişir, yayın son basıştan 0,35 saniye sonra açılır.
-- Renkli tuşlar kapsam belgesindeki tablodur. Sırala şunları açar: sağlayıcının sırası, ada göre, kategoriyi yukarı ya da aşağı taşı.
+- Renkli tuşlar kapsam belgesindeki tablodur. Hepsi Ayarlar > Kategoriler'den de yapılır.
+- **Gizle (kırmızı):** odaktaki kategori kalkar, odak komşusuna geçer. Altta "“Spor” gizlendi · Geri al" 8 saniye durur ve odak ondadır: OK geri alır; yön tuşu ya da Geri şeridi kapatır ve olağan işini yapar (kullanıcı, 2027-01-02).
+- **Sırala (yeşil):** sağlayıcının sırası, ada göre, elle dizildiyse elle; seçili kategoriyi yukarı ya da aşağı taşı; bütün kategoriler. Taşırken liste açık kalır. Kategoriler sıralanır, kanallar değil; elle dizilen sıra, kip değişince silinmez. Sağlayıcının sonradan eklediği ya da adını değiştirdiği kategori, sırada kendinden önceki tanıdık kategorinin ardına girer ve görünür (kullanıcı, 2027-01-02).
+- Bütün kategoriler gizliyse Canlı TV, Filmler ve Diziler bunu yazar ve "Kategorileri aç" düğmesi gösterir; sekmeler ve favoriler kalır.
 - Listelerde odak uçta durur, başa dönmez. Uzun listede kaydırma göstergesi vardır.
 - Desteklenmeyen tuş hiçbir şey yapmaz. Tuşlar tek tek ve yalnızca TV destekliyorsa kaydedilir.
 
@@ -187,7 +191,7 @@ Denetimler açıkken OK seçili düğmeyi kullanır; film denetimlerinde ilk oda
 
 - Yeni yayın açılmadan eskisi tam kapanır.
 - Biçim: sağlayıcı HLS veriyorsa önce HLS, yoksa TS. İlk açılışta açılmazsa öteki denenir ve tutan biçim hesapla birlikte hatırlanır. Kopmada biçim değişmez.
-- Açılış tamponu 4 saniyedir. Ayarlar > Yayın'daki "Kopmaya karşı tampon" (4, 6, 10, 15 saniye; ilk değer 6) yeniden bağlanırken kullanılır **(öneri)**. Yükseğinin dönüşü uzattığı yanında yazar.
+- Açılış tamponu 4 saniyedir. Ayarlar'daki "Kopmaya karşı tampon" (4, 6, 10, 15 saniye; ilk değer 6) yeniden bağlanırken kullanılır **(öneri)**. Yükseğinin dönüşü uzattığı yanında yazar.
 - Ses ve altyazı dili profilin tercihine göre seçilir; altyazıyı uygulama çizer. Bir filmde seçilen ses ve altyazı o filmin kalınan yeriyle saklanır ve "Devam et"te geri gelir; kapatılan altyazı da kapalı kalır. Altyazının görünümü kullanıcınındır: boyut, yazı tipi, kalınlık, renk, opaklık, kenar ve rengi, zemin rengi ve opaklığı, konum, satırların hizası, satır ve harf aralığı; altyazı listesinden ve Ayarlar'dan, filmdeki gerçek boyunda denenerek değişir (kullanıcı, 2027-01-02). Renk, 32 renklik bir tablodan seçilir. Konum dört yöne ok tuşlarıyla ayarlanır; yönü ve yüzdesi o sırada ekranda yazar. Bu pencerelerde OK bitirir, Geri eskisine döndürür.
 - Altyazının yazı tipleri pakettedir: en bilinenlerden dağıtımı serbest olanlar (`tv/yazi-tipleri.mjs`). Arial, Helvetica, Verdana ve Netflix Sans'ın lisansı dağıtmaya izin vermez; yerlerinde eş ya da benzer serbest yazı tipleri vardır. Lisanslar `yazi/LISANS.txt` ile pakete girer.
 - Film 60 saniyeden sonra "devam et"e girer, %95'te izlenmiş sayılır. Bölümün bitmesine ayarlanan süre kala (ilk değer 10 saniye) sıradaki bölüm sağ altta saydam bir kartta görünür ve sayım başlar; bölüm bitince açılır. OK beklemeden açar, Geri kartı kapatır ve bölümden sonra sıradaki açılmaz. Süre ve kendiliğinden açılması Ayarlar'dadır (kullanıcı, 2027-01-02).
@@ -222,6 +226,7 @@ Her ileti ne olduğunu ve ne yapılacağını söyler; adres, kullanıcı adı v
 | Sağlayıcıya ulaşılamıyor, liste yok | Neden, "Yeniden dene", "Hesabı değiştir" |
 | `InvalidAccessError` | "Bu yayın açılamadı. Bağlantı sorunu ya da TV'nin desteklemediği bir görüntü olabilir" |
 | Görüntü var, ses izi yok | "TV bu yayının sesini çalamıyor" |
+| Bütün kategoriler gizli | "Bütün kategoriler gizli", "Kategorileri aç" |
 | Program bilgisi yok | Satır boş kalır, "bilgi yok" yazılmaz |
 | Favori yok | "Bir kanalda sarı tuşa basın ya da denetimlerden Favori'yi seçin" |
 | Arama sonucu yok | "Bulunamadı"; gizli kategorilerde aranmadığı yazar |
