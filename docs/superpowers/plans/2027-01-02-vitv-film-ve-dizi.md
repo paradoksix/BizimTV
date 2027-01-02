@@ -238,7 +238,7 @@ export function titleScreen(deps: { title: Title; kind: Kind; info(): Promise<In
 **Files:** Modify `docs/vitv-yol-haritasi.md`.
 
 - [x] **Step 1: Bağımsız denetim** (`superpowers:requesting-code-review`) ve güvenlik denetimi. Bulgular düzeltilir; `npm run check`, `npm run e2e`, `npm run tv:e2e` yeniden geçer.
-- [ ] **Step 2: TV'ye kurma, kullanıcıya sorulur** (`tvde-dene`). Kurulum hesabı, favorileri ve kalınan yerleri siler.
+- [x] **Step 2: TV'ye kurma, kullanıcıya sorulur** (`tvde-dene`). Kurulum hesabı, favorileri ve kalınan yerleri siler.
 - [ ] **Step 3: TV'de bakılacaklar:**
   - Afişler geliyor, raflarda gezinme akıcı, yazı ve çerçeve uzaktan seçiliyor.
   - MKV film açılıyor; "Devam et" doğru yerden başlıyor ve kaç saniye sürüyor (G3: yaklaşık 6).
