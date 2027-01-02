@@ -92,9 +92,12 @@ export function optionList(): Options {
     show();
   }
 
-  /** Değer değişti; satırlar yerinden oynamadan yeniden yazılır. */
+  /** Değer değişti; satırlar yeniden yazılır. Üste satır eklenmişse odak kendi satırıyla kayar. */
   function renew(): void {
-    list!.set(levels.at(-1)!.choices(), list!.index);
+    const { index, item } = list!;
+    const all = levels.at(-1)!.choices();
+    const moved = all.findIndex(({ label }) => label === item?.label);
+    list!.set(all, all[index]?.label === item?.label || moved < 0 ? index : moved);
   }
 
   return {

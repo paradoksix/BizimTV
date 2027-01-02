@@ -7,6 +7,7 @@ import { reconnectingText, STALLED_TEXT } from "./messages.ts";
 import { Film } from "./film.ts";
 import { Guide } from "./guide.ts";
 import { COLORS } from "./merge.ts";
+import { placed } from "./layout.ts";
 import { connect, Library, SECTIONS, streams, tvFetch } from "./library.ts";
 import { actionOf, inField, KEYS, Navigator } from "./navigation.ts";
 import { acknowledge, newDeviceKey, newProfileId } from "./pairing.ts";
@@ -19,11 +20,12 @@ import { filmScreen } from "./screens/film.ts";
 import { homeScreen } from "./screens/home.ts";
 import { type LiveView, liveScreen } from "./screens/live.ts";
 import { manualScreen } from "./screens/manual.ts";
-import type { Tabs } from "./screens/menu.ts";
+import type { Hint, Tabs } from "./screens/menu.ts";
 import { pairingScreen } from "./screens/pairing.ts";
 import { peopleScreen, personScreen } from "./screens/people.ts";
 import { playerScreen } from "./screens/player.ts";
 import { searchScreen } from "./screens/search.ts";
+import type { Arranging } from "./screens/arranging.ts";
 import { leadMs, needsLink, settingsScreen } from "./screens/settings.ts";
 import { listed, shelvesScreen } from "./screens/shelves.ts";
 import { POSTER, titleParts } from "./screens/poster.ts";
@@ -511,11 +513,42 @@ async function main(): Promise<void> {
   /** Oynatıcıyı öne getirir; liste onun üstünde açıldıysa ona dönülür. */
   const showPlayer = () => void (navigator.returnTo(full) || navigator.open(full));
 
-  const hints = [...(has("ColorF2Yellow") ? [{ color: "sari", label: "Favori" } as const] : []), ...(has("ColorF3Blue") ? [{ color: "mavi", label: "Ara" } as const] : [])];
+  const COLOR_KEYS: [string, Hint][] = [["ColorF0Red", { color: "kirmizi", label: "Gizle" }], ["ColorF1Green", { color: "yesil", label: "Sırala" }], ["ColorF2Yellow", { color: "sari", label: "Favori" }], ["ColorF3Blue", { color: "mavi", label: "Ara" }]];
+  const hints = COLOR_KEYS.flatMap(([key, hint]) => (has(key) ? [hint] : []));
 
   /** Görünen ve kullanıcının gizlediği raflar. */
   const shelfCount = (kind: Kind) => (account?.library?.shelves(kind).length ?? 0) + (account?.library?.hiddenShelves(kind).length ?? 0);
   const openGroups = () => tabs.go("settings");
+
+  /** Açık profilin bir bölümdeki kategorilerini düzenler. */
+  const arranging = (section: Section): Arranging => {
+    const done = () => {
+      relayout();
+      refreshed();
+    };
+    return {
+      ready: () => !profiles.needsChoice,
+      sort: () => profiles.layout.sort[section],
+      dealt: () => profiles.layout.manual[section].length > 0,
+      onSort: (sort) => {
+        profiles.arrange(section, sort);
+        done();
+      },
+      onMove: (id, by) => {
+        const one = account?.library;
+        if (!one) return;
+        const seen = new Set((section === "live" ? one.categories : one.shelves(section)).map((group) => group.id));
+        const order = one.order(section);
+        profiles.arrange(section, "manual", placed(order, id, by, new Set(order.filter((other) => !seen.has(other)))));
+        done();
+      },
+      onHide: (id, on) => {
+        profiles.hide([id], on);
+        done();
+      },
+      onAll: openGroups,
+    };
+  };
 
   const tabs: Tabs = {
     // Rafları gizlenen sekme kalkmaz; yeniden açmanın yolu oradan da geçer.
@@ -620,12 +653,14 @@ async function main(): Promise<void> {
     isWatched,
     hints,
     onOpen: openTitle,
-    onMore: (name, items, from) => {
+    onMore: ({ hide, ...page }) => {
       category = categoryScreen({
-        name,
+        ...page,
         unit: kind === "movie" ? "film" : "dizi",
-        items,
-        from,
+        ...(hide ? { onHide: () => {
+          navigator.back();
+          hide();
+        } } : {}),
         pictures: posterPictures,
         light,
         playing: () => broadcast.state.kind === "playing",
@@ -640,7 +675,7 @@ async function main(): Promise<void> {
     onFavorite: favorTitle,
     onSearch: search,
     onRetry: () => account && void readArchive(account),
-    onGroups: openGroups,
+    arranging: arranging(kind),
   });
   const films = shelvesOf("movie");
   const series = shelvesOf("series");
@@ -783,7 +818,7 @@ async function main(): Promise<void> {
       }
     },
     onChangeAccount: () => navigator.open(pairing()),
-    onGroups: openGroups,
+    arranging: arranging("live"),
   });
 
   /** Hesaba alan ekler. Bu arada hesap değiştiyse eskisi yenisinin üstüne yazılmaz. */

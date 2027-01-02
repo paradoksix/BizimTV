@@ -19,6 +19,8 @@ interface Deps {
   isWatched(entry: ListedTitle): boolean;
   onOpen(title: Title): void;
   onFavorite(entry: ListedTitle): void;
+  /** Kategoriyi gizler ve raflara döner; gizlenemeyende yoktur. */
+  onHide?(): void;
   onSearch(): void;
 }
 
@@ -67,6 +69,9 @@ export function categoryScreen(deps: Deps): Screen & { update(): void } {
         return true;
       } else if (action === "yellow" && grid.item) {
         deps.onFavorite(grid.item);
+      } else if (action === "red" && deps.onHide) {
+        deps.onHide();
+        return true;
       } else if (action === "blue") {
         deps.onSearch();
         return true;

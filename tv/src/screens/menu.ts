@@ -75,7 +75,7 @@ export const tabItems = (current: Tab, tabs: Tabs, enter: () => void): MenuItem[
 
 /** TV'nin gönderebildiği renkli tuşun ne yaptığı. */
 export interface Hint {
-  color: "sari" | "mavi";
+  color: "kirmizi" | "yesil" | "sari" | "mavi";
   label: string;
 }
 

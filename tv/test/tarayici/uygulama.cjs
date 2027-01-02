@@ -2394,8 +2394,8 @@ async function run() {
 
   /** Renkli ve CH tuşu olmayan kumanda: uygulama açılır, kalan tuşlar çalışır. */
   async function plainRemote() {
-    const one = await linked("kullanici", (page) => page.addInitScript(() => { window.olmayanTuslar = ["ChannelUp", "ColorF2Yellow", "ColorF3Blue"]; }));
-    assert.deepEqual(await one.tv(() => Object.keys(window.tv.keys)), ["48", "49", "50", "51", "52", "53", "54", "55", "56", "57", "403", "404", "428", "458"]);
+    const one = await linked("kullanici", (page) => page.addInitScript(() => { window.olmayanTuslar = ["ChannelUp", "ColorF0Red", "ColorF1Green", "ColorF2Yellow", "ColorF3Blue"]; }));
+    assert.deepEqual(await one.tv(() => Object.keys(window.tv.keys)), ["48", "49", "50", "51", "52", "53", "54", "55", "56", "57", "428", "458"]);
     await one.key("down");
     await one.focused("Deneme Kanalı");
     assert.equal(await one.page.locator(".ipucu").count(), 0);
@@ -3235,6 +3235,267 @@ async function run() {
     await one.close();
   }
 
+  const undoShown = (one) => one.page.evaluate(() => [...document.querySelectorAll(".geri-al")].some((el) => el.checkVisibility()));
+  const hints = (one) => one.page.evaluate(() => [...document.querySelectorAll(".ipucu")].filter((el) => el.checkVisibility()).map((el) => el.innerText.trim()));
+
+  /** Kırmızı tuş kategoriyi gizler; "Geri al" 8 saniye bekler. */
+  async function hidingByKey() {
+    const one = await atHome("kullanici", withPosters);
+    const { page, key, sees, focused, later, text, shot, tv, playing } = one;
+    await archived(one);
+    await toLive(one);
+    await focused("TRT 1");
+    assert.deepEqual(await hints(one), ["Gizle", "Sırala", "Favori", "Ara"]);
+    await key("down");
+    await focused("2 Deneme Kanalı");
+    await key("red");
+    await sees("“Ulusal Kanallar” gizlendi");
+    await focused("Geri al");
+    assert.deepEqual(await groupNames(one), ["Favoriler", "Son izlenenler", "Spor", "Haber", "Çocuk & Aile"]);
+    await shot("83-geri-al");
+    await key("ok");
+    await focused("2 Deneme Kanalı");
+    assert.equal((await groupNames(one))[2], "Ulusal Kanallar");
+    // Yön tuşu hem kapatır hem iner
+    await key("red");
+    await key("down");
+    await focused("8 Spor Yedek");
+    assert.equal(await undoShown(one), false);
+    // Kendiliğinden kapanınca odak listededir
+    await key("red");
+    await focused("Geri al");
+    await later(7_000);
+    await focused("Geri al");
+    await later(1_000);
+    await focused("5 Haber Denemesi");
+    assert.equal(await undoShown(one), false);
+    // Geri de kapatır ve olağan işini yapar
+    await key("left");
+    await focused("Haber");
+    await key("red");
+    await focused("Geri al");
+    await key("back");
+    await homeReady(one);
+    await toLive(one);
+    await focused("Çocuk & Aile");
+    // Sonuncusu da gizlenir
+    await key("red");
+    await focused("Geri al");
+    await key("up");
+    await focused("Kategorileri aç");
+    await sees("Bütün kategoriler gizli");
+    await key("down");
+    await focused("Favoriler");
+    await key("red"); // gizlenecek bir şey değildir
+    await focused("Favoriler");
+    assert.equal(await undoShown(one), false);
+
+    // Raflar
+    await tab(one, "Filmler");
+    await focused("Yaşayan Ölülerin Gecesi (1968) [Altyazılı]");
+    assert.deepEqual(await hints(one), ["Gizle", "Sırala", "Favori", "Ara"]);
+    await key("right");
+    await focused("[TR Dublaj]");
+    await shot("84-raf-ipuclari");
+    await key("red");
+    await sees("“Klasikler” gizlendi");
+    await focused("Geri al");
+    assert.deepEqual(await shelfNames(one), ["Yerli"]);
+    await shot("85-raf-geri-al");
+    await key("ok");
+    await focused("[TR Dublaj]");
+    await key("yellow");
+    await key("up");
+    assert.match(await header(one), /Favoriler$/);
+    await key("red");
+    assert.equal(await undoShown(one), false);
+    await key("down");
+    await key("down");
+    await focused("Yılsız Film");
+    await key("red"); // son raf: bir öncekine geçilir
+    await key("left");
+    assert.match(await header(one), /Klasikler$/);
+    assert.deepEqual(await shelfNames(one), ["Favoriler", "Klasikler"]);
+
+    // Yeniden açılınca da gizlidir
+    await page.waitForTimeout(200);
+    await one.open();
+    await homeReady(one);
+    await tab(one, "Canlı TV");
+    await focused("Kategorileri aç");
+    assert.doesNotMatch(await text(), /Ulusal|Haber/);
+    await one.close();
+  }
+
+  /** Yayın arkadayken kendi kategorisi gizlenir: yayın sürer, CH ve liste çalışır. */
+  async function hidingPlayed() {
+    const one = await linked("kullanici");
+    const { page, key, focused, later, tv, playing } = one;
+    const opened = () => tv(() => window.tv.opened.length);
+    await focused("TRT 1");
+    await key("yellow");
+    await key("ok");
+    await playing("/1.m3u8");
+    await page.waitForFunction(() => document.body.classList.contains("oynuyor"));
+    await key("left");
+    await focused("1 TRT 1");
+    await key("red");
+    await focused("Geri al");
+    await key("back");
+    await page.waitForFunction(() => document.getElementById("app").innerText.trim() === "");
+    assert.deepEqual([await tv(() => window.tv.state), await opened()], ["PLAYING", 1]);
+    await key("list");
+    await focused("4 ŞİMŞEK SPOR HD");
+    await key("back");
+    await key("next");
+    await later(350);
+    await playing("/4.m3u8");
+    // Gizli kategorideki tek favori izlenirken çıkarılır: CH'nin ilerleyeceği bir liste yine vardır
+    await key("1");
+    await later(1_500);
+    await playing("/1.m3u8");
+    await page.waitForFunction(() => document.body.classList.contains("oynuyor"));
+    await key("left");
+    await key("left");
+    for (let i = 0; i < 6 && !(await one.focus())[0]?.startsWith("Favoriler"); i++) await key("up");
+    await key("right");
+    await focused("1 TRT 1");
+    await key("back");
+    await key("yellow");
+    await key("next");
+    await later(350);
+    await playing("/4.m3u8");
+    await one.close();
+  }
+
+  /** Yeşil tuş kategorileri sıralar. */
+  async function sortingByKey() {
+    const one = await atHome("kullanici", withPosters);
+    const { key, sees, focused, text, shot } = one;
+    const order = async () => (await groupNames(one)).slice(2).join(" ");
+    const GIVEN = "Ulusal Kanallar Spor Haber Çocuk & Aile";
+    await archived(one);
+    await toLive(one);
+    await focused("TRT 1");
+    await key("green");
+    await focused("Sağlayıcının sırası");
+    await sees("“Ulusal Kanallar” aşağı taşı");
+    assert.doesNotMatch(await text(), /Elle/);
+    await shot("86-sirala");
+    await key("down");
+    await focused("Ada göre");
+    await key("ok");
+    await focused("1 TRT 1"); // kategori ve kanal yerinde
+    assert.equal(await order(), "Çocuk & Aile Haber Spor Ulusal Kanallar");
+    // Taşırken liste açık kalır, sıra hemen değişir
+    await key("green");
+    await focused("Ada göre");
+    await key("down");
+    await focused("“Ulusal Kanallar” yukarı taşı");
+    await key("ok");
+    await focused("“Ulusal Kanallar” yukarı taşı");
+    assert.equal(await order(), "Çocuk & Aile Haber Ulusal Kanallar Spor");
+    await key("ok");
+    await key("ok");
+    await key("ok"); // en başta; fazlası bir şey yapmaz
+    assert.equal(await order(), "Ulusal Kanallar Çocuk & Aile Haber Spor");
+    await key("down");
+    await focused("aşağı taşı");
+    await key("ok");
+    assert.equal(await order(), "Çocuk & Aile Ulusal Kanallar Haber Spor");
+    await key("back");
+    await focused("1 TRT 1");
+    // Kip değişince elle dizilen sıra silinmez
+    await key("green");
+    await focused("Elle");
+    await key("up");
+    await key("up");
+    await key("ok");
+    assert.equal(await order(), GIVEN);
+    await key("green");
+    await key("down");
+    await key("down");
+    await focused("Elle");
+    await key("ok");
+    assert.equal(await order(), "Çocuk & Aile Ulusal Kanallar Haber Spor");
+    // Favorilerde taşınacak bir şey yoktur
+    await key("left");
+    for (let i = 0; i < 5 && !(await one.focus())[0]?.startsWith("Favoriler"); i++) await key("up");
+    await key("green");
+    await focused("Elle");
+    assert.doesNotMatch(await text(), /taşı/);
+    await key("down");
+    await focused("Bütün kategoriler");
+    await key("back");
+    await focused("Favoriler");
+
+    // Raflar
+    await tab(one, "Filmler");
+    await focused("Yaşayan");
+    await key("green");
+    await key("down");
+    await key("down");
+    await key("down");
+    await focused("“Klasikler” aşağı taşı");
+    await shot("87-raf-sirala");
+    await key("ok");
+    await focused("“Klasikler” aşağı taşı");
+    assert.deepEqual(await shelfNames(one), ["Yerli", "Klasikler"]);
+    await key("back");
+    await focused("Yaşayan");
+    assert.match(await header(one), /Klasikler$/);
+    await one.close();
+  }
+
+  /** Büyük listede gizleme, geri alma ve taşıma; kategorinin kendi sayfasından gizleme. */
+  async function hidingInBigList() {
+    const one = await atHome("buyuk-arsiv");
+    const { key, sees, focused, tv } = one;
+    await archived(one);
+    await toLive(one);
+    await focused("1 Uydurma Kanal 0");
+    /** Tuşların tek başına ortalama süresi. Sayfanın saati taklit olduğu için dışarıdan ölçülür. */
+    const each = async (...names) => {
+      const codes = names.map((name) => KEYS[name]);
+      const rounds = 10;
+      const from = Date.now();
+      await tv(([all, count]) => {
+        for (let i = 0; i < count; i++) for (const keyCode of all) {
+          document.body.dispatchEvent(new KeyboardEvent("keydown", { keyCode, bubbles: true, cancelable: true }));
+          void document.body.offsetHeight;
+        }
+      }, [codes, rounds]);
+      return Math.round((Date.now() - from) / rounds / names.length);
+    };
+    const live = await each("red", "ok"); // gizle, geri al
+    await focused("1 Uydurma Kanal 0");
+    await key("green");
+    await key("down");
+    await key("down");
+    await key("down");
+    await focused("“Büyük Kategori 0” aşağı taşı");
+    const moving = await each("ok");
+    await key("back");
+    await tab(one, "Filmler");
+    await focused("Uydurma Film 3961");
+    const shelf = await each("red", "ok");
+    console.log(`büyük listede: canlıda gizleme ${live} ms, taşıma ${moving} ms, rafta gizleme ${shelf} ms`);
+    for (const ms of [live, moving, shelf]) assert.ok(ms < 100, `${ms} ms`);
+
+    for (let i = 0; i < 20; i++) await key("right", i > 0);
+    await focused("Devamını gör, 80 film daha");
+    await key("ok");
+    await sees("Film Rafı 1 · 100 film");
+    await key("red");
+    await sees("“Film Rafı 1” gizlendi");
+    await focused("Geri al");
+    assert.deepEqual((await shelfNames(one)).slice(0, 2), ["Film Rafı 2", "Film Rafı 3"]);
+    await key("ok");
+    await focused("Devamını gör, 80 film daha");
+    assert.equal((await shelfNames(one))[0], "Film Rafı 1");
+    await one.close();
+  }
+
   /** Ayarlar'da `name` satırına iner. */
   async function setting(one, name) {
     await tab(one, "Ayarlar");
@@ -3425,7 +3686,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   const first = chosen(wholeWay, lostAnswer);
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people, ownCategories);
+  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people, ownCategories, hidingByKey, hidingPlayed, sortingByKey, hidingInBigList);
   const mine = queue.splice(0).filter((_, i) => i % PARTS === PART - 1);
   queue.push(...mine);
   if (PART === PARTS) for (const trial of first) await timed(trial);
