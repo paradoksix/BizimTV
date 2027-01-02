@@ -248,7 +248,10 @@ async function main(): Promise<void> {
 
   function library(mine: NonNullable<typeof account>, saved: LiveList, savedArchive?: Archive): Library {
     const { source } = mine.saved;
-    const bind = () => viewer.bind(source, one.categories, one.hidden);
+    const bind = () => {
+      viewer.bind(source, one.categories, one.hidden);
+      viewer.bindTitles([...one.shelves("movie"), ...one.shelves("series")], [...one.hiddenShelves("movie"), ...one.hiddenShelves("series")]);
+    };
     const one = new Library({
       source,
       saved,

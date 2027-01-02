@@ -1,7 +1,8 @@
 import { beforeEach, expect, test } from "vitest";
-import type { Category, Channel, Source, XtreamSource } from "../../src/core/types.ts";
+import type { Episode } from "../../src/core/library.ts";
+import type { Category, Channel, Shelf, Source, Title, XtreamSource } from "../../src/core/types.ts";
 import type { Mark, ViewerData } from "../src/types.ts";
-import { accountTag, Viewer } from "../src/viewer.ts";
+import { accountTag, nextEpisode, Viewer } from "../src/viewer.ts";
 
 const DAY = 86_400_000;
 const source: XtreamSource = { kind: "xtream", base: "http://panel.example:8080", username: "kullanici", password: "parola" };
@@ -170,4 +171,193 @@ test("kayıtta şifre, kullanıcı adı ve sunucu yoktur; özet hesaba göre de�
   // M3U adresinin yolunda ve başında da şifre bulunabilir; yalnızca sunucunun adı girer
   expect(m3u("http://kullanici:parola@liste.example/playlist/kullanici/parola/m3u")).toBe(m3u("http://liste.example/a"));
   expect(m3u("http://liste.example/a")).not.toBe(m3u("http://baska.example/a"));
+});
+
+// Filmler ve diziler
+
+const MIN = 60_000;
+const film = (no: number, name: string): Title => ({ id: `f${no}`, name, ext: "mkv", added: no });
+const series = (no: number, name: string): Title => ({ id: `d${no}`, name, added: no });
+const shelf = (id: string, ...titles: Title[]): Shelf => ({ id, name: id, adult: false, kind: titles[0]?.id.startsWith("d") ? "series" : "movie", titles });
+const FILMS = [film(1, "Film A"), film(2, "Film B")];
+const DIZI = series(7, "Dizi A");
+const EP = { id: "99", season: 1, episode: 2, ext: "mp4" };
+function bindAll(shown: Shelf[] = [shelf("fyerli", ...FILMS), shelf("dyerli", DIZI)], hidden: Shelf[] = [], from: Source = source): void {
+  viewer.bind(from, [cat("haber", ...HABER)], []);
+  viewer.bindTitles(shown, hidden);
+}
+const continuing = () => viewer.continuing.map(({ name, title, progress }) => [name, title?.id, progress.ms / MIN]);
+
+test("film ve dizi favorileri kanallardan ayrı listelenir", () => {
+  bindAll();
+  expect([viewer.toggleTitle(FILMS[1]!), viewer.toggleTitle(DIZI), viewer.toggle(HABER[0]!)]).toEqual([true, true, true]);
+  expect(viewer.favoriteTitles("movie")).toEqual([{ name: "Film B", title: FILMS[1], kind: "movie" }]);
+  expect(viewer.favoriteTitles("series")).toEqual([{ name: "Dizi A", title: DIZI, kind: "series" }]);
+  expect(viewer.favorites.map(({ name }) => name)).toEqual(["Haber A"]);
+  expect([viewer.isFavoriteTitle(FILMS[1]!), viewer.isFavoriteTitle(FILMS[0]!)]).toEqual([true, false]);
+  expect([viewer.toggleTitle(FILMS[1]!), viewer.favoriteTitles("movie"), viewer.isFavoriteTitle(FILMS[1]!)]).toEqual([false, [], false]);
+});
+
+test("numarası aynı kanal, film ve dizi birbirine karışmaz", () => {
+  const [a, b, c] = [ch(12, "Aynı"), film(12, "Aynı"), series(12, "Aynı")];
+  viewer.bind(source, [cat("k", a)], []);
+  viewer.bindTitles([shelf("k", b), shelf("kd", c)], []);
+  viewer.toggleTitle(b);
+  viewer.saveProgress(c, 5 * MIN, 50 * MIN, EP);
+  viewer.markWatched("f12", "Aynı", true);
+  expect([viewer.isFavorite(a), viewer.isFavoriteTitle(b), viewer.isFavoriteTitle(c)]).toEqual([false, true, false]);
+  expect([viewer.favorites, viewer.progressOf(b), viewer.progressOf(c)?.ms]).toEqual([[], undefined, 5 * MIN]);
+  expect([viewer.isWatched("f12"), viewer.isWatched("d12"), viewer.isWatched("x12")]).toEqual([true, false, false]);
+});
+
+test.each<[string, Shelf[], string | undefined]>([
+  ["numara ve ad tutuyorsa odur", [shelf("yeni", film(2, "FİLM B"))], "f2"],
+  ["numara başkasına verilmişse aynı raftaki tek adaş", [shelf("fyerli", film(2, "Başka"), film(9, "Film B"))], "f9"],
+  ["iki adaş varsa numara geçerlidir", [shelf("fyerli", film(2, "Başka"), film(8, "Film B"), film(9, "Film B"))], "f2"],
+  ["ad değişmiş", [shelf("fyerli", film(2, "Film B 4K"))], "f2"],
+  ["hiçbiri yoksa kayıt durur", [shelf("fyerli", FILMS[0]!)], undefined],
+])("film kimliği: %s", (_, shelves, id) => {
+  bindAll();
+  viewer.toggleTitle(FILMS[1]!);
+  viewer.saveProgress(FILMS[1]!, 10 * MIN, 100 * MIN);
+  const before = JSON.stringify(saved);
+  bindAll(shelves);
+  expect([viewer.favoriteTitles("movie")[0]!.title?.id, viewer.continuing[0]!.title?.id, JSON.stringify(saved) === before]).toEqual([id, id, true]);
+  if (id) expect(viewer.progressOf(shelves[0]!.titles.find((title) => title.id === id)!)?.ms).toBe(10 * MIN);
+  else expect(viewer.continuing[0]!.name).toBe("Film B");
+});
+
+test("film kimliği: hesap değişmişse numaraya bakılmaz", () => {
+  bindAll();
+  viewer.saveProgress(FILMS[1]!, 10 * MIN, 100 * MIN);
+  bindAll([shelf("fyerli", film(2, "Başka"))], [], other);
+  expect(viewer.continuing[0]!.title).toBeUndefined();
+  bindAll([shelf("fyerli", film(2, "Başka"), film(5, "Film B"))], [], other);
+  expect(viewer.continuing[0]!.title?.id).toBe("f5");
+});
+
+test("rafı gizlenen film görünmez, kaydı durur", () => {
+  bindAll();
+  viewer.toggleTitle(FILMS[1]!);
+  viewer.saveProgress(FILMS[1]!, 10 * MIN, 100 * MIN);
+  const before = JSON.stringify(saved);
+  bindAll([shelf("fyerli", FILMS[0]!)], [shelf("fgizli", FILMS[1]!)]);
+  expect([viewer.continuing, viewer.favoriteTitles("movie"), JSON.stringify(saved) === before]).toEqual([[], [], true]);
+  bindAll();
+  expect(continuing()).toEqual([["Film B", "f2", 10]]);
+});
+
+test("kalınan yer: 60 saniyeden önce kayıt açılmaz, en yenisi başta", () => {
+  bindAll();
+  viewer.saveProgress(FILMS[0]!, MIN - 1, 100 * MIN);
+  expect([viewer.continuing, saved]).toEqual([[], undefined]);
+  viewer.saveProgress(FILMS[0]!, MIN, 100 * MIN);
+  now += 1;
+  viewer.saveProgress(DIZI, 5 * MIN, 50 * MIN, EP);
+  expect(continuing()).toEqual([["Dizi A", "d7", 5], ["Film A", "f1", 1]]);
+  now += 1;
+  viewer.saveProgress(FILMS[0]!, 20 * MIN, 100 * MIN);
+  expect(continuing()).toEqual([["Film A", "f1", 20], ["Dizi A", "d7", 5]]);
+  expect(viewer.progressOf(DIZI)).toMatchObject({ ms: 5 * MIN, total: 50 * MIN, episode: EP });
+  expect(saved!.progress).toHaveLength(2);
+});
+
+test("film %95'te izlenmiş sayılır ve devam edilenlerden düşer; baştan açılınca geri girer", () => {
+  bindAll();
+  viewer.saveProgress(FILMS[0]!, 94 * MIN, 100 * MIN);
+  expect([continuing().length, viewer.isWatched("f1")]).toEqual([1, false]);
+  viewer.saveProgress(FILMS[0]!, 95 * MIN, 100 * MIN);
+  expect([viewer.continuing, viewer.isWatched("f1"), viewer.progressOf(FILMS[0]!)]).toEqual([[], true, undefined]);
+  // Öteki TV'nin yedeğinden geri gelmesin diye silindi izi kalır
+  expect(saved!.progress).toMatchObject([{ id: "f1", gone: true }]);
+  viewer.saveProgress(FILMS[0]!, 2 * MIN, 100 * MIN);
+  expect([continuing(), viewer.isWatched("f1")]).toEqual([[["Film A", "f1", 2]], true]);
+  // Süresi bilinmeyen film izlenmiş sayılmaz
+  viewer.saveProgress(FILMS[1]!, 500 * MIN, 0);
+  expect([viewer.isWatched("f2"), viewer.progressOf(FILMS[1]!)?.ms]).toEqual([false, 500 * MIN]);
+});
+
+test("biten bölüm izlendi olur, dizinin kaydı sıradaki bölüm için durur; son bölümde listeden çıkar", () => {
+  bindAll();
+  viewer.saveProgress(DIZI, 48 * MIN, 50 * MIN, EP);
+  expect([viewer.isWatched("d7-99"), viewer.isWatched("d7"), viewer.progressOf(DIZI)?.episode]).toEqual([true, false, EP]);
+  expect(viewer.continuing).toHaveLength(1);
+  viewer.finish(DIZI);
+  expect([viewer.continuing, viewer.progressOf(DIZI)?.episode]).toEqual([[], EP]);
+  // Kaldığı yerden başka bölüm izlenince yine girer
+  viewer.saveProgress(DIZI, 2 * MIN, 50 * MIN, { ...EP, id: "100", episode: 3 });
+  expect([continuing(), viewer.progressOf(DIZI)?.episode?.id]).toEqual([[["Dizi A", "d7", 2]], "100"]);
+});
+
+test("izlendi elle değişir; filmi devam edilenlerden çıkarır", () => {
+  bindAll();
+  viewer.saveProgress(FILMS[0]!, 20 * MIN, 100 * MIN);
+  viewer.markWatched("f1", "Film A", true);
+  viewer.markWatched("d7-5", "Dizi A", true);
+  expect([viewer.isWatched("f1"), viewer.isWatched("d7-5"), viewer.continuing]).toEqual([true, true, []]);
+  viewer.markWatched("f1", "Film A", false);
+  expect([viewer.isWatched("f1"), viewer.isWatched("d7-5")]).toEqual([false, true]);
+  // Numarası değişen film izlendi kalır
+  viewer.markWatched("f2", "Film B", true);
+  bindAll([shelf("fyerli", film(2, "Başka"), film(9, "Film B"))]);
+  expect([viewer.isWatched("f9"), viewer.isWatched("f2")]).toEqual([true, false]);
+  bindAll([], [], other);
+  expect(viewer.isWatched("d7-5")).toBe(false);
+});
+
+test("en çok 300 kalınan yer ve 3.000 izlendi; taşınca en eskisi düşer", () => {
+  const many = Array.from({ length: 302 }, (_, i) => film(i + 1, `Film ${i + 1}`));
+  bindAll([shelf("fyerli", ...many)]);
+  for (const title of many) {
+    now += 1;
+    viewer.saveProgress(title, 5 * MIN, 100 * MIN);
+  }
+  expect([viewer.continuing.length, viewer.continuing.at(-1)!.name]).toEqual([300, "Film 3"]);
+  const old = { account: accountTag(source), name: "Dizi A", category: "" };
+  start({ favorites: [], recent: [], watched: Array.from({ length: 3_000 }, (_, i) => ({ ...old, id: `d7-${i}`, at: now + i })) });
+  bindAll();
+  now += 5_000;
+  viewer.markWatched("d7-9000", "Dizi A", true);
+  expect([saved!.watched!.length, viewer.isWatched("d7-0"), viewer.isWatched("d7-1"), viewer.isWatched("d7-9000")]).toEqual([3_000, false, true, true]);
+});
+
+test("film alanları olmayan eski kayıt açılır, kanalları durur", () => {
+  bindAll();
+  viewer.toggle(HABER[0]!);
+  const { favorites, recent } = saved!;
+  start({ favorites, recent });
+  bindAll();
+  expect([viewer.continuing, viewer.isWatched("f1"), viewer.favorites.length]).toEqual([[], false, 1]);
+  viewer.saveProgress(FILMS[0]!, 5 * MIN, 100 * MIN);
+  start(saved);
+  bindAll();
+  expect([continuing(), viewer.favorites.length]).toEqual([[["Film A", "f1", 5]], 1]);
+});
+
+test("listede olmayan film favorilerden ve devam edilenlerden çıkarılabilir", () => {
+  bindAll();
+  viewer.toggleTitle(FILMS[1]!);
+  viewer.saveProgress(FILMS[1]!, 5 * MIN, 100 * MIN);
+  bindAll([shelf("fyerli", FILMS[0]!)]);
+  viewer.remove(viewer.favoriteTitles("movie")[0]!);
+  viewer.remove(viewer.continuing[0]!);
+  bindAll();
+  expect([viewer.favoriteTitles("movie"), viewer.continuing]).toEqual([[], []]);
+});
+
+const ep = (id: string, season: number, episode: number): Episode => ({ id, season, episode, title: "", ext: "mp4" });
+
+test("sıradaki bölüm: sıra numarayladır, sezon sonundan sonrakine geçer, sonda yoktur", () => {
+  const all = [ep("21", 2, 1), ep("12", 1, 2), ep("22", 2, 2), ep("11", 1, 1)];
+  const after = (id: string) => nextEpisode(all, { ...all.find((one) => one.id === id)! })?.id;
+  expect(["11", "12", "21", "22"].map(after)).toEqual(["12", "21", "22", undefined]);
+  // Aynı bölümün ikinci dosyası sıradaki sayılmaz
+  expect(nextEpisode([...all, ep("11b", 1, 1)], all[3]!)?.id).toBe("12");
+});
+
+test("sıradaki bölüm: dosya numarası değişmişse sezon ve bölümle bulunur, o da yoksa yoktur", () => {
+  const renumbered = [ep("901", 1, 1), ep("902", 1, 2), ep("903", 1, 3)];
+  expect(nextEpisode(renumbered, EP)?.id).toBe("903");
+  expect(nextEpisode([ep("801", 3, 1), ep("802", 3, 2)], EP)).toBeUndefined();
+  expect(nextEpisode([], EP)).toBeUndefined();
 });

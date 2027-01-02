@@ -14,13 +14,13 @@ export interface Archive {
   shelves: Shelves;
 }
 
-/** Bir kanalın kaydı. Numara tek başına yetmez: sağlayıcı değişince başka kanalı gösterir. */
+/** Bir kanalın, filmin ya da dizinin kaydı. Numara tek başına yetmez: sağlayıcı değişince başkasını gösterir. */
 export interface Mark {
   /** Hesabın özeti. */
   account: string;
   id: string;
   name: string;
-  /** Kategorinin kimliği. */
+  /** Kategorinin ya da rafın kimliği. */
   category: string;
   /** Son değiştiği an. */
   at: number;
@@ -28,9 +28,31 @@ export interface Mark {
   gone?: true;
 }
 
+export interface EpisodeRef {
+  /** Dosyanın numarası. */
+  id: string;
+  season: number;
+  episode: number;
+  ext: string;
+}
+
+/** Kalınan yer. Dizinin tek kaydı vardır: son izlenen bölüm. */
+export interface Progress extends Mark {
+  ms: number;
+  /** Bilinmiyorsa 0. */
+  total: number;
+  episode?: EpisodeRef;
+  /** Dizinin son bölümü bitti; sıradaki gelene kadar "devam et"te durmaz. */
+  over?: true;
+}
+
 export interface ViewerData {
+  /** Kanal, film ve dizi; türü kimliğinin ilk harfinden bellidir. */
   favorites: Mark[];
   recent: Mark[];
+  progress?: Progress[];
+  /** Film "f12", bölüm "d7-99". */
+  watched?: Mark[];
 }
 
 export interface TvSettings {
