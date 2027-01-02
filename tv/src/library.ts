@@ -186,6 +186,12 @@ export class Library {
     return this.#archive?.shelves[kind]?.filter(({ adult }) => !adult) ?? [];
   }
 
+  /** En son eklenen filmler, yeniden eskiye. */
+  fresh(count: number): Title[] {
+    const newest = this.shelves("movie").flatMap(({ titles }) => titles.slice(0, count));
+    return newest.sort((a, b) => b.added - a.added).slice(0, count);
+  }
+
   /** Yetişkin rafları. */
   hiddenShelves(kind: Kind): Shelf[] {
     return this.#archive?.shelves[kind]?.filter(({ adult }) => adult) ?? [];

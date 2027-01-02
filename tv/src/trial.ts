@@ -132,11 +132,11 @@ async function logos(channels: readonly Channel[]): Promise<Record<string, numbe
 export function installTrial({ press, channels, reopen, source }: Deps): void {
   let listedAt = 0;
   const watch = new MutationObserver(() => {
-    if (!document.querySelector(".kanal")) return;
+    if (!document.querySelector(".ana:not(.bos)")) return;
     listedAt = Math.round(performance.now());
     watch.disconnect();
   });
-  watch.observe(document.getElementById("app")!, { childList: true, subtree: true });
+  watch.observe(document.getElementById("app")!, { childList: true, subtree: true, attributeFilter: ["class"] });
 
   const lights = document.getElementById("isiklar")!;
   async function measure({ rows = 400, steps = 20, posters = 80 } = {}) {

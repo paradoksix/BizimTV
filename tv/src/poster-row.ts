@@ -1,6 +1,5 @@
 import { windowOf } from "./long-list.ts";
 import { make } from "./navigation.ts";
-import type { ListedTitle } from "./viewer.ts";
 
 /** Afişin eni ve aralığı; `app.css` ile aynıdır. */
 const PITCH = 244;
@@ -12,8 +11,8 @@ interface Options<T> {
   draw(item: T): HTMLElement;
 }
 
-/** Yalnızca görünen afişleri çizen yatay liste. Uçta durur, başa dönmez. */
-export class PosterRow<T extends ListedTitle = ListedTitle> {
+/** Yalnızca görünen afişleri ya da kanal kartlarını çizen yatay liste. Uçta durur, başa dönmez. */
+export class PosterRow<T> {
   readonly #options: Options<T>;
   readonly #strip = make("serit");
   readonly #drawn = new Map<number, HTMLElement>();

@@ -132,6 +132,24 @@ body.oynuyor { background: transparent; }
 .izlendi::before { content: ""; position: absolute; left: 13px; top: 7px; width: 9px; height: 17px; border: solid #fff; border-width: 0 4px 4px 0; transform: rotate(45deg); }
 .raf-ekrani .ipuclari { display: none; }
 
+/* Ana sayfa */
+.ana .genis { transition: opacity .2s; }
+.ana.raflarda .genis { opacity: 0; }
+.ana-perdesi { background: linear-gradient(rgb(0 0 0 / .6), transparent 220px), linear-gradient(transparent 40%, rgb(0 0 0 / .88) 72%), linear-gradient(90deg, rgb(0 0 0 / .8), transparent 70%); }
+.raflarda .ana-perdesi { background: linear-gradient(rgb(0 0 0 / .55), rgb(0 0 0 / .3) 40%, rgb(0 0 0 / .8)); }
+.vitrin { position: absolute; left: 96px; bottom: 420px; width: 1400px; }
+.vitrin .ust-not { min-height: 42px; margin-top: 12px; color: #fff; }
+.vitrin .dugmeler { margin: 28px 0 0 -4px; }
+.ana .raflar { transform: translateY(270px); transition: transform .2s ease-out; }
+.ana.raflarda .raflar { transform: none; }
+.bos .genis, .bos .vitrin, .bos .ana-perdesi { display: none; }
+.kanal-karti { position: absolute; left: 0; top: 0; width: 220px; }
+.kanal-karti .logo { width: 220px; height: 124px; border-radius: 16px; }
+.kanal-karti .logo[data-harf]::before { font-size: 44px; }
+.kanal-karti .ad { margin-top: 12px; text-align: center; font-size: 26px; font-weight: 600; }
+.kanal-karti.odak .logo { box-shadow: 0 0 0 4px #000, 0 0 0 10px #fff; }
+[inert] .kanal-karti.odak .logo { box-shadow: none; }
+
 /* Film ve dizi ayrıntısı */
 .genis, .genis canvas { position: absolute; inset: 0; width: 1920px; height: 1080px; }
 .genis canvas { object-fit: cover; }

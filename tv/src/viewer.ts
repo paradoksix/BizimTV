@@ -32,6 +32,10 @@ export interface ListedTitle {
 
 export type Continued = ListedTitle & { progress: Progress };
 
+/** En son izlenen: kanal ya da yarım kalan film, dizi. */
+export type Latest = { channel: Channel; entry?: undefined } | { entry: Continued; channel?: undefined };
+
+
 interface Item {
   id: string;
   name: string;
@@ -213,6 +217,14 @@ export class Viewer {
     return this.#data.progress
       .flatMap((mark) => (mark.over ? [] : this.#listedTitle(mark).map((entry) => Object.assign(entry, { progress: mark }))))
       .reverse();
+  }
+
+  /** Listede duranların en yenisi. */
+  get latest(): Latest | undefined {
+    const entry = this.continuing.find(({ title }) => title);
+    const recent = this.recent.find(({ channel }) => channel);
+    if (!entry || (recent && this.#marks.get(recent)!.at > entry.progress.at)) return recent && { channel: recent.channel! };
+    return { entry };
   }
 
   /** `id`: film "f12", bölüm "d7-99". İzlenen film devam edilenlerden düşer. */

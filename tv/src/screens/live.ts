@@ -1,4 +1,4 @@
-import { type ErrorCode, ERROR_TEXT } from "../../../src/core/errors.ts";
+import type { ErrorCode } from "../../../src/core/errors.ts";
 import type { Category, Channel, Programme } from "../../../src/core/types.ts";
 import { LongList } from "../long-list.ts";
 import { make, type Screen } from "../navigation.ts";
@@ -7,6 +7,7 @@ import type { Listed } from "../viewer.ts";
 import { blankLogo, logoRows } from "./logo.ts";
 import { type Hint, hintBar, menu, tabItems, type Tabs } from "./menu.ts";
 import { programmeCard } from "./programme.ts";
+import { isTroubled, troubleItems, troubleText } from "./trouble.ts";
 
 /** Ekranın gösterdiği liste. `categories` yoksa hesap daha hiç okunamamıştır. */
 export interface LiveView {
@@ -50,6 +51,8 @@ export interface LiveScreen extends Screen {
   status(): void;
   /** Kanalı, açık listede yoksa kendi kategorisinde odaklar. `home`: her durumda kendi kategorisinde. */
   reveal(channel: Channel, home?: boolean): void;
+  /** Kanalı favorilerde odaklar; CH favorilerde ilerler. */
+  revealFavorite(channel: Channel): void;
   /** Açık listenin kanalları. */
   readonly channels: readonly Channel[];
 }
@@ -70,7 +73,6 @@ const PAGE = 8;
 const LOGO = { width: 108, height: 62 };
 /** Program bilgisi, odak bu kadar durunca istenir. */
 const TELL_MS = 300;
-const moment = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
 const keyOf = ({ name, channel }: Listed): string => channel?.id ?? `?${name}`;
 const same = (a: Listed[], b: Listed[]) => a.length === b.length && a.every(({ name, channel }, i) => name === b[i]!.name && channel === b[i]!.channel);
@@ -89,9 +91,7 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
 
   const top = menu([
     ...tabItems("live", tabs, () => void (group && enter())),
-    // İlk bağlantı sürerken yinelenecek bir şey yoktur ama hesap değiştirilebilir.
-    { label: "Yeniden dene", action: true, shown: () => troubled() && !(!group && view().busy), run: onRetry },
-    { label: "Hesabı değiştir", action: true, shown: () => troubled(), run: onChangeAccount },
+    ...troubleItems(view, onRetry, onChangeAccount),
   ]);
   const groupHost = make("kategoriler");
   const channelHost = make("kanallar");
@@ -127,12 +127,6 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
     row.classList.toggle("oynayan", current()?.id === channel.id);
   }
 
-  /** Gösterilecek bir sorun var ya da liste yok. */
-  const troubled = (): boolean => {
-    const { problem, lost } = view();
-    return !group || problem !== undefined || lost !== undefined;
-  };
-
   /** Yalnızca üstünde durulan kanalın programı istenir. */
   function tell(): void {
     const channel = column === "channels" && !el.hidden ? channelList.item?.channel : undefined;
@@ -155,7 +149,8 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
     const longest = rows.reduce((most, { channel }) => Math.max(most, channel?.no ?? 0), 0);
     channelHost.style.setProperty("--basamak", String(Math.max(2, String(longest).length)));
     channelList.set(rows, focus);
-    logos.settle();
+    // Görünmeyen ekranın logoları istenmez; açık ekranınkilerin sırasını bozardı.
+    if (el.isConnected && !el.hidden) logos.settle();
   }
 
   /** Kanal sütununa geçer; boş listede kategoride kalır. */
@@ -165,15 +160,11 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
 
   function draw(): void {
     const listed = Boolean(group);
-    const { problem, lost, at, categories: all, busy } = view();
     groupHost.hidden = channelHost.hidden = keys.hidden = !listed;
     el.classList.toggle("bos", !listed);
     const { status } = top;
-    if (lost) status.textContent = lost;
-    else if (busy) status.textContent = listed ? "Yenileniyor" : "Bağlanılıyor";
-    else if (problem) status.textContent = `${ERROR_TEXT[problem]}${at ? `. Son liste: ${moment.format(at)}` : ""}`;
-    else status.textContent = all ? "Gösterilecek kanal yok" : "Bağlanılıyor";
-    status.hidden = !troubled();
+    status.textContent = troubleText(view());
+    status.hidden = !isTroubled(view());
     empty.hidden = !listed || rows.length > 0;
     empty.textContent = group?.empty ?? "";
     if (!listed) column = "menu";
@@ -184,7 +175,8 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
     groupList.activate(listed && column === "groups");
     channelList.activate(listed && column === "channels");
     for (const [row, channel] of drawn) {
-      if (row.isConnected) mark(row, channel);
+      // Ekran sayfada değilken de satırlar listede durur.
+      if (row.parentNode) mark(row, channel);
       else drawn.delete(row);
     }
     tell();
@@ -276,6 +268,15 @@ export function liveScreen({ view, pictures, light, playing, current, isFavorite
         groupList.set(groups, place);
         choose(groups[place], placeIn(groups[place]!.rows()));
       }
+      column = "channels";
+      draw();
+    },
+    revealFavorite: (channel) => {
+      const place = groups.findIndex(({ id }) => id === FAVORITES);
+      const at = groups[place]?.rows().findIndex((row) => row.channel?.id === channel.id) ?? -1;
+      if (at < 0) return;
+      groupList.set(groups, place);
+      choose(groups[place], at);
       column = "channels";
       draw();
     },

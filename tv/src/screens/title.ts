@@ -2,10 +2,10 @@ import type { Episode, Info } from "../../../src/core/library.ts";
 import type { Kind, Title } from "../../../src/core/types.ts";
 import { LongList } from "../long-list.ts";
 import { make, type Screen } from "../navigation.ts";
-import { fetchPoster, type Light, type Pictures } from "../pictures.ts";
-import type { Progress } from "../types.ts";
+import type { Light, Pictures } from "../pictures.ts";
+import type { EpisodeRef, Progress } from "../types.ts";
 import { inOrder, isDone, resumePoint } from "../viewer.ts";
-import { drawPicture, POSTER, titleParts } from "./poster.ts";
+import { POSTER, titleParts, wideImage } from "./poster.ts";
 
 export type Details = Info & { episodes?: Episode[] };
 
@@ -47,8 +47,9 @@ export function runtimeText(raw: string | undefined): string {
   return minutes > 0 ? minutesText(minutes) : "";
 }
 
+/** "2. sezon 5. bölüm" */
+export const episodeName = ({ season, episode }: Pick<EpisodeRef, "season" | "episode">): string => (season > 0 ? `${season}. sezon ${episode}. bölüm` : `Özel bölüm ${episode}`);
 const seasonName = (season: number): string => (season === 0 ? "Özel bölümler" : `${season}. sezon`);
-const WIDE = { width: 1920, height: 1080 };
 const ROWS = 5;
 
 /** Film ya da dizinin ayrıntısı. Ayrıntı gelmeden de ad ve oynatma düğmesi kullanılır. */
@@ -63,11 +64,12 @@ export function titleScreen(deps: Deps): Screen & { update(): void } {
   let chosen: Button | undefined;
   /** Kumandaya dokunuldu; gelen ayrıntı odağı yerinden oynatmasın. */
   let touched = false;
-  /** Her gösterilişte yenilenir; geç gelen görsel gizli ekrana çizilmez. */
+  /** Her gösterilişte yenilenir; geç gelen ışık gizli ekranda yakılmaz. */
   let showing: object | undefined;
 
   const parts = titleParts({ name: title.name, title, kind });
   const wide = make("genis");
+  const image = wideImage(wide);
   const about = make("ust-not");
   const plot = make("ozet");
   const cast = make("oyuncular");
@@ -152,7 +154,6 @@ export function titleScreen(deps: Deps): Screen & { update(): void } {
     failed = touched = false;
     chosen = undefined;
     draw();
-    const mine = showing;
     try {
       const found = await deps.info();
       details = found;
@@ -166,15 +167,12 @@ export function titleScreen(deps: Deps): Screen & { update(): void } {
       if (!touched) chosen = undefined;
     }
     draw();
-    if (showing && showing === mine) void paint(mine!);
+    if (showing) paint();
   }
 
-  /** Geniş görsel aynı anda tektir: ekran gizlenince bırakılır. Yoksa afişin ışığı kalır. */
-  async function paint(mine: object): Promise<void> {
-    const url = details?.background;
-    const picture = url ? await fetchPoster(url, WIDE.width, WIDE.height).catch(() => undefined) : undefined;
-    if (picture && showing === mine) drawPicture(wide, picture.bitmap);
-    picture?.bitmap.close();
+  /** Geniş görsel yoksa afişin ışığı kalır. */
+  function paint(): void {
+    if (details?.background) void image.show(details.background);
   }
 
   async function glow(mine: object): Promise<void> {
@@ -226,14 +224,14 @@ export function titleScreen(deps: Deps): Screen & { update(): void } {
         // Oynatıcıdan dönüldü: sıradaki bölüm değişmiş olabilir.
         settle();
         draw();
-        void paint(mine);
+        paint();
       } else {
         void load();
       }
     },
     hidden: () => {
       showing = undefined;
-      wide.replaceChildren();
+      image.clear();
     },
   };
 }

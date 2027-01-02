@@ -1,5 +1,5 @@
 import { make } from "../navigation.ts";
-import type { Light, Pictures } from "../pictures.ts";
+import { fetchPoster, type Light, type Pictures } from "../pictures.ts";
 import { isDone, type ListedTitle } from "../viewer.ts";
 
 export const POSTER = { width: 220, height: 330 };
@@ -40,6 +40,26 @@ export function drawPicture(box: HTMLElement, bitmap: ImageBitmap): void {
   canvas.height = bitmap.height;
   canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
   box.replaceChildren(canvas);
+}
+
+const WIDE = { width: 1920, height: 1080 };
+
+/** Ekranı kaplayan görsel. Aynı anda tek olsun diye ekran gizlenince bırakılır. */
+export function wideImage(host: HTMLElement): { show(url: string): Promise<void>; clear(): void } {
+  /** Her istekte yenilenir; geç gelen görsel çizilmez. */
+  let turn = {};
+  return {
+    show: async (url) => {
+      const mine = (turn = {});
+      const picture = await fetchPoster(url, WIDE.width, WIDE.height).catch(() => undefined);
+      if (picture && turn === mine) drawPicture(host, picture.bitmap);
+      picture?.bitmap.close();
+    },
+    clear: () => {
+      turn = {};
+      host.replaceChildren();
+    },
+  };
 }
 
 /** Afiş kartları ve ışık. Gelmeyen afişin yerinde ad yazar. */
@@ -93,7 +113,7 @@ export function posters({ pictures, light, placeOf, isWatched, lit }: Deps): Pos
       settling = setTimeout(() => {
         // Işık ve seçili raf önce gelir.
         void glow();
-        const waiting = [...bare].filter(([el]) => el.isConnected || !bare.delete(el));
+        const waiting = [...bare].filter(([el]) => el.parentNode || !bare.delete(el));
         const here = (el: HTMLElement) => (el.closest(".raf")?.querySelector(".odak") ? 0 : 1);
         for (const [el, one] of waiting.sort(([a], [b]) => here(a) - here(b))) void fill(el, one);
       }, SETTLE_MS);

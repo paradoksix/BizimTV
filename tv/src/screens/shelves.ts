@@ -51,7 +51,7 @@ export function shelvesScreen(deps: Deps): Screen & { update(): void } {
   let ticking: ReturnType<typeof setInterval> | undefined;
   /** Rafta kalınan öğe ve sırası. */
   const places = new Map<string, { key: string | undefined; index: number }>();
-  const drawn = new Map<string, { el: HTMLElement; row: PosterRow }>();
+  const drawn = new Map<string, { el: HTMLElement; row: PosterRow<ListedTitle> }>();
 
   const top = menu([
     ...tabItems(kind, deps.tabs, () => (inMenu = false)),
@@ -66,7 +66,7 @@ export function shelvesScreen(deps: Deps): Screen & { update(): void } {
   const current = () => drawn.get(rows[index]?.id ?? "")?.row;
   const cards = posters({ pictures, light, placeOf: deps.placeOf, isWatched: deps.isWatched, lit: () => (playing() || el.hidden ? undefined : current()?.item) });
 
-  function build({ id, name: label, items }: Row): { el: HTMLElement; row: PosterRow } {
+  function build({ id, name: label, items }: Row): { el: HTMLElement; row: PosterRow<ListedTitle> } {
     const line = make("raf-seridi");
     const row = new PosterRow(line, { draw: cards.draw });
     const all = items();

@@ -12,20 +12,21 @@ import { fetchPicture, fetchPoster, Light, Pictures } from "./pictures.ts";
 import { samsung } from "./platform.ts";
 import type { Shape } from "./player.ts";
 import { filmScreen } from "./screens/film.ts";
-import { liveScreen } from "./screens/live.ts";
+import { homeScreen } from "./screens/home.ts";
+import { type LiveView, liveScreen } from "./screens/live.ts";
 import { manualScreen } from "./screens/manual.ts";
 import type { Tabs } from "./screens/menu.ts";
 import { pairingScreen } from "./screens/pairing.ts";
 import { playerScreen } from "./screens/player.ts";
 import { searchScreen } from "./screens/search.ts";
-import { shelvesScreen } from "./screens/shelves.ts";
+import { listed, shelvesScreen } from "./screens/shelves.ts";
 import { POSTER, titleParts } from "./screens/poster.ts";
-import { titleScreen } from "./screens/title.ts";
+import { episodeName, titleScreen } from "./screens/title.ts";
 import { preferred, type Track } from "./tracks.ts";
 import { installTrial, listenTo } from "./trial.ts";
 import type { Archive, LiveList, SavedAccount, TvSettings } from "./types.ts";
 import { indexedStore, type Store, Vault } from "./vault.ts";
-import { type ListedTitle, nextEpisode, Viewer } from "./viewer.ts";
+import { type Continued, isDone, type ListedTitle, nextEpisode, resumePoint, Viewer } from "./viewer.ts";
 import { Zap } from "./zap.ts";
 
 const REFRESH_MS = 12 * 3_600_000;
@@ -36,7 +37,10 @@ const RETRY_MS = 60_000;
 const ARCHIVE_RETRY_MS = 10 * 60_000;
 const PROBE_TIMEOUT_MS = 5_000;
 
-const episodeText = ({ season, episode, title }: Episode): string => [season > 0 ? `${season}. sezon ${episode}. bölüm` : `Özel bölüm ${episode}`, title].filter(Boolean).join(" · ");
+const episodeText = (episode: Episode): string => [episodeName(episode), episode.title].filter(Boolean).join(" · ");
+/** Ana sayfadaki yeni filmler. */
+const FRESH = 20;
+
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const serverFetch: Fetch = (url, init) => fetch(url, init);
 /** Hata da olsa yanıt internetin olduğunu gösterir. Sağlayıcı yanıt vermeyince internetin olup olmadığı buradan anlaşılır. */
@@ -91,7 +95,7 @@ async function main(): Promise<void> {
   /** Listeler, favoriler ya da kalınan yerler değişti. Açık olmayan raflar gösterilirken yenilenir. */
   function refreshed(): void {
     live.update();
-    for (const screen of [films, series]) if (!screen.el.hidden && screen.el.isConnected) screen.update();
+    for (const screen of [home, films, series]) if (!screen.el.hidden && screen.el.isConnected) screen.update();
     if (detail && !detail.el.hidden) detail.update();
   }
 
@@ -206,7 +210,7 @@ async function main(): Promise<void> {
       const { state } = broadcast;
       if (state.kind !== "idle") live.reveal(state.channel);
       if (state.kind === "playing") navigator.open(live);
-      else navigator.replace(live);
+      else navigator.over(live);
     },
     onRetry: () => broadcast.retry(),
     onLeave: () => navigator.back(),
@@ -354,10 +358,10 @@ async function main(): Promise<void> {
   const hints = [...(has("ColorF2Yellow") ? [{ color: "sari", label: "Favori" } as const] : []), ...(has("ColorF3Blue") ? [{ color: "mavi", label: "Ara" } as const] : [])];
 
   const tabs: Tabs = {
-    offered: (tab) => (tab === "movie" || tab === "series" ? (account?.library?.shelves(tab).length ?? 0) > 0 : tab !== "search" || account?.library !== undefined),
+    offered: (tab) => (tab === "movie" || tab === "series" ? (account?.library?.shelves(tab).length ?? 0) > 0 : tab === "home" || account?.library !== undefined),
     go: (tab) => {
       if (tab === "search") return search();
-      const screen = { live, movie: films, series }[tab];
+      const screen = { home, live, movie: films, series }[tab];
       if (!navigator.returnTo(screen)) navigator.over(screen);
     },
   };
@@ -390,6 +394,9 @@ async function main(): Promise<void> {
     navigator.open(detail);
   }
 
+  const placeOf = ({ title }: ListedTitle) => title && viewer.progressOf(title);
+  const isWatched = ({ title }: ListedTitle) => title !== undefined && viewer.isWatched(title.id);
+
   const shelvesOf = (kind: Kind) => shelvesScreen({
     kind,
     tabs,
@@ -400,8 +407,8 @@ async function main(): Promise<void> {
     pictures: posterPictures,
     light,
     playing: () => broadcast.state.kind === "playing",
-    placeOf: ({ title }) => title && viewer.progressOf(title),
-    isWatched: ({ title }) => title !== undefined && viewer.isWatched(title.id),
+    placeOf,
+    isWatched,
     hints,
     onOpen: openTitle,
     onFavorite: (entry: ListedTitle) => void (entry.title ? viewer.toggleTitle(entry.title) : viewer.remove(entry)),
@@ -425,20 +432,67 @@ async function main(): Promise<void> {
     tabs,
   });
 
-  const live = liveScreen({
-    view: () => {
-      const { library, problem = library?.problem, busy = false } = account ?? {};
-      const lost = trouble();
-      return {
-        ...(library ? { categories: library.categories } : {}),
-        favorites: viewer.favorites,
-        recent: viewer.recent,
-        ...(library?.at ? { at: library.at } : {}),
-        ...(problem ? { problem } : {}),
-        ...(lost ? { lost } : {}),
-        busy,
-      };
+  function view(): LiveView {
+    const { library, problem = library?.problem, busy = false } = account ?? {};
+    const lost = trouble();
+    return {
+      ...(library ? { categories: library.categories } : {}),
+      favorites: viewer.favorites,
+      recent: viewer.recent,
+      ...(library?.at ? { at: library.at } : {}),
+      ...(problem ? { problem } : {}),
+      ...(lost ? { lost } : {}),
+      busy,
+    };
+  }
+
+  /** Yarım kalanı açar. Biten bölümden sonra sıradaki sorulur; bilinemezse ayrıntı açılır. */
+  async function resume({ title, progress }: Continued): Promise<void> {
+    if (!title) return;
+    const { episode, ms } = progress;
+    if (!episode) return play(title, ms);
+    if (!isDone(progress)) return play(title, ms, { ...episode, title: "" });
+    const point = await account?.library?.info(title).then(({ episodes = [] }) => resumePoint(episodes, progress), () => undefined);
+    // Beklerken başka ekrana geçilmiş olabilir.
+    if (home.el.hidden) return;
+    if (point) play(title, point.from, point.episode);
+    else openTitle(title);
+  }
+
+  const home = homeScreen({
+    tabs,
+    view,
+    continuing: () => viewer.continuing,
+    fresh: () => listed("movie", account?.library?.fresh(FRESH) ?? []),
+    latest: () => viewer.latest,
+    programmes,
+    background: async (title) => (await account?.library?.info(title).catch(() => undefined))?.background,
+    logos: pictures,
+    posters: posterPictures,
+    light,
+    placeOf,
+    isWatched,
+    onShown: () => {
+      zap.cancel();
+      broadcast.close();
     },
+    onTitle: openTitle,
+    onContinue: resume,
+    onChannel: (channel, favorite) => {
+      if (favorite) live.revealFavorite(channel);
+      else live.reveal(channel, true);
+      watch(channel);
+      showPlayer();
+    },
+    onBrowse: () => tabs.go("live"),
+    onFavorite: (item) => void ("kind" in item ? (item.title ? viewer.toggleTitle(item.title) : viewer.remove(item)) : viewer.toggle(item)),
+    onSearch: search,
+    onRetry: () => account && void refresh(account),
+    onChangeAccount: () => navigator.open(pairing()),
+  });
+
+  const live = liveScreen({
+    view,
     pictures,
     light,
     playing: () => broadcast.state.kind === "playing",
@@ -507,10 +561,11 @@ async function main(): Promise<void> {
     try {
       if (mine.library) {
         live.status();
+        refreshed();
         await mine.library.refresh();
       } else {
         delete mine.problem;
-        live.update();
+        refreshed();
         const { source, list } = await connect(mine.saved.source, tvFetch, Date.now());
         if (account !== mine) return;
         await keep(mine, { source });
@@ -522,7 +577,7 @@ async function main(): Promise<void> {
     } finally {
       mine.busy = false;
       if (account === mine) {
-        live.update();
+        refreshed();
         if ((mine.library?.problem ?? mine.problem) === "unreachable") retrying = setTimeout(() => account === mine && void refresh(mine), RETRY_MS);
       }
     }
@@ -553,8 +608,8 @@ async function main(): Promise<void> {
     guide.clear();
     const mine: NonNullable<typeof account> = (account = { saved, busy: false });
     if (list) mine.library = library(mine, list, archive);
-    live.update();
-    navigator.replace(live);
+    refreshed();
+    navigator.replace(home);
     void refresh(mine);
     void link(mine);
   }

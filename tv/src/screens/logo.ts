@@ -69,7 +69,7 @@ export function logoRows({ pictures, light, width, height, lit }: Options): { ad
       pictures.cancel();
       settling = setTimeout(() => {
         for (const [box, { row, channel }] of bare) {
-          if (!row.isConnected) bare.delete(box);
+          if (!row.parentNode) bare.delete(box);
           else void drawLogo(box, channel, pictures, width, height).then((drawn) => drawn && bare.delete(box));
         }
         void glow();

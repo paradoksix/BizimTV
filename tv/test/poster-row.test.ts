@@ -6,7 +6,7 @@ import { FakeElement, fakeDocument } from "./fake-dom.ts";
 const items = (count: number): ListedTitle[] => Array.from({ length: count }, (_, i) => ({ name: `Film ${i}`, kind: "movie", title: { id: `f${i}`, name: `Film ${i}`, added: i } }));
 let host: FakeElement;
 let drawn: string[];
-let row: PosterRow;
+let row: PosterRow<ListedTitle>;
 beforeEach(() => {
   vi.stubGlobal("document", fakeDocument);
   host = new FakeElement();
