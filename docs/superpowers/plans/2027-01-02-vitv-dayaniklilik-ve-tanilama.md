@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Durum:** kullanıcı onayladı (2027-01-02). Yeni bir oturumda `superpowers:executing-plans` ile, görevler sırayla yapılır; sonunda iki bağımsız denetim vardır.
+**Durum:** kullanıcı onayladı (2027-01-02). Görev 1–7 ve 8. görevin 1. adımı (iki bağımsız denetim) yapıldı; TV denemesi (8. görev, 2–4. adım) kullanıcının onayını bekler.
 
 **Goal:** Bir şey ters gidince ne olduğu TV'den okunsun, uygulama boş ekranda kalmasın, günlerce açık kalınca ağırlaşmasın; ilk sürümden önce kapanması gereken küçük kusurlar kapansın.
 
@@ -185,3 +185,23 @@ export function checkText(result: GuideCheck, kind: Source["kind"]): string;
 - Uygulama hiçbir durumda odaksız ya da boş bir ekranda kalmaz.
 - Uzun kullanım denemesi sınırların içindedir.
 - 1–4. dilimin ve eklentinin testleri bozulmaz.
+
+## Uygularken verilen kararlar
+
+| Karar | Neden | Yanlışsa |
+|---|---|---|
+| Kodda noktaya izin yok | "panel.example" ve IP adresi de kod sayılırdı | Noktalı bir kod "BILINMIYOR" yazar |
+| 20 satır dolunca önce yinelenen olayın eskisi düşer | Dönüşümlü iki hata, eski farklı olayları silmesin | Yinelenenlerin eski saatleri görünmez |
+| Film ve dizi listesinin kodu "film_okunamadi", "dizi_okunamadi", "film_dizi_okunamadi" | Ortak çekirdek nedenini vermiyor, eklentiye dokunulmadı | Nedeni ayrıntılı yazmaz |
+| Kısa rehber boşsa tam rehbere de bakılır | Yoksa sınama "geliyor" derken ekranda program görünmezdi | Programı olmayan kanal için 10 dakikada bir ek istek |
+| Sınamaya "program_bicimi", "bugünü kapsamıyor", "Sınanacak kanal yok", "Sınama yarım kaldı" ve karışık sonuç cümlesi eklendi | "Sağlayıcı vermiyor" ya da "saati kaydırın" yanlış yönlendirirdi | Cümle fazla ayrıntılı gelir |
+| Hiçbir kanal okunamadıysa ViTV'nin sunucusu da yoklanır | İnternet yokken sağlayıcı suçlanmasın | — |
+| Yeniden başlatma anı `sessionStorage`'da durur, yalnızca saattir | Çöken uygulamada kasaya güvenilmez | Uygulama kapatılıp açılırsa silme seçeneği bir yeniden başlatma daha ister |
+| Açılış 20 saniyede bitmezse hata ekranı; TV'nin uygulamayı durdurduğu süre sayılmaz | Yanıt vermeyen depoda boş ekranda kalınırdı | Çok yavaş açılışta gereksiz çıkar |
+| Odak kaybolunca önce ana sayfaya dönülür, hata ekranı son çaredir | Denetim, sağlam ekranlarda da çıktığını gösterdi | Kullanıcı kendini bir kez ana sayfada bulur |
+| Kanal listesinin sınırı yalnızca kayda uygulanır | Büyük listede kanal kaybolmasın | Çok büyük listede, yenilenene kadar sondaki kanallar eksik görünür |
+| Yenilenen ama yeni bölümü olmayan dizi, sayfası açılınca "devam et"ten yine çıkar | Sağlayıcı tarihi sık değiştirirse raf biten dizilerle dolmasın | Kullanıcı diziyi raflarda arar |
+| Yetişkinler kapanınca arama alanındaki yazı da silinir | Boş sonuçla "Bulunamadı" yazardı | Yazı yeniden yazılır |
+| Okunamayan tek kayıt silinmez, yenisi üstüne yazılır | Hata geçici olabilir | — |
+
+**Denetimlerden ertelenen:** görüntü ve ses türünde noktaya izin var ("mp4a.40.2" gibi kodlar için); değer TV'nin kendi çözücüsünden gelir. Hata ekranında Geri bir şey yapmaz, Ana Ekran tuşu çalışır.

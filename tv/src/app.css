@@ -195,6 +195,7 @@ body.oynuyor { background: transparent; }
 .sayfa-filmi { position: absolute; left: 96px; top: 112px; width: 1700px; }
 .sayfa-filmi .baslik { overflow: hidden; padding-bottom: 8px; white-space: nowrap; text-overflow: ellipsis; font-size: 72px; }
 .sayfa-filmi .ust-not { min-height: 42px; margin-top: 2px; }
+.sayfa-filmi .dugmeler { margin: 28px 0 0 -4px; }
 /* Çerçeve kesilmesin diye afişlerin çevresinde pay vardır. */
 .afis-izgarasi { position: absolute; left: 84px; right: 60px; top: 286px; bottom: 0; overflow: hidden; }
 .afis-izgarasi .serit { left: 12px; top: 14px; }

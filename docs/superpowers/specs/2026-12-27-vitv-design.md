@@ -238,10 +238,12 @@ Her ileti ne olduğunu ve ne yapılacağını söyler; adres, kullanıcı adı v
 
 - Ters giden her iş günlüğe yeri, kodu ve saatiyle düşer: canlı yayın, film, yayın listesi, film ve dizi listesi, program bilgisi, yedek, uygulama. Kanal adı, adres, kullanıcı adı ve DUID yoktur; kod yalnızca harf, rakam ve çizgiden oluşur, tanınmayan biçim "BILINMIYOR" olur.
 - En çok 20 satır durur. Art arda aynı olay tek satırda sayılır; yer gerekince önce yinelenen olayların eskisi düşer. Kasada durur, yedeğe girmez, "Her şeyi sil" onu da siler.
-- "Program bilgisini sına" kendiliğinden çalışmaz. En çok 5 kanalı sorar: önce favoriler, sonra son izlenenler, sonra ilk kategori. Sonucu bir cümleyle yazar: geliyor, saatleri tutmuyor, sağlayıcı vermiyor ya da okunamadı. İnternet yoksa sağlayıcı suçlanmaz.
+- "Program bilgisini sına" kendiliğinden çalışmaz. En çok 5 kanalı sorar: önce favoriler, sonra son izlenenler, sonra ilk kategori. Sonucu bir cümleyle yazar: geliyor, saatleri tutmuyor, bugünü kapsamıyor, sağlayıcı vermiyor ya da okunamadı. İnternet yoksa sağlayıcı suçlanmaz.
 - ViTV kısa rehberi (`get_short_epg`) ister; o boşsa tam rehbere (`get_simple_data_table`) de bakar.
 
-**Beklenmeyen hata.** Yakalanmamış hata yalnızca günlüğe düşer, uygulama sürer. Açılış tamamlanamazsa, 20 saniyede bitmezse ya da ekranda hiç odak kalmazsa yayın kapanır ve hata ekranı gelir. "Kayıtları sil" sunucudaki yedeğe dokunmaz.
+**Beklenmeyen hata.** Yakalanmamış hata yalnızca günlüğe düşer, uygulama sürer. Ekranda 2 saniye hiç odak kalmazsa önce ana sayfaya dönülür. O da olmazsa, açılış tamamlanamazsa ya da 20 saniyede bitmezse yayın kapanır ve hata ekranı gelir. "Kayıtları sil" sunucudaki yedeğe dokunmaz; silme bitmeden yeniden başlanmaz, başarısız olursa yazar. "Her şeyi sil" için de böyledir.
+
+Kasadaki tek bir kayıt okunamazsa yalnızca o kayıp sayılır, ötekilerle sürülür. Depo hiç açılamazsa eşleştirme ekranı nedeniyle açılır.
 
 ## Başarım hedefleri
 
