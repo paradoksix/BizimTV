@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Durum:** yazıldı (2027-01-02), kullanıcının onayını bekliyor.
+**Durum:** kullanıcı onayladı (2027-01-02), kodu daha yazılmadı. Görevler `superpowers:executing-plans` ile tek oturumda yapılır, sonunda bağımsız denetim ve güvenlik denetimi yaptırılır.
 
 **Goal:** ViTV'de film ve dizi bulunsun, açılsın, kaldığı yerden sürsün; ses ve altyazı seçilsin; uygulama ana sayfayla açılsın.
 
