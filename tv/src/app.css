@@ -273,6 +273,8 @@ body.oynuyor { background: transparent; }
 .secenek.isaretli { color: #fff; }
 .secenek.odak { color: #000; }
 .ayar-degeri { flex: none; color: inherit; }
+/* Oklar, sağ ve solla değiştiğini gösterir. */
+.ayar-degeri.duz::before, .ayar-degeri.duz::after { display: none; }
 .ayar-degeri::before { content: "‹"; margin-right: 14px; opacity: .6; }
 .ayar-degeri::after { content: "›"; margin-left: 14px; opacity: .6; }
 .ok-isareti::before { content: "›"; }

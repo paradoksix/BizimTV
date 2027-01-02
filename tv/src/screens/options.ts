@@ -33,8 +33,8 @@ export interface Options {
 const ROW_HEIGHT = 78;
 const ROWS = 7;
 
-export function choiceRow(className: string, { label, chosen, value, more }: Choice): HTMLElement {
-  const extra = value !== undefined ? [make("ayar-degeri", value)] : more ? [make("ok-isareti")] : [];
+export function choiceRow(className: string, { label, chosen, value, change, more }: Choice): HTMLElement {
+  const extra = value !== undefined ? [make(change ? "ayar-degeri" : "ayar-degeri duz", value)] : more ? [make("ok-isareti")] : [];
   return make(chosen ? `${className} isaretli` : className, "", make("ad", label), ...extra);
 }
 
