@@ -45,15 +45,20 @@ interface Found<T extends Item = Item> {
   /** Kategori ya da raf. */
   group: string;
   place: Place;
+  /** Yetişkin kategorisinde; yetişkinler açıkken de. */
+  adult: boolean;
 }
 
 interface Group<T extends Item> {
   id: string;
+  adult: boolean;
   items: T[];
 }
 
 interface Deps {
   now(): number;
+  /** Yetişkin kategorileri açık. */
+  adult(): boolean;
   save(data: ViewerData): void;
   onChange(): void;
 }
@@ -63,15 +68,22 @@ class Index<T extends Item> {
   readonly #byId = new Map<string, Found<T>>();
   readonly #groups = new Map<string, Found<T>[]>();
   readonly #names = new Map<string, Map<string, Found<T>[]>>();
+  /** Kapalı yetişkin kategorileri. */
+  readonly #shut: ReadonlySet<string>;
 
   constructor(shown: Group<T>[], hidden: Group<T>[], adult: Group<T>[]) {
+    this.#shut = new Set(adult.map(({ id }) => id));
     for (const [groups, place] of [[adult, "adult"], [hidden, "hidden"], [shown, "shown"]] as const) {
-      for (const { id, items } of groups) {
-        const all = items.map((item) => ({ item, group: id, place }));
+      for (const { id, adult: grown, items } of groups) {
+        const all = items.map((item) => ({ item, group: id, place, adult: grown }));
         for (const found of all) this.#byId.set(found.item.id, found);
         this.#groups.set(id, all);
       }
     }
+  }
+
+  isShut(group: string): boolean {
+    return this.#shut.has(group);
   }
 
   numbered(id: string): Found<T> | undefined {
@@ -130,7 +142,7 @@ export class Viewer {
 
   /** Liste yüklendi, kategori seçimi ya da hesap değişti. `adult`: kapalı yetişkin kategorileri. */
   bind(source: Source, shown: Category[], hidden: Category[], adult: Category[]): void {
-    const groups = (list: Category[]) => list.map(({ id, channels }) => ({ id, items: channels }));
+    const groups = (list: Category[]) => list.map(({ id, adult: grown, channels }) => ({ id, adult: grown, items: channels }));
     this.#account = accountTag(source);
     this.#channels = new Index(groups(shown), groups(hidden), groups(adult));
     this.#found.clear();
@@ -139,7 +151,7 @@ export class Viewer {
 
   /** Film ve dizi rafları yüklendi ya da seçim değişti; iki tür birlikte verilir. */
   bindTitles(shown: Shelf[], hidden: Shelf[], adult: Shelf[]): void {
-    const groups = (list: Shelf[]) => list.map(({ id, titles }) => ({ id, items: titles }));
+    const groups = (list: Shelf[]) => list.map(({ id, adult: grown, titles }) => ({ id, adult: grown, items: titles }));
     this.#titles = new Index(groups(shown), groups(hidden), groups(adult));
     this.#found.clear();
     this.#settle();
@@ -259,7 +271,7 @@ export class Viewer {
     return marks.flatMap((mark) => {
       if (mark.gone || kindOf(mark.id)) return [];
       const found = this.#find(mark) as Found<Channel> | undefined;
-      if (found && !places.includes(found.place)) return [];
+      if (this.#isShut(mark, found) || (found && !places.includes(found.place))) return [];
       const entry: Listed = found ? { name: found.item.name, channel: found.item } : { name: mark.name };
       this.#marks.set(entry, mark);
       return [entry];
@@ -271,10 +283,16 @@ export class Viewer {
     const kind = kindOf(mark.id);
     if (mark.gone || !kind) return [];
     const found = this.#find(mark) as Found<Title> | undefined;
-    if (found?.place === "adult") return [];
+    if (this.#isShut(mark, found)) return [];
     const entry: ListedTitle = found ? { name: found.item.name, title: found.item, kind } : { name: mark.name, kind };
     this.#marks.set(entry, mark);
     return [entry];
+  }
+
+  /** Kapalı yetişkin kategorisinin kaydı mı. Listede bulunmayanı kendi işareti ya da kategorisi ele verir; adı "Listede yok" diye yazmasın. */
+  #isShut(mark: Mark, found: Found | undefined): boolean {
+    if (found) return found.place === "adult";
+    return !this.#deps.adult() && (mark.adult === true || this.#index(mark.id).isShut(mark.category));
   }
 
   #is(mark: Mark, { id }: Item): boolean {
@@ -313,7 +331,8 @@ export class Viewer {
   #mark({ id, name }: Item, marks: Mark[]): Mark {
     const now = this.#deps.now();
     const known = marks.find((mark) => mark.account === this.#account && mark.id === id);
-    return { account: this.#account, id, name, category: this.#index(id).numbered(id)?.group ?? "", at: known && known.at > now ? known.at + 1 : now };
+    const found = this.#index(id).numbered(id);
+    return { account: this.#account, id, name, category: found?.group ?? "", at: known && known.at > now ? known.at + 1 : now, ...(found?.adult ? { adult: true as const } : {}) };
   }
 
   /** Önce numara ve ad birlikte, sonra aynı kategorideki tek adaş, sonra yalnızca numara (ad değişmiştir). */

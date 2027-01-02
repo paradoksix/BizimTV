@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from "vitest";
 import type { Episode } from "../../src/core/library.ts";
 import type { Category, Channel, Shelf, Source, Title, XtreamSource } from "../../src/core/types.ts";
-import { emptyProfile, mergeProfile } from "../src/merge.ts";
+import { emptyProfile, mergeProfile, readProfile } from "../src/merge.ts";
 import type { Mark, ProfilePart, ViewerData } from "../src/types.ts";
 import { accountTag, nextEpisode, resumePoint, Viewer } from "../src/viewer.ts";
 
@@ -14,13 +14,15 @@ const cat = (id: string, ...channels: Channel[]): Category => ({ id, name: id, a
 let now: number;
 let saved: ViewerData | undefined;
 let changes: number;
+/** Yetişkin kategorileri açık. */
+let adult: boolean;
 let viewer: Viewer;
 function start(data?: ViewerData): Viewer {
-  return (viewer = new Viewer(data, { now: () => now, save: (next) => (saved = structuredClone(next)), onChange: () => changes++ }));
+  return (viewer = new Viewer(data, { now: () => now, adult: () => adult, save: (next) => (saved = structuredClone(next)), onChange: () => changes++ }));
 }
 beforeEach(() => {
   now = 1_000 * DAY;
-  [saved, changes] = [undefined, 0];
+  [saved, changes, adult] = [undefined, 0, false];
   start();
 });
 
@@ -478,4 +480,45 @@ test("kullanıcının gizlediği kategoride favori ve yarım kalan görünür, s
   bind([kategori]);
   viewer.bindTitles([raf], [], []);
   expect(all()).toEqual(["Haber A", "Film A", "Film B", "Haber B Haber A"]);
+});
+
+/** Yetişkinler açıkken favori yapılan, izlenen ve yarım bırakılan. */
+function grown(): void {
+  adult = true;
+  bind([cat("haber", ...HABER), { ...cat("gece", SPOR[0]!), adult: true }]);
+  viewer.bindTitles([shelf("fyerli", FILMS[0]!), { ...shelf("fgece", FILMS[1]!), adult: true }], [], []);
+  viewer.toggle(SPOR[0]!);
+  viewer.toggle(HABER[0]!);
+  viewer.watched(SPOR[0]!);
+  viewer.toggleTitle(FILMS[1]!);
+  viewer.saveProgress(FILMS[1]!, 5 * MIN, 50 * MIN);
+}
+const everything = () => [viewer.favorites, viewer.recent, viewer.favoriteTitles("movie"), viewer.continuing].map((list) => list.map(({ name }) => name).join(" "));
+
+test("yetişkinler kapanınca kayıtları, listede bulunmasalar da görünmez", () => {
+  grown();
+  expect(everything()).toEqual(["Spor A Haber A", "Spor A", "Film B", "Film B"]);
+  adult = false;
+  // Liste daha okunmadı ya da okunamıyor
+  bind([cat("haber", ...HABER)]);
+  viewer.bindTitles([], [], []);
+  expect(everything()).toEqual(["Haber A", "", "", ""]);
+  // Sağlayıcı değişti
+  bind([cat("haber", ...HABER)], [], other);
+  expect(everything()).toEqual(["Haber A", "", "", ""]);
+  // Yedekten gelen kayıtta da
+  const back = readProfile(JSON.parse(JSON.stringify(saved)), now);
+  start(back);
+  bind([cat("haber", ...HABER)]);
+  expect(everything()).toEqual(["Haber A", "", "", ""]);
+  // Yeniden açılınca hepsi yerindedir
+  adult = true;
+  expect(everything()).toEqual(["Spor A Haber A", "Spor A", "Film B", "Film B"]);
+});
+
+test("kategorisi sonradan yetişkin sayılan kayıt, kanalı listeden kalksa da görünmez", () => {
+  bind([cat("haber", ...HABER), cat("gece", ...SPOR)]);
+  viewer.toggle(SPOR[0]!);
+  bind([cat("haber", ...HABER)], [{ ...cat("gece", SPOR[1]!), adult: true }]);
+  expect(viewer.favorites).toEqual([]);
 });

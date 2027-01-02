@@ -218,3 +218,13 @@ test("elle sıra, yedeğin okuyacağından uzun yazılmaz", () => {
   one.arrange("live", "manual", Array.from({ length: 6_000 }, (_, i) => `c${i}`));
   expect(one.layout.manual.live.length).toBe(5_000);
 });
+
+test("profil seçilmeden kimsenin yetişkin onayı geçerli değildir", () => {
+  const open = (part: ProfilePart): ProfilePart => ({ ...part, prefs: { adult: { value: true, at: 5 } } });
+  one.absorb(remote(["a1", "Ayşe"], ["a2", "Ali"]), { a1: open(withMarks("f9")), a2: withMarks("f8") });
+  expect([one.needsChoice, one.layout.adult]).toEqual([true, false]);
+  one.open("a1");
+  expect(one.layout.adult).toBe(true);
+  one.open("a2");
+  expect(one.layout.adult).toBe(false);
+});

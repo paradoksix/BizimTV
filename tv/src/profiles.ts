@@ -27,11 +27,11 @@ interface Deps {
 const SHARED: readonly string[] = ["shape", "auto", "lead", "ask", "buffer", "shift"] satisfies (keyof SharedSettings)[];
 const OWN: readonly string[] = ["audio", "subtitle", "look", "adult"] satisfies (keyof ProfileSettings)[];
 
-/** Kategori seçimlerini kayıttan çıkarır. */
-function layoutOf(prefs: ProfilePart["prefs"]): Layout {
+/** Kategori seçimlerini kayıttan çıkarır. `chosen`: profil seçildi; seçilmeden kimsenin yetişkin onayı geçerli olmaz. */
+function layoutOf(prefs: ProfilePart["prefs"], chosen: boolean): Layout {
   const each = <T>(read: (section: Section) => T): Record<Section, T> => ({ live: read("live"), movie: read("movie"), series: read("series") });
   return {
-    adult: prefs.adult?.value ?? false,
+    adult: chosen && (prefs.adult?.value ?? false),
     hidden: new Set(Object.entries(prefs).flatMap(([key, timed]) => (key.startsWith(HIDE) && timed?.value ? [key.slice(HIDE.length)] : []))),
     sort: each((section) => prefs[`sort-${section}`]?.value ?? "provider"),
     manual: each((section) => prefs[`manual-${section}`]?.value ?? []),
@@ -46,7 +46,7 @@ export class Profiles {
   #parts: Parts;
   #active: string;
   /** Son okunan kategori seçimi ve çıktığı kayıt. */
-  #layout: { from: ProfilePart["prefs"]; key: string; value: Layout } | undefined;
+  #layout: { from: ProfilePart["prefs"]; chosen: boolean; key: string; value: Layout } | undefined;
   readonly #deps: Deps;
 
   constructor({ shared, parts, active, viewer, settings }: Saved, deps: Deps) {
@@ -103,10 +103,11 @@ export class Profiles {
   /** Açık profilin kategori seçimi; değişmedikçe aynı nesnedir. */
   get layout(): Layout {
     const { prefs } = this.part;
-    if (this.#layout?.from !== prefs) {
-      const value = layoutOf(prefs);
+    const chosen = !this.needsChoice;
+    if (this.#layout?.from !== prefs || this.#layout.chosen !== chosen) {
+      const value = layoutOf(prefs, chosen);
       const key = canon({ ...value, hidden: [...value.hidden].sort() });
-      this.#layout = { from: prefs, key, value: this.#layout?.key === key ? this.#layout.value : value };
+      this.#layout = { from: prefs, chosen, key, value: this.#layout?.key === key ? this.#layout.value : value };
     }
     return this.#layout!.value;
   }

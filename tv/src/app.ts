@@ -171,6 +171,7 @@ async function main(): Promise<void> {
 
   const viewer = new Viewer(profiles.part, {
     now: Date.now,
+    adult: () => profiles.layout.adult,
     save: (data) => profiles.keep(data),
     onChange: refreshed,
   });
@@ -191,8 +192,16 @@ async function main(): Promise<void> {
 
   /** Kategori seçimi değişmiş olabilir: kullanıcı değiştirdi, profil değişti ya da yedek geldi. Yalnızca değişen bölüm yeniden kurulur. */
   function relayout(): void {
-    if (account?.library) bind(account.saved.source, account.library, account.library.arrange(profiles.layout));
+    if (!account?.library) return;
+    bind(account.saved.source, account.library, account.library.arrange(profiles.layout));
+    const { state } = broadcast;
+    if (state.kind !== "idle" && isShut(state.channel)) broadcast.close();
   }
+
+  /** Kanal kapalı bir yetişkin kategorisinde: görünmez ve açılmaz. */
+  const isShut = ({ id }: Channel): boolean => account?.library?.adult.some(({ channels }) => channels.some((channel) => channel.id === id)) ?? false;
+
+  const previous = (): Channel | undefined => (broadcast.previous && !isShut(broadcast.previous) ? broadcast.previous : undefined);
 
   /** Listeler, favoriler ya da kalınan yerler değişti. Açık olmayan raflar gösterilirken yenilenir. */
   function refreshed(): void {
@@ -316,10 +325,11 @@ async function main(): Promise<void> {
       return on;
     },
     programmes,
-    hasPrevious: () => broadcast.previous !== undefined,
+    hasPrevious: () => previous() !== undefined,
     onPrevious: () => {
+      const channel = previous();
       zap.cancel();
-      if (broadcast.previous) watch(broadcast.previous);
+      if (channel) watch(channel);
     },
     shape: () => profiles.settings.shape ?? "auto",
     onShape,

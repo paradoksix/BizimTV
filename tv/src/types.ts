@@ -26,6 +26,8 @@ export interface Mark {
   at: number;
   /** Silindi izi; yoksa öteki kopyadan geri gelirdi. */
   gone?: true;
+  /** Yetişkin kategorisindeydi; yetişkinler kapalıyken listede bulunmasa da adı görünmez. */
+  adult?: true;
 }
 
 /** Filmde seçilen ses ya da altyazı. Dosyaların çoğunda dil yazmadığı için türündeki sırası da tutulur. */

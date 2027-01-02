@@ -3768,6 +3768,50 @@ async function run() {
     await one.close();
   }
 
+  /** Yetişkinler kapatılınca arkada oynayan kanal kapanır; "önceki kanal" ve CH ona dönmez. */
+  async function adultPlaying() {
+    const one = await atHome("kullanici");
+    const { page, key, focused, tv, playing, text } = one;
+    const ADULT = "Yetişkin kategorilerini göster";
+    const channels = () => tv(() => window.tv.opened.map((url) => /(\d+)\.m3u8/.exec(url)?.[1]));
+    const toAdult = async () => {
+      await setting(one, "Kategoriler");
+      await key("ok");
+      await seek(one, ADULT);
+    };
+    await toAdult();
+    await key("ok");
+    await key("right");
+    await key("ok");
+    await focused(`${ADULT} Açık`);
+    await key("back");
+    await tab(one, "Canlı TV");
+    await key("left");
+    await seek(one, "Yetişkin");
+    await key("right");
+    await focused("7 Gece Denemesi");
+    await key("ok");
+    await playing("/7.m3u8");
+    await page.waitForFunction(() => document.body.classList.contains("oynuyor"));
+    await key("back");
+    assert.equal(await tv(() => window.tv.state), "PLAYING"); // listenin arkasında sürer
+    await toAdult();
+    await key("left");
+    await focused(`${ADULT} Kapalı`);
+    assert.equal(await tv(() => window.tv.state), "NONE");
+    await key("back");
+    await tab(one, "Canlı TV");
+    await focused("TRT 1");
+    assert.doesNotMatch(await text(), /Gece Denemesi/);
+    await key("ok");
+    await playing("/1.m3u8");
+    await page.waitForFunction(() => document.body.classList.contains("oynuyor"));
+    await key("right"); // önceki kanal
+    await page.waitForTimeout(200);
+    assert.deepEqual(await channels(), ["7", "1"]);
+    await one.close();
+  }
+
   /** 500 kategoride taşırken basılı tutmak takılmaz. */
   async function manyGroups() {
     const count = 500;
@@ -4073,7 +4117,7 @@ async function run() {
   // Her deneme kendi TV'siyle çalışır; "aldım" sayımı ötekilerle karışmasın diye ilk ikisi sırayla biter.
   const first = chosen(wholeWay, lostAnswer);
   // Sunucu aynı anda en çok beş kod bekletir; bir iki tanesi bırakılmış kodlara kalır.
-  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people, ownCategories, hidingByKey, hidingPlayed, sortingByKey, hidingInBigList, groupSettings, adultCategories, manyGroups, tuning, about);
+  const queue = chosen(measures, places, searchingTitles, bigTitles, homePage, plainHome, quickStart, watching, nextEpisodes, filmTroubles, details, longSeries, shelves, onlyChannels, bigShelves, listening, otherAccount, otherWays, brokenNet, favourites, controls, guide, logos, searching, bigSearch, zapping, plainRemote, troubles, firstFailure, bigList, shrinking, lateNetwork, slowLogos, slowStart, brokenStore, people, ownCategories, hidingByKey, hidingPlayed, sortingByKey, hidingInBigList, groupSettings, adultCategories, manyGroups, tuning, about, adultPlaying);
   const mine = queue.splice(0).filter((_, i) => i % PARTS === PART - 1);
   queue.push(...mine);
   if (PART === PARTS) for (const trial of first) await timed(trial);
